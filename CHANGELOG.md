@@ -2,6 +2,16 @@
 
 <!-- git-update スキルがコミットのたびに、この直下へ新しい順で追記する。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.10 feat: ショートカットをKeyFocusの3条件で判定し、見出しの段階的展開を兄弟まで広げる
+
+- 日付: 2026-11-29
+- コミット番号: 136828b
+
+- ショートカット: DefaultShortcut.md を6列（kfpanel・kfsubpanel・kfuicomp・key・action・description）にし、Thinktank.KeyFocused.* の3条件で割り当てを判定する。モード条件は key の先頭に [ExApp] などで書く。旧5列のメモも読み込める。
+- 見出し: TextEditor.CurrentFolding.Heading:OpenStepwise は、配下がすべて開いていれば兄弟を開き、次に兄弟の子孫を最上位レベルから1段ずつ開く（frontmatter は除く）。
+- DefaultShortcut.md の長い説明を簡潔にし、[ExApp] N/P の上下が逆だった説明を直した。
+- 型チェック成功。ビュー系テストは136件中135件成功（statusActionBinding の1件は 20_Others.md の改行コード CRLF による既存の失敗）。
+
 ### v2.7.9 refactor: 大きなファイルの分割（第1〜3弾）とCI・テストの復旧
 
 - 日付: 2026-11-29

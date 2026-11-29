@@ -1,15 +1,15 @@
 {
   "appName": "Thinktank",
-  "version": "2.7.9",
+  "version": "2.7.10",
   "copyright": {
     "holder": "Shinichiro Egashira",
     "holderJa": "江頭　慎一郎",
     "year": 2026
   },
   "projectName": "ThinktankWebCC",
-  "branchName": "claude/eloquent-babbage-8gsvnh",
-  "commitPC": "Claude Code（クラウド）",
-  "commitId": "4966093",
-  "commitDateTime": "2026-11-29-002934",
-  "commitMessage": "refactor: 大きなファイルの分割（第1〜3弾）とCI・テストの復旧"
+  "branchName": "TTWebCC261103LocalMode",
+  "commitPC": "E15",
+  "commitId": "136828b",
+  "commitDateTime": "2026-11-29-234318",
+  "commitMessage": "feat: ショートカットをKeyFocusの3条件で判定し、見出しの段階的展開を兄弟まで広げる"
 }
