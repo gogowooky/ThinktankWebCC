@@ -37,6 +37,13 @@ Web版へAI CLIを提供する場合はElectron版のPC連携モードをONに�
 - `Working`/`working` はパネル名（WorkingPanel・WorkingSettingPanel、旧 Discuss）専用。処理中・作業ディレクトリ等の意味では使わず `isBusy`・`isRunning`・`cwd` などにする（grep でパネル関連を一意に拾うため）
 - 旧パネル名（Workout/Develop/Discuss 等）の読み替えは `src/utils/panelNames.ts` などの互換レイヤーに集約し、ユーザーの指示があるまで削除しない
 
+## ファイルの大きさ
+修正のたびに大きなファイルを読み直さずに済むよう、ファイルを小さく保つ。
+- 1ファイルが500行を超えたら、役割ごとに分ける（テスト・CHANGELOG・`package-lock.json` と、`shared/mcp/toolDefinitions.ts` のような定義データは除く）
+- 新しい機能は既存の大きなファイルに足さず、新しいファイルに置く（例: アクションは `src/views/actions/`、IPC は `electron/ipc/`、AI CLI は `electron/aiCli/`、Vault のメソッドは `electron/vault/`）
+- 分けるときは動作を変えない。元のファイルを入口として残し、公開している名前と呼び出し側を変えない。機能の追加・修正と同じコミットにしない
+- いま500行を超えているファイル（`electron/relayAgent.cjs` など）は、大きく手を入れるときに分割を検討する
+
 ## 重要な注意事項
 - Express サーバー（`server/`・`dist-server/`）と Cloud Run は廃止済み。HTTP の API サーバーを新設しない
   - 例外: きなこ（クラウド側 AI）向けの MCP 入口 `electron/mcpHttpServer.cjs`（`POST /mcp`、既定OFF、localhost（127.0.0.1）のみ、PC別 Bearer トークン、ローカル運用モードでは起動しない）。これ以外の HTTP サーバーは作らない
