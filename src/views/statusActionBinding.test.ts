@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { STATUS_ACTION_BINDING } from './statusActionBinding';
 
 describe('docs/status-action/ の読み込み', () => {
-  const headings = STATUS_ACTION_BINDING.split('\n').filter(line => line.startsWith('# ')).map(line => line.replace(/\s*=+\s*$/, ''));
+  const headings = STATUS_ACTION_BINDING.split(/\r?\n/).filter(line => line.startsWith('# ')).map(line => line.replace(/\s*=+\s*$/, ''));
 
   it('番号付きファイルを番号順につなげる', () => {
     expect(headings[0]).toBe('# Application');
