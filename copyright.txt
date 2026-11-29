@@ -1,15 +1,15 @@
 {
   "appName": "Thinktank",
-  "version": "2.7.10",
+  "version": "2.7.11",
   "copyright": {
     "holder": "Shinichiro Egashira",
     "holderJa": "江頭　慎一郎",
     "year": 2026
   },
   "projectName": "ThinktankWebCC",
-  "branchName": "TTWebCC261103LocalMode",
-  "commitPC": "E15",
-  "commitId": "136828b",
-  "commitDateTime": "2026-11-29-234318",
-  "commitMessage": "feat: ショートカットをKeyFocusの3条件で判定し、見出しの段階的展開を兄弟まで広げる"
+  "branchName": "claude/eloquent-babbage-8gsvnh",
+  "commitPC": "Claude Code（クラウド）",
+  "commitId": "6cf5b0a",
+  "commitDateTime": "2026-11-30-072808",
+  "commitMessage": "test: Windows の改行（CRLF）でも status-action の読み込みテストが通るようにする"
 }
