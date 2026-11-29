@@ -1,6 +1,6 @@
 {
   "appName": "Thinktank",
-  "version": "2.7.11",
+  "version": "2.7.12",
   "copyright": {
     "holder": "Shinichiro Egashira",
     "holderJa": "江頭　慎一郎",
@@ -9,7 +9,7 @@
   "projectName": "ThinktankWebCC",
   "branchName": "claude/eloquent-babbage-8gsvnh",
   "commitPC": "Claude Code（クラウド）",
-  "commitId": "6cf5b0a",
-  "commitDateTime": "2026-11-30-072808",
-  "commitMessage": "test: Windows の改行（CRLF）でも status-action の読み込みテストが通るようにする"
+  "commitId": "be05e35",
+  "commitDateTime": "2026-11-30-073334",
+  "commitMessage": "docs: claude.md にファイルの大きさの決まり（500行を超えたら分ける）を加える"
 }
