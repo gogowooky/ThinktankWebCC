@@ -6,6 +6,10 @@
 
 - 日付: 2026-11-29
 - コミット番号: 136828b
+- デプロイ日: 2026-11-29（JST）
+- デプロイ対象コミット: 49c033c（更新記録を含む）
+- 公開先: [Firebase Hosting / thinktankweb-483408](https://thinktankweb-483408.web.app)
+- デプロイ結果: 公開 URL の HTTP 200 と配信 JavaScript の SHA-256 がビルド成果物と一致することを確認。Windows 用 `Thinktank Setup 2.7.10.exe`（約100MB）を作成した。
 
 - ショートカット: DefaultShortcut.md を6列（kfpanel・kfsubpanel・kfuicomp・key・action・description）にし、Thinktank.KeyFocused.* の3条件で割り当てを判定する。モード条件は key の先頭に [ExApp] などで書く。旧5列のメモも読み込める。
 - 見出し: TextEditor.CurrentFolding.Heading:OpenStepwise は、配下がすべて開いていれば兄弟を開き、次に兄弟の子孫を最上位レベルから1段ずつ開く（frontmatter は除く）。
