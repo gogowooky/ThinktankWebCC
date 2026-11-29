@@ -1,9 +1,12 @@
 # TextEditor Heading ===============================================================================================
-## Action：　260622　TextEditor.CurrentFolding.Heading:OpenStepwise
-description:    見出し行を段階的に開く（Close→Open、Open→子をOpen）
-　以下の手順を実装してください。
-　↓　現カーソルがあるHeading行がCloseである場合は、Heading行をOpenにして終了します。
-　↓　現カーソルがあるHeading行がOpenである場合、子Heading行をすべて抽出し、自Heading行や孫Heading行が含まれないことを確認し、抽出した子HeadingのすべてをOpenにして終了します
+## Action 完了：　261129　TextEditor.CurrentFolding.Heading:OpenStepwise
+description:    見出し行を段階的に開く（Close→Open、Open→子孫中の最も上位をOpen、子孫すべてOpen→兄弟をOpen→兄弟の子孫中の最も上位をOpen）
+　以下の手順を実装してください。対象のHeading行は、カーソル位置のテキストが属するHeading行です。
+　↓　対象のHeading行がCloseである場合は、Heading行をOpenにして終了します。
+　↓　対象のHeading行の子孫（子・孫・以下）にCloseのHeading行がある場合は、そのうち最も上位レベルのものだけをOpenにして終了します
+　↓　子孫にCloseのHeading行がない（または子孫がない）場合は、兄弟Heading行のうちCloseのものをすべてOpenにして終了します（frontmatterは除く）
+　↓　兄弟にCloseのHeading行がない場合は、兄弟の子孫のうちCloseのHeading行で最も上位レベルのものだけをOpenにして終了します
+　↓　兄弟の子孫にもCloseのHeading行がない場合は、何もせず終了します
 ## Action：　260622　TextEditor.CurrentFolding.Heading:CloseStepwise
 description:    見出し行を段階的に閉じる（Open→Close、Close→兄弟をClose）
 　以下の手順を実装してください。

@@ -6,9 +6,8 @@
  * フォーカス・ExMode・キー/マウスが一致したときにアクションを起動する。
  *
  * ── テーブル列 ────────────────────────────────────────────────────────────
- *   focus       フォーカス名パターン（*=すべて、Working*=Working内すべて）
- *   exmode      ExMode 名（空文字 = ExMode なし）
- *   key         キー/マウス指定（例: ctrl+shift+z, left1, ctrl+wheelup）
+ *   kfpanel / kfsubpanel / kfuicomp   Thinktank.KeyFocused の3条件（空欄・* は任意）
+ *   key         キー/マウス指定。先頭の [ExMode名] はモード条件
  *   action      ActionID または {状態変数}:{設定値}
  *   description 説明
  *
@@ -46,7 +45,10 @@ import type { TTApplication } from './TTApplication';
 import type { TTVault } from '../models/TTVault';
 import { parseTableContent, type TableSection } from '../utils/tableFormat';
 import { TTActions } from './TTActions';
-import { getFocusName } from '../utils/getFocusName';
+import type { KeyFocus } from '../utils/keyFocus';
+import {
+  editorScope, globalScope, isFocusSpecific, legacyShortcutScope, matchesShortcutScope, type ShortcutScope,
+} from '../utils/shortcutScope';
 import localShortcutContent from '../../docs/DefaultShortcut.md?raw';
 import { canonicalPanelPrefix } from '../utils/panelNames';
 import {
@@ -59,8 +61,7 @@ import {
   MOD_ORDER,
 } from '../utils/keyboardUtils';
 
-interface ShortcutEntry {
-  focus: string;   // '' → '*'
+interface ShortcutEntry extends ShortcutScope {
   exmode: string;   // '' = ExMode なし必須
   key: string;   // 正規化済み小文字
   action: string;
@@ -109,27 +110,20 @@ export interface TextEditorDropContext {
 // ── デフォルトショートカット ──────────────────────────────────────────────
 
 const DEFAULT_SHORTCUTS: ShortcutEntry[] = [
-  { focus: '*', exmode: '', key: 'ctrl+z', action: 'TextEditor.EditText.Undo', description: '編集を元に戻す' },
-  { focus: '*', exmode: '', key: 'ctrl+y', action: 'TextEditor.EditText.Redo', description: '編集をやり直す' },
-  { focus: '*', exmode: '', key: 'ctrl+shift+l', action: 'TextEditor.LineNumbers.IsVisible:toggle', description: '行番号切り替え' },
-  { focus: '*', exmode: '', key: 'ctrl+shift+w', action: 'TextEditor.WordWrap.IsVisible:toggle', description: '折り返し切り替え' },
-  { focus: '*', exmode: '', key: 'ctrl+shift+m', action: 'TextEditor.Minimap.IsVisible:toggle', description: 'ミニマップ切り替え' },
-  { focus: '*TextEditor', exmode: '', key: 'alt+arrowup', action: 'TextEditor.CurrentFolding.Heading:VisiblePrev', description: '現表示範囲の折畳タイトル行を前方向に探索してカーソル移動' },
-  { focus: '*TextEditor', exmode: '', key: 'alt+arrowdown', action: 'TextEditor.CurrentFolding.Heading:VisibleNext', description: '現表示範囲の折畳タイトル行を後方向に探索してカーソル移動' },
-  { focus: '*TextEditor', exmode: '', key: 'alt+arrowright', action: 'TextEditor.CurrentFolding.Heading:OpenStepwise', description: 'カーソル位置が折畳タイトル行の場合、自Folding→子Folding→孫Foldingと順にOpen状態にしてゆく' },
-  { focus: '*TextEditor', exmode: '', key: 'alt+arrowleft', action: 'TextEditor.CurrentFolding.Heading:CloseStepwise', description: 'カーソル位置が折畳タイトル行の場合、表示されている子孫Folding→→→子Folding→自Foldingと順にClose状態にしてゆく' },
+  { ...globalScope, exmode: '', key: 'ctrl+z', action: 'TextEditor.EditText.Undo', description: '編集を元に戻す' },
+  { ...globalScope, exmode: '', key: 'ctrl+y', action: 'TextEditor.EditText.Redo', description: '編集をやり直す' },
+  { ...globalScope, exmode: '', key: 'ctrl+shift+l', action: 'TextEditor.LineNumbers.IsVisible:toggle', description: '行番号切り替え' },
+  { ...globalScope, exmode: '', key: 'ctrl+shift+w', action: 'TextEditor.WordWrap.IsVisible:toggle', description: '折り返し切り替え' },
+  { ...globalScope, exmode: '', key: 'ctrl+shift+m', action: 'TextEditor.Minimap.IsVisible:toggle', description: 'ミニマップ切り替え' },
+  { ...editorScope, exmode: '', key: 'alt+arrowup', action: 'TextEditor.CurrentFolding.Heading:VisiblePrev', description: '現表示範囲の折畳タイトル行を前方向に探索してカーソル移動' },
+  { ...editorScope, exmode: '', key: 'alt+arrowdown', action: 'TextEditor.CurrentFolding.Heading:VisibleNext', description: '現表示範囲の折畳タイトル行を後方向に探索してカーソル移動' },
+  { ...editorScope, exmode: '', key: 'alt+arrowright', action: 'TextEditor.CurrentFolding.Heading:OpenStepwise', description: 'カーソル位置が折畳タイトル行の場合、自Folding→子Folding→孫Folding→兄弟Folding→兄弟の子孫Foldingと順にOpen状態にしてゆく' },
+  { ...editorScope, exmode: '', key: 'alt+arrowleft', action: 'TextEditor.CurrentFolding.Heading:CloseStepwise', description: 'カーソル位置が折畳タイトル行の場合、表示されている子孫Folding→→→子Folding→自Foldingと順にClose状態にしてゆく' },
 ];
 
 // ── フォーカスパターンマッチング ──────────────────────────────────────────
 
-function matchesFocus(pattern: string, current: string): boolean {
-  if (!pattern || pattern === '*') return true;
-  const p = pattern.toLowerCase();
-  const c = current.toLowerCase();
-  if (p.endsWith('*')) return c.startsWith(p.slice(0, -1));
-  if (p.startsWith('*')) return c.endsWith(p.slice(1));
-  return p === c || c.endsWith('.' + p);
-}
+const NO_FOCUS: KeyFocus = { Panel: 'None', SubPanel: 'None', UIComponent: 'None' };
 
 // ── TTShortcutManager ─────────────────────────────────────────────────────
 
@@ -207,7 +201,8 @@ export class TTShortcutManager {
   private _activeTable: Map<string, ShortcutEntry[]> = new Map();
 
   // ── 現在状態 ──────────────────────────────────────────────────────────
-  private _currentFocus: string = 'None';
+  private _legacyFocus: string = 'None';
+  private _keyFocus = NO_FOCUS;
   private _currentExMode: string = '';
 
   /**
@@ -260,7 +255,8 @@ export class TTShortcutManager {
     this._pendingThinkDrop = null;
     this._pendingTextEditorDrop = null;
     this._heldMods = { ctrl: false, alt: false, shift: false, meta: false };
-    this._currentFocus = 'None';
+    this._legacyFocus = 'None';
+    this._keyFocus = NO_FOCUS;
     this._currentExMode = '';
     this._activeTable.clear();
   }
@@ -283,9 +279,11 @@ export class TTShortcutManager {
    */
   serializeTable(): string {
     const cell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-    const rows = this._shortcuts.map(s =>
-      [s.focus || '*', s.exmode, s.key.replace(/\|/g, '\\|'), s.action, s.description].map(cell).join(','));
-    return ['> focus,exmode,key,action,description', ...rows].join('\n');
+    const rows = this._shortcuts.map(s => {
+      const key = (s.exmode ? `[${s.exmode}] ` : '') + s.key.replace(/\|/g, '\\|');
+      return [s.kfpanel, s.kfsubpanel, s.kfuicomp, key, s.action, s.description].map(cell).join(',');
+    });
+    return ['> kfpanel,kfsubpanel,kfuicomp,key,action,description', ...rows].join('\n');
   }
 
   /** ショートカット設定を DefaultShortcut.md の内容にリセットする */
@@ -297,8 +295,13 @@ export class TTShortcutManager {
 
   /** フォーカス変化時に呼び出す（rAF 後の focusin ハンドラーから）*/
   onFocusChange(focus: string): void {
-    if (this._currentFocus === focus) return;
-    this._currentFocus = focus;
+    if (this._legacyFocus === focus) return;
+    this._legacyFocus = focus;
+    this._rebuildActiveTable();
+  }
+
+  onKeyFocusChange(focus: KeyFocus): void {
+    this._keyFocus = focus;
     this._rebuildActiveTable();
   }
 
@@ -347,8 +350,8 @@ export class TTShortcutManager {
     const keyStr = dragEventToStr(dragType, effective);
     const candidates = this._activeTable.get(keyStr) ?? NO_CANDIDATES;
     if (candidates.length === 0) return null;
-    // フォーカス固有指定（focus ≠ '*'）を優先し、なければ最初の一致（通常は focus='*'）を採る
-    const specific = candidates.find(s => (s.focus || '*') !== '*');
+    // フォーカス条件付きの行を優先し、なければ先頭のグローバル割り当てを採る
+    const specific = candidates.find(isFocusSpecific);
     return (specific ?? candidates[0]).action;
   }
 
@@ -373,7 +376,6 @@ export class TTShortcutManager {
    * 未記載でも自動的に付加して登録する（ExMode 中は常にそのモディファイアが押下中）。
    */
   private _rebuildActiveTable(): void {
-    const focus = this._currentFocus;
     const exMode = this._currentExMode.toLowerCase();
     const exModeMods = exMode ? (this._app?.Status.ExModeModKey ?? '') : '';
 
@@ -381,8 +383,8 @@ export class TTShortcutManager {
 
     for (const [key, entries] of this._keyIndex) {
       const matched = entries.filter(s =>
-        matchesFocus(s.focus || '*', focus) &&
-        s.exmode === exMode
+        s.exmode === exMode &&
+        matchesShortcutScope(s, this._keyFocus, this._legacyFocus)
       );
       if (matched.length === 0) continue;
 
@@ -437,7 +439,7 @@ export class TTShortcutManager {
     // ① フォーカス固有（TextEditor.で始まるアクションはエディタ内で例外的に実行可能にする）
     for (const s of candidates) {
       const isEditorAction = s.action.startsWith('TextEditor.');
-      if ((s.focus || '*') === '*' && !isEditorAction) continue;
+      if (!isFocusSpecific(s) && !isEditorAction) continue;
       if (!tryExecute(s)) return;
     }
 
@@ -445,7 +447,7 @@ export class TTShortcutManager {
     // ・exmode 指定ショートカット: ユーザーが明示的にモードに入っているため常に有効
     // ・ExMode 設定アクション (exmode=''): どこからでも ExMode に入れる必要があるため常に有効
     for (const s of candidates) {
-      if ((s.focus || '*') !== '*') continue;
+      if (isFocusSpecific(s)) continue;
       if (!s.exmode && !this._isExModeAction(s.action)) continue;
       if (!tryExecute(s)) return;
     }
@@ -455,7 +457,7 @@ export class TTShortcutManager {
 
     // グローバル単打鍵（ExMode 関連ショートカットは ② で処理済みなのでスキップ）
     for (const s of candidates) {
-      if ((s.focus || '*') !== '*') continue;
+      if (isFocusSpecific(s)) continue;
       if (s.exmode || this._isExModeAction(s.action)) continue;
       if (!tryExecute(s)) return;
     }
@@ -518,21 +520,32 @@ export class TTShortcutManager {
 
     const focIdx = col('focus');
     const emIdx = col('exmode');
+    const panelIdx = col('kfpanel');
+    const subpanelIdx = col('kfsubpanel');
+    const componentIdx = col('kfuicomp');
     const keyIdx = col('key');
     const actIdx = col('action');
     const dscIdx = col('description');
 
-    if (keyIdx < 0 || actIdx < 0) return [];
+    const scopeColumns = [panelIdx, subpanelIdx, componentIdx];
+    const structured = scopeColumns.some(i => i >= 0);
+    if (keyIdx < 0 || actIdx < 0 || (structured && scopeColumns.includes(-1))) return [];
 
     return section.rows.flatMap(row => {
-      const focus = canonicalPanelPrefix(focIdx >= 0 ? (row[focIdx]?.trim() ?? '*') : '*');
-      const exmode = emIdx >= 0 ? (row[emIdx]?.trim().toLowerCase() ?? '') : '';
+      const scope = structured ? {
+        kfpanel: row[panelIdx]?.trim() || '*',
+        kfsubpanel: row[subpanelIdx]?.trim() || '*',
+        kfuicomp: row[componentIdx]?.trim() || '*',
+      } : legacyShortcutScope(row[focIdx]?.trim() ?? '');
+      const rawKey = row[keyIdx]?.trim() ?? '';
+      const modePrefix = structured ? /^\[([^\]]+)\]\s*(.+)$/.exec(rawKey) : null;
+      const exmode = (modePrefix?.[1] ?? row[emIdx] ?? '').trim().toLowerCase();
       const action = canonicalPanelPrefix(row[actIdx]?.trim() ?? '');
       const description = dscIdx >= 0 ? (row[dscIdx]?.trim() ?? '') : '';
-      const keys = parseMultiKey(row[keyIdx]?.trim() ?? '');
+      const keys = parseMultiKey(modePrefix?.[2] ?? rawKey);
       return keys
         .filter(k => k && action)
-        .map(key => ({ focus, exmode, key, action, description }));
+        .map(key => ({ ...scope, exmode, key, action, description }));
     });
   }
 

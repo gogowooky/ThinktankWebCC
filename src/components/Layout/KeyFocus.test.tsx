@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { TTThink } from '../../models/TTThink';
 import { TTApplication } from '../../views/TTApplication';
 import { TTUIStateManager } from '../../views/TTUIStateManager';
+import { TTShortcutManager } from '../../views/TTShortcutManager';
 import { observeKeyFocus } from '../../utils/keyFocus';
 import { showMonacoMenu } from '../../utils/monacoMenu';
 import { AppLayout } from './AppLayout';
@@ -48,7 +49,18 @@ it('reports the editor in both a Project and a Working pane through the public S
   document.body.append(host);
   const root = createRoot(host);
   const notify = vi.fn((keys: string[]) => manager.notifyConstPropertiesChanged(keys));
-  const stop = observeKeyFocus(notify);
+  const shortcuts = TTShortcutManager.instance;
+  shortcuts.init(app);
+  shortcuts.resetToDefault();
+  const stop = observeKeyFocus((keys, focus) => {
+    shortcuts.onKeyFocusChange(focus);
+    notify(keys);
+  });
+  const editorKeyHandled = () => {
+    const event = new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, cancelable: true });
+    shortcuts.handleKeyDown(event);
+    return event.defaultPrevented;
+  };
   const status = () => ['Panel', 'SubPanel', 'UIComponent'].map(field => manager.getProperty('Thinktank.KeyFocused.' + field));
   try {
     await act(async () => root.render(<AppLayout />));
@@ -56,8 +68,10 @@ it('reports the editor in both a Project and a Working pane through the public S
     await vi.waitFor(() => expect(editor('Thinktank') && editor('Working')).toBeTruthy());
     await act(async () => editor('Thinktank')!.focus());
     expect(status()).toEqual(['Thinktank', 'Project', 'TextEditor']);
+    expect(editorKeyHandled()).toBe(true);
     await act(async () => editor('Working')!.focus());
     expect(status()).toEqual(['Working', '計画A', 'TextEditor']);
+    expect(editorKeyHandled()).toBe(true);
     expect(host.querySelector('.ApplicationStatusBarArea__status-text')?.textContent)
       .toContain('Thinktank.KeyFocused.SubPanel:[計画A] Thinktank.KeyFocused.UIComponent:[TextEditor]');
 
@@ -75,7 +89,11 @@ it('reports the editor in both a Project and a Working pane through the public S
       await menu;
     });
     expect(status()[2]).toBe('TextEditor');
-    await act(async () => editor('Working')!.blur());
+    const ribbonButton = host.querySelector<HTMLButtonElement>('.working-area .working-menu-ribbon button')!;
+    await act(async () => ribbonButton.focus());
+    expect(status()[2]).toBe('Menu');
+    expect(editorKeyHandled()).toBe(false);
+    await act(async () => ribbonButton.blur());
     expect(status()).toEqual(['None', 'None', 'None']);
     // Merely focusing a tab must report the selected subpanel, even when the tab is for another view.
     const cases = [

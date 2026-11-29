@@ -98,7 +98,7 @@ export function registerTextEditorHeadingNavActions(app: TTApplication): void {
   // 3. TextEditor.CurrentFolding.Heading:OpenStepwise
   TTActions.Register({
     ActionID: 'TextEditor.CurrentFolding.Heading:OpenStepwise',
-    Description: '見出し行を段階的に開く（Close→Open、Open→子孫中の最も上位をOpen）',
+    Description: '見出し行を段階的に開く（Close→Open、Open→子孫中の最も上位をOpen、子孫すべてOpen→兄弟をOpen→兄弟の子孫中の最も上位をOpen）',
     Completion: (item) => {
       try {
         const ctx = getHeadingNavContext(item);
@@ -106,30 +106,51 @@ export function registerTextEditorHeadingNavActions(app: TTApplication): void {
         const { editor, model, headings } = ctx;
         const h = getCurrentHeading(ctx, item);
         if (!h) return;
+        const lineCount = model.getLineCount();
 
-        // ↓ 現カーソルがあるHeading行がCloseである場合は、Heading行をOpenにして終了します。
+        const descendantsOf = (parent: HeadingAttribute): HeadingAttribute[] => {
+          const scopeEnd = headingScopeEnd(headings, headings.indexOf(parent), lineCount);
+          return headings.filter(d => d.line > parent.line && d.line <= scopeEnd && d.level > parent.level);
+        };
+
+        // 閉じた見出しのうち最上位レベルだけを開く。1回で1段ずつ深く開いていくため。
+        const unfoldShallowest = (candidates: HeadingAttribute[]): number | null => {
+          const closed = candidates.filter(d => isLineFolded(editor, d.line));
+          if (closed.length === 0) return null;
+          const shallowestLevel = Math.min(...closed.map(d => d.level));
+          const targets = closed.filter(d => d.level === shallowestLevel);
+          editor.trigger('tt', 'editor.unfold', { selectionLines: targets.map(t => t.line - 1) });
+          item.Result = `上位Lv${shallowestLevel}を${targets.length}件展開`;
+          return targets.length;
+        };
+
         if (isLineFolded(editor, h.line)) {
           editor.trigger('tt', 'editor.unfold', { selectionLines: [h.line - 1] });
           item.Result = `L${h.line}展開`;
           return;
         }
 
-        // ↓ h配下（子Heading、孫Heading、以下）の見出しをすべて抽出する
-        const scopeEnd = headingScopeEnd(headings, headings.indexOf(h), model.getLineCount());
-        const descendants = headings.filter(d => d.line > h.line && d.line <= scopeEnd && d.level > h.level);
+        if (unfoldShallowest(descendantsOf(h)) !== null) return;
 
-        // ↓ 子孫のうちcloseになっているHeading行で、最も上位レベル（レベル数値が最小）の
-        //   ものだけをOpenにして終了します。子孫がすべてOpen（またはh自身に子孫がない）
-        //   場合は何もせず終了します
-        const closedDescendants = descendants.filter(d => isLineFolded(editor, d.line));
-        if (closedDescendants.length > 0) {
-          const shallowestLevel = Math.min(...closedDescendants.map(d => d.level));
-          const targets = closedDescendants.filter(d => d.level === shallowestLevel);
-          editor.trigger('tt', 'editor.unfold', { selectionLines: targets.map(t => t.line - 1) });
-          item.Result = `上位Lv${shallowestLevel}を${targets.length}件展開`;
-        } else {
-          item.Result = '子すべて展開済み';
+        // frontmatter は本文の見出しではないので、兄弟として開く対象から外す
+        const parentNumber = h.headingNumber.split('.').slice(0, -1).join('.');
+        const siblings = headings.filter(
+          d => d.line !== h.line &&
+               d.level === h.level &&
+               !d.isFrontmatter &&
+               d.headingNumber.split('.').slice(0, -1).join('.') === parentNumber
+        );
+
+        const closedSiblings = siblings.filter(s => isLineFolded(editor, s.line));
+        if (closedSiblings.length > 0) {
+          editor.trigger('tt', 'editor.unfold', { selectionLines: closedSiblings.map(s => s.line - 1) });
+          item.Result = `兄弟${closedSiblings.length}件展開`;
+          return;
         }
+
+        if (unfoldShallowest(siblings.flatMap(descendantsOf)) !== null) return;
+
+        item.Result = siblings.length > 0 ? '兄弟の子孫まですべて展開済み' : '子すべて展開済み';
       } catch (err) {
         item.Result = `[エラー] ${getErrorMessage(err)}`;
       }

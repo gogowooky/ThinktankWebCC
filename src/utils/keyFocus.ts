@@ -42,8 +42,10 @@ export function readKeyFocus() {
   };
 }
 
-/** Notify Status listeners even when the selected tab or pane title changes without moving focus. */
-export function observeKeyFocus(notify: (keys: string[]) => void): () => void {
+export type KeyFocus = ReturnType<typeof readKeyFocus>;
+
+/** Notify listeners even when the selected tab or pane title changes without moving focus. */
+export function observeKeyFocus(notify: (keys: string[], focus: KeyFocus) => void): () => void {
   let previous = { Panel: 'None', SubPanel: 'None', UIComponent: 'None' };
   let observed: Element | null = null;
   let listening = true;
@@ -64,7 +66,7 @@ export function observeKeyFocus(notify: (keys: string[]) => void): () => void {
       .filter(key => next[key] !== previous[key])
       .map(key => 'Thinktank.KeyFocused.' + key);
     previous = next;
-    if (changed.length) notify(changed);
+    if (changed.length) notify(changed, next);
   }
   // focusout/window blur can fire before activeElement has settled (especially for iframes).
   const afterFocusTransfer = () => queueMicrotask(() => { if (listening) refresh(); });

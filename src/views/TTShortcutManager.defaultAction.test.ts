@@ -17,7 +17,7 @@ function press(): KeyboardEvent {
   return e;
 }
 
-afterEach(() => { TTShortcutManager.instance.onFocusChange('None'); });
+afterEach(() => { TTShortcutManager.instance.onKeyFocusChange({ Panel: 'None', SubPanel: 'None', UIComponent: 'None' }); });
 
 it('passes the key through to the editor and skips the global binding while the editor is focused', () => {
   const completion = vi.fn();
@@ -25,12 +25,12 @@ it('passes the key through to the editor and skips the global binding while the 
   // グローバル行を先に置いても既定動作が優先されることを確かめる
   load(`*,,Ctrl+B,${GLOBAL},グローバル\n*TextEditor,,Ctrl+B,${DEFAULT_ACTION},既定動作`);
 
-  TTShortcutManager.instance.onFocusChange('Working.TextEditor');
+  TTShortcutManager.instance.onKeyFocusChange({ Panel: 'Working', SubPanel: 'メモ', UIComponent: 'TextEditor' });
   const inEditor = press();
   expect(inEditor.defaultPrevented).toBe(false);
   expect(completion).not.toHaveBeenCalled();
 
-  TTShortcutManager.instance.onFocusChange('Thinktank.Filter');
+  TTShortcutManager.instance.onKeyFocusChange({ Panel: 'Thinktank', SubPanel: 'Filer', UIComponent: 'ThinkFiler' });
   const elsewhere = press();
   expect(elsewhere.defaultPrevented).toBe(true);
   expect(completion).toHaveBeenCalledTimes(1);

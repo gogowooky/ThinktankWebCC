@@ -11,6 +11,7 @@ import type { ActionID } from '../TTAction';
 import type { TTThink } from '../../models/TTThink';
 import { TTActions } from '../TTActions';
 import { getFocusName } from '../../utils/getFocusName';
+import { readKeyFocus } from '../../utils/keyFocus';
 import { cursorRowIndex } from '../../utils/thinkTree';
 import { TTUIStateManager } from '../TTUIStateManager';
 
@@ -118,14 +119,12 @@ export function registerThinkListActions(app: TTApplication): void {
   }
 
   // ── FocusedPanel（フォーカス中パネル）向けの委譲アクション ────────────────
-  // docs\DefaultShortcut.md の focus 列を Thinktank/Seeds で使い分けずに1定義で
-  // 済ませるための、フォーカス中パネルへディスパッチする総称アクション。
+  // Thinktank と Seeds で共有する割り当てを、フォーカス中のパネルへ振り分ける。
 
   // キーボードフォーカスが実際に今ある位置からパネル名を解決する。
-  // app.FocusedColumn は focusin→rAF 経由の遅延キャッシュで、rAF 未発火時や
-  // パネルレベルの名前が取れないときに古い値が残る。ショートカットの focus 条件
-  // (*Filter / *Chat) と同じ getFocusName を基準にして齟齬をなくす。
   const focusedColumnLive = (): string => {
+    const { Panel } = readKeyFocus();
+    if (Panel !== 'None') return Panel;
     const col = getFocusName(document.activeElement).split('.')[0];
     return col && col !== 'None' ? col : app.FocusedColumn;
   };

@@ -177,7 +177,10 @@ export default function App() {
     const handleCtxMenu   = (e: MouseEvent)    => TTShortcutManager.instance.handleMouseEvent('contextmenu', e)
     const handleWheel     = (e: WheelEvent)    => TTShortcutManager.instance.handleWheelEvent(e)
     let _focusRaf = 0
-    const stopKeyFocus = observeKeyFocus(keys => TTUIStateManager.instance.notifyConstPropertiesChanged(keys))
+    const stopKeyFocus = observeKeyFocus((keys, focus) => {
+      TTShortcutManager.instance.onKeyFocusChange(focus)
+      TTUIStateManager.instance.notifyConstPropertiesChanged(keys)
+    })
     const handleFocusIn   = () => {
       cancelAnimationFrame(_focusRaf)
       _focusRaf = requestAnimationFrame(() => {

@@ -21,7 +21,9 @@ description:    現在のキー設定をVault内の「ThinktankKeyBinding」と�
 　Working>TextEditor設定>設定>キー設定のfile-inputアイコンボタンから実行する（ツールチップ「ThinktankKeyBindingに書き戻す」）。
 　Vault内でタイトルが「ThinktankKeyBinding」（大文字小文字不問）のMemoを探し、あればタイトル行を残して本文を現在値で上書き保存、
 　無ければその名前で新しいMemoを作る（src/views/actions/bindingMemo.ts）。
-　本文は docs/DefaultShortcut.md と同じ表形式（> focus,exmode,key,action,description）で、現在の全ショートカットを書く
+　本文は docs/DefaultShortcut.md と同じ6列（> kfpanel,kfsubpanel,kfuicomp,key,action,description）で、現在の全ショートカットを書く。
+　モード条件は key の先頭に付ける（例：`[ExDate] Shift+Y`）。旧5列のメモも Load できる。
+　旧 focus の独自パターンは、3条件に直接対応しない場合、kfpanel の `focus:旧パターン` として保持する。
 　（TTShortcutManager.serializeTable()）。key の "|" は複数キー区切りと区別するため "\|" に、"," や '"' を含むセルは CSV の引用で書く。
 　Load と同じ形式で書くので、書き戻した後に Load すると同じ状態に戻る。結果はステータスバーの ACTION 欄に表示する。
 ## Action：　260905　TextEditor.ColorBinding.Load
