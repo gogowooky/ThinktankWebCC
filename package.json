@@ -1,7 +1,7 @@
 {
   "name": "thinktank",
   "private": true,
-  "version": "2.7.13",
+  "version": "2.7.14",
   "type": "module",
   "scripts": {
     "build:electron-shared": "node scripts/build-electron-shared.mjs",
@@ -19,6 +19,7 @@
     "test:watch": "node scripts/run-tests.mjs",
     "pretest:coverage": "npm run build:electron-shared",
     "test:coverage": "node scripts/run-tests.mjs run --coverage",
+    "test:e2e": "playwright test -c e2e/playwright.config.ts",
     "preview": "vite preview",
     "dev:electron": "concurrently -k -n vite,electron -c green,yellow \"cross-env ELECTRON_DEV=true vite\" \"wait-on tcp:5173 && node scripts/dev-electron.mjs\"",
     "preelectron:build": "npm run build:electron-shared",
@@ -55,6 +56,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@monaco-editor/react": "^4.6.0",
+    "@playwright/test": "^1.65.1",
     "@tanstack/react-virtual": "^3.11.2",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.10.5",

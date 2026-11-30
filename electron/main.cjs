@@ -23,6 +23,8 @@ perfMark('modules-loaded');
 // dev/パッケージ版で食い違わないよう、ここで明示的に固定する（app.getPath('userData')
 // を呼ぶ前に設定する必要がある）。
 app.setName('thinktank');
+// 画面の自動テスト（e2e/）は、利用者の設定・データ（%APPDATA%\thinktank など）に触れない別の場所で動かす
+if (process.env.TT_USER_DATA_DIR) app.setPath('userData', process.env.TT_USER_DATA_DIR);
 
 // ── カスタムプロトコル app://thinktank/ の特権登録（システム設計メモ §12.2） ──
 protocol.registerSchemesAsPrivileged([

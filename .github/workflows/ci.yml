@@ -41,3 +41,8 @@ jobs:
       # 本番ビルドが壊れていないかの確認（任意だが早期検出に有効）
       - name: Production build
         run: npm run build
+
+      # Electron 版を画面なし（xvfb）で起動し、主な操作（一覧・開く・D&D・Pane の入れ替え・保存）を確かめる。
+      # 上の Production build で作った dist/ を使う
+      - name: E2E (Electron)
+        run: xvfb-run -a npm run test:e2e

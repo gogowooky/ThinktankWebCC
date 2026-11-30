@@ -60,6 +60,11 @@ Web版へAI CLIを提供する場合はElectron版のPC連携モードをONに�
 - 画面に出す版・コミット番号・日時・メッセージは、ビルドの時点で `scripts/buildInfo.mjs` が package.json と git から作って埋め込む。`copyright.txt` には名前と権利者だけを書き、コミット情報は書かない
 - 更新の登録は git-update スキル（`.claude/skills/git-update/SKILL.md`）の手順で、変更・版・CHANGELOG.md を1つのコミットにまとめる
 
+## テスト
+- 単体テスト: `npm test`（vitest）。型チェックは `npm run typecheck`、lint は `npm run lint`
+- 画面の自動テスト: `npm run build` のあと `npm run test:e2e`（Linux では `xvfb-run -a npm run test:e2e`）。Electron 版をローカル運用モードで起動し、一覧・開く・D&D・Pane の入れ替え・保存を確かめる（`e2e/`）。設定とデータは一時フォルダに置くので、普段使いの設定には触れない
+- 一覧・WorkingPanel・保存まわりを変えたら `test:e2e` も通す。CI（`.github/workflows/ci.yml`）でも毎回動く
+
 ## 変更を加える前に
 - `src/components/WorkingPanel/` など既存コンポーネントの構造を Read で確認する
 - `electron/*.cjs` や `shared/` を変更したら Electron を再起動する（HMR は効かない）
