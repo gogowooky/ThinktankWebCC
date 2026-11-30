@@ -1,9 +1,15 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { fileURLToPath } from 'node:url'
+import { readBuildInfo } from './scripts/buildInfo.mjs'
 
 export default defineConfig({
   plugins: [react()],
+  // 版（package.json）とコミットの情報をビルドの時点で埋め込む（ステータスバーの表示に使う）
+  define: {
+    __APP_BUILD_INFO__: JSON.stringify(readBuildInfo(fileURLToPath(new URL('.', import.meta.url)))),
+  },
   base: process.env.ELECTRON_BUILD === 'true' ? './' : '/',
   server: {
     port: 5173,

@@ -1,5 +1,15 @@
 /// <reference types="vite/client" />
 
+/** ビルドの時点の版とコミット（vite.config.ts が scripts/buildInfo.mjs で作って埋め込む） */
+declare const __APP_BUILD_INFO__: {
+  version: string
+  commitId: string
+  commitDateTime: string
+  commitYear: string
+  commitMessage: string
+  branchName: string
+}
+
 interface Window {
   /** 未保存の変更があるか（Electron の close ハンドラーが executeJavaScript で参照） */
   __ttHasUnsavedChanges?: () => boolean

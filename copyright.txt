@@ -1,15 +1,8 @@
 {
   "appName": "Thinktank",
-  "version": "2.7.12",
   "copyright": {
     "holder": "Shinichiro Egashira",
-    "holderJa": "江頭　慎一郎",
-    "year": 2026
+    "holderJa": "江頭　慎一郎"
   },
-  "projectName": "ThinktankWebCC",
-  "branchName": "claude/eloquent-babbage-8gsvnh",
-  "commitPC": "Claude Code（クラウド）",
-  "commitId": "be05e35",
-  "commitDateTime": "2026-11-30-073334",
-  "commitMessage": "docs: claude.md にファイルの大きさの決まり（500行を超えたら分ける）を加える"
+  "projectName": "ThinktankWebCC"
 }

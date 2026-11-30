@@ -55,6 +55,11 @@ Web版へAI CLIを提供する場合はElectron版のPC連携モードをONに�
 - GPU キャッシュエラー（Windows）は無視してよい
 - `dependencies` はメインプロセスが実行時に require するものだけにする。画面のライブラリは Vite がバンドルするので `devDependencies` に置く（`dependencies` はすべて配布物へ同梱される）
 
+## 版の管理
+- 版は `package.json` の version だけで管理する。上げるときは `npm version patch --no-git-tag-version`（package-lock.json も同時に変わる）
+- 画面に出す版・コミット番号・日時・メッセージは、ビルドの時点で `scripts/buildInfo.mjs` が package.json と git から作って埋め込む。`copyright.txt` には名前と権利者だけを書き、コミット情報は書かない
+- 更新の登録は git-update スキル（`.claude/skills/git-update/SKILL.md`）の手順で、変更・版・CHANGELOG.md を1つのコミットにまとめる
+
 ## 変更を加える前に
 - `src/components/WorkingPanel/` など既存コンポーネントの構造を Read で確認する
 - `electron/*.cjs` や `shared/` を変更したら Electron を再起動する（HMR は効かない）

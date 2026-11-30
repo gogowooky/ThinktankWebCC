@@ -39,7 +39,9 @@ import {
 import './ApplicationStatusBarArea.css';
 
 const _cw = JSON.parse(copywriteRaw.replace(/^\uFEFF/, ''));
-const AUTHOR_BANNER_TEXT = `${_cw.appName} ver.${_cw.version}, ${_cw.copyright.holder}(${_cw.copyright.year}). --- [${_cw.projectName}:${_cw.commitId}](${_cw.commitDateTime}) --- ${_cw.commitMessage}`;
+// 名前と権利者は copyright.txt、版とコミットはビルド時に package.json と git から埋め込んだ値
+const _build = __APP_BUILD_INFO__;
+const AUTHOR_BANNER_TEXT = `${_cw.appName} ver.${_build.version}, ${_cw.copyright.holder}(${_build.commitYear}). --- [${_cw.projectName}:${_build.commitId}](${_build.commitDateTime}) --- ${_build.commitMessage}`;
 
 type AuthorState = 'off' | 'banner' | 'static';
 
