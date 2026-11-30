@@ -24,7 +24,7 @@ import { StorageManager } from '../../services/storage/StorageManager';
 import { aiWorkVersionsAvailable } from '../../services/harness/aiWorkVersions';
 import { AiWorkVersionsDialog } from '../AiPanels/AiWorkVersionsDialog';
 import type { TextEditorMediaRef } from './media/TextEditorMedia';
-import { MarkdownMedia }   from './media/MarkdownMedia';
+import { MarkdownMedia }   from './media/LazyMarkdownMedia';
 import type { MarkdownMediaRef }   from './media/MarkdownMedia';
 import { DataGridMedia }   from './media/DataGridMedia';
 import type { DataGridMediaRef }   from './media/DataGridMedia';

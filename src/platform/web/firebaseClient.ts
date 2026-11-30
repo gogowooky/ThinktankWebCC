@@ -12,7 +12,7 @@ import {
   setPersistence,
   type Auth,
 } from 'firebase/auth';
-import { getFirestore, type Firestore } from 'firebase/firestore';
+import type { Firestore } from 'firebase/firestore';
 
 const STORAGE_KEY_FIREBASE_PROJECT = 'thinktank.web.firebaseProjectId';
 const initializedPersistence = new WeakSet<Auth>();
@@ -43,7 +43,7 @@ function appName(projectId: string): string {
 
 export async function getFirebaseClient(
   explicitProjectId = '',
-): Promise<{ app: FirebaseApp; auth: Auth; db: Firestore }> {
+): Promise<{ app: FirebaseApp; auth: Auth }> {
   const projectId = getFirebaseProjectId(explicitProjectId);
   const apiKey = getFirebaseApiKey();
   if (!projectId) throw new Error('Firebase Project ID が設定されていません。');
@@ -67,5 +67,17 @@ export async function getFirebaseClient(
     initializedPersistence.add(auth);
   }
   await auth.authStateReady();
-  return { app, auth, db: getFirestore(app) };
+  return { app, auth };
+}
+
+/**
+ * PC 連携のリアルタイム監視だけが使う Firestore SDK（約270KB）。Think の読み書きは REST なので、
+ * 起動時に読まず、使うときに読み込む。
+ */
+export async function getFirebaseFirestore(explicitProjectId = ''): Promise<Firestore> {
+  const [{ app }, { getFirestore }] = await Promise.all([
+    getFirebaseClient(explicitProjectId),
+    import('firebase/firestore'),
+  ]);
+  return getFirestore(app);
 }

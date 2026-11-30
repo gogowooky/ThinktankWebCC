@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launchApp, showMemosInThinktankList, type LaunchedApp } from './helpers/app';
 
-const FIRST = { thinkid: '2026-11-28-120000', content: '最初のメモ\n本文の1行目' };
+const FIRST = { thinkid: '2026-11-28-120000', content: '最初のメモ\n本文の1行目\n## 見出しE2E\n- 箇条書きE2E' };
 const SECOND = { thinkid: '2026-11-28-120100', content: '二つ目のメモ\n本文' };
 
 let t: LaunchedApp;
@@ -88,4 +88,12 @@ test('エディタで書き足した内容が、ThinkファイルFolder の .md 
   // 保存待ちの内容を書き出す（アプリを閉じるときの「保存して終了」と同じ処理）
   await t.win.evaluate(() => window.__ttFlushAllSaves?.());
   await expect.poll(() => readFileSync(join(t.thinksDir, `${FIRST.thinkid}.md`), 'utf8')).toContain('本文の1行目 追記E2E');
+});
+
+test('Markdown 表示に切り替えると、Markdown を描画する（表示部品は切り替えたときに読み込む）', async () => {
+  await listRow('最初のメモ').dblclick();
+  await expect(t.win.locator('.working-area .monaco-editor .view-lines')).toContainText('本文の1行目');
+  await t.win.locator('.working-menu-ribbon__media-btn[data-tip="Markdown"]').click();
+  await expect(t.win.locator('.working-area h2', { hasText: '見出しE2E' })).toBeVisible();
+  await expect(t.win.locator('.working-area li', { hasText: '箇条書きE2E' })).toBeVisible();
 });

@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.15 perf: Web 版の起動時に読む本体を約26%軽くする（Firestore SDK と Markdown 表示を後から読む）
+
+- 日付: 2026-11-30
+
+- 起動時に読む本体を 1,863KB → 1,391KB（圧縮後 520KB → 386KB）にした。
+- Firestore SDK（約420KB）は PC 連携の中継でしか使わないので、中継を始めるときに読み込む（firebaseClient.getFirebaseFirestore）。Think の読み書きは元から REST。
+- Markdown 表示（marked・highlight.js など約215KB）は、エディタと同じく Markdown 表示に切り替えたときに読み込む（LazyMarkdownMedia）。
+- E2E に Markdown 表示のテストを加えた（5件）。
+
 ### v2.7.14 test: Electron 版の画面を操作する自動テスト（E2E）を加え、CI で毎回動かす
 
 - 日付: 2026-11-30

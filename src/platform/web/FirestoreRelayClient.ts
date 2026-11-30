@@ -16,8 +16,7 @@ import {
 import { encryptRelayPayload, decryptRelayPayload } from '../../../shared/relayCrypto';
 import { firestoreUserDocumentsBaseUrl } from '../../../shared/firebaseAuth';
 import { FirebaseAuthService } from './FirebaseAuthService';
-import { getFirebaseClient } from './firebaseClient';
-import { collection, doc, getDocs, onSnapshot } from 'firebase/firestore';
+import { getFirebaseFirestore } from './firebaseClient';
 
 const STORAGE_KEY_RELAY_DEVICE_ID = 'thinktank.web.relayDeviceId';
 const STORAGE_KEY_RELAY_SECRET = 'thinktank.web.relayPairingSecret';
@@ -138,7 +137,11 @@ class FirestoreRelayClientImpl {
     if (sdkUser.uid !== auth.uid) {
       throw new Error('ThinkデータとPC連携で異なるFirebaseアカウントが選択されています。');
     }
-    const { db } = await getFirebaseClient(cfg.firebaseProjectId);
+    // Firestore SDK は PC 連携でしか使わないので、ここで初めて読み込む（起動時の読み込みを軽くする）
+    const [db, { collection, doc, getDocs, onSnapshot }] = await Promise.all([
+      getFirebaseFirestore(cfg.firebaseProjectId),
+      import('firebase/firestore'),
+    ]);
 
     const baseUrl = firestoreUserDocumentsBaseUrl(cfg.firebaseProjectId, auth.uid);
     const authHeaders = { Authorization: `Bearer ${auth.idToken}` };

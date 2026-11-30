@@ -15,7 +15,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 vi.mock('./firebaseClient', () => ({
-  getFirebaseClient: vi.fn(async () => ({ app: {}, auth: {}, db: {} })),
+  getFirebaseFirestore: vi.fn(async () => ({})),
 }));
 
 vi.mock('./FirebaseAuthService', () => ({
