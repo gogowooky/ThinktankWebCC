@@ -1,7 +1,7 @@
 {
   "name": "thinktank",
   "private": true,
-  "version": "2.7.14",
+  "version": "2.7.15",
   "type": "module",
   "scripts": {
     "build:electron-shared": "node scripts/build-electron-shared.mjs",
@@ -25,6 +25,7 @@
     "preelectron:build": "npm run build:electron-shared",
     "electron:build": "tsc -p tsconfig.json && vite build",
     "electron:package": "npm run electron:build && electron-builder --win --publish never",
+    "patch:make": "npm run electron:build && node scripts/make-patch.mjs",
     "firebase:deploy": "npm run build && npx firebase-tools deploy --only hosting"
   },
   "main": "electron/main.cjs",

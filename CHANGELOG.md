@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.15 feat: インストーラを使わずにファイルの入れ換えだけで Electron 版を更新する差分パッチを作れるようにする
+
+- 日付: 2026-12-01
+
+- `npm run patch:make` でビルドし、release/patch/thinktank-patch-v<版>.zip を作る（electron/・dist/・.thinktank/・package.json と適用スクリプト）。コミットしていない変更やビルドし忘れがあると止まる。
+- 利用者は zip を展開して apply-patch.cmd を実行する。インストール先を探し、起動中・Electron のメジャー版や dependencies の違い・古い版なら止まる。元のファイルを resources\patch-backup に控え、失敗したら元に戻す。
+- rollback-patch.cmd で直前の版へ戻せる（控えは3回分）。利用者の PC にだけ置く google-oauth-desktop.json は残す。
+- 手順と制約は docs/261201/差分パッチによる更新.md。claude.md の「版の管理」に追記した。
+
 ### v2.7.14 test: Electron 版の画面を操作する自動テスト（E2E）を加え、CI で毎回動かす
 
 - 日付: 2026-11-30

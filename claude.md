@@ -58,6 +58,7 @@ Web版へAI CLIを提供する場合はElectron版のPC連携モードをONに�
 ## 版の管理
 - 版は `package.json` の version だけで管理する。上げるときは `npm version patch --no-git-tag-version`（package-lock.json も同時に変わる）
 - 画面に出す版・コミット番号・日時・メッセージは、ビルドの時点で `scripts/buildInfo.mjs` が package.json と git から作って埋め込む。`copyright.txt` には名前と権利者だけを書き、コミット情報は書かない
+- インストーラを使わずにファイルの入れ換えだけで Electron 版を更新する差分パッチは `npm run patch:make` で作る（Electron 本体と dependencies を変えた版は不可。`docs/261201/差分パッチによる更新.md`）
 - 更新の登録は git-update スキル（`.claude/skills/git-update/SKILL.md`）の手順で、変更・版・CHANGELOG.md を1つのコミットにまとめる
 
 ## テスト
