@@ -71,8 +71,8 @@ it('ハーネスを使っていない project では、# 規約 を書く案内�
   expect(host.querySelector('textarea')).toBeNull();
 });
 
-it('chat の会話と status を表示し、発言を送るとループを始める', async () => {
-  add(STATUS, 'aiview', '朝の秘書業務｜status\n- 次の行動: 主催者に確認');
+it('chat の会話と現在の状況（旧名 # status でも）を表示し、発言を送るとループを始める', async () => {
+  add(STATUS, 'aiview', '朝の秘書業務｜現在の状況\n- 次の行動: 主催者に確認');
   add(CHAT, 'chat', 'TASK:Seeds｜朝の秘書業務\n## 始めて\n(claude) 2026-11-22 10:30\n会議の時刻が食い違っています。',
     { harnessChat: { projectId: PROJECT } });
   add(PROJECT, 'project', `朝の秘書業務\n=\n# 状態\n待機\n# 規約\n報告は冒頭に結論\n# status\n[aiwork:${STATUS}]\n# AI議論\n[chat:${CHAT}]`);
@@ -157,4 +157,27 @@ it('見つからないAIWorkのIDはエラーとして表示し、空のPaneを�
   expect(getRecord).toHaveBeenCalledWith(id);
   expect(host.querySelector('[role="alert"]')?.textContent).toContain(id);
   expect(app.WorkingPanel.Areas.some(a => a.ResourceID === id)).toBe(false);
+});
+
+it('最後の返答の選択肢をボタンにし、押すとその答えを送る。「完了にする」は AI を呼ばずに完了にする', async () => {
+  vi.spyOn(StorageManager.instance, 'save').mockResolvedValue({ updatedAt: '2026-11-22T02:00:00Z' } as never);
+  const receipt = '【結論】報告を出しました。\n【成果物】なし\n【判断してほしいこと】完了としてよいですか\n1. 完了にする\n2. 直してほしい\n【次の行動】押してください。';
+  add(CHAT, 'chat', `TASK:Seeds｜朝の秘書業務\n## 始めて\n(claude) 2026-11-22 10:30\n${receipt}`, { harnessChat: { projectId: PROJECT } });
+  const project = add(PROJECT, 'project', `朝の秘書業務\n=\n# 状態\n待機\n# 規約\n報告は冒頭に結論\n# AIView\n[chat:${CHAT}]`);
+  TTApplication.Instance.SeedsPanel.OpenProject(PROJECT);
+  await show();
+
+  const buttons = () => [...host.querySelectorAll<HTMLButtonElement>('.ai-chat__choice')];
+  expect(buttons().map(b => b.textContent)).toEqual(['完了にする', '直してほしい']);
+  await act(async () => { buttons()[1].click(); });
+  expect(start).toHaveBeenCalledWith(vault, PROJECT, {
+    userMessage: '直してほしい', trigger: 'chat', cliName: 'claude', panelRole: 'Seeds',
+  });
+
+  start.mockClear();
+  await act(async () => { buttons()[0].click(); });
+  expect(start).not.toHaveBeenCalled();
+  expect(project.Content).toContain('# 状態\n完了');
+  expect(host.querySelector('.ai-chat__message--assistant:last-child')?.textContent).toContain('状態を「完了」にしました。');
+  expect(buttons()).toHaveLength(0);
 });

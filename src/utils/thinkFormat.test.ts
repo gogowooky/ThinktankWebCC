@@ -38,7 +38,7 @@ describe('AIハーネスの項目', () => {
   it('項目ごとの AIWork を読み、CSV と旧名のタグも読む', () => {
     expect(firstHarnessId(base, 'log')).toBe('2026-01-02-030410');
     expect(projectHarnessIds(base, 'styles')).toEqual(['2026-01-02-030411', '2026-01-02-030412', '2026-01-02-030413']);
-    expect(firstHarnessId(base, 'status')).toBeNull();
+    expect(firstHarnessId(base, '現在の状況')).toBeNull();
     expect(allProjectHarnessIds(base)).toEqual(['2026-01-02-030410', '2026-01-02-030411', '2026-01-02-030412', '2026-01-02-030413']);
   });
 
@@ -60,12 +60,29 @@ describe('AIハーネスの項目', () => {
   });
 
   it('見出しが無ければ # AIまとめ の前に加える', () => {
-    expect(setProjectHarnessId(base, 'status', '2026-01-02-030420'))
-      .toContain('[aiwork:2026-01-02-030413]\n# status\n[aiwork:2026-01-02-030420]\n# AIまとめ');
+    expect(setProjectHarnessId(base, '現在の状況', '2026-01-02-030420'))
+      .toContain('[aiwork:2026-01-02-030413]\n# 現在の状況\n[aiwork:2026-01-02-030420]\n# AIまとめ');
     expect(setProjectHarnessId('P\n=\n# 条件\n\n# AI議論', 'board', '2026-01-02-030420'))
       .toBe('P\n=\n# 条件\n# board\n[aiwork:2026-01-02-030420]\n# AI議論');
     expect(setProjectHarnessId('P\n=\n# 条件', 'PROFILE', '2026-01-02-030420'))
       .toBe('P\n=\n# 条件\n# PROFILE\n[aiwork:2026-01-02-030420]');
+  });
+
+  it('改名前の見出し（# status・# 役割・# 設定）も同じ項目として読み、書くときに新名へ直す', () => {
+    const legacy = [
+      'P', '=', '# 設定', 'AI: claude', '# status', '[aiwork:2026-01-02-030410]',
+      '# 役割', '[aiwork:2026-01-02-030411]', '# AIView',
+    ].join('\n');
+    expect(firstHarnessId(legacy, '現在の状況')).toBe('2026-01-02-030410');
+    expect(projectHarnessIds(legacy, 'role')).toEqual(['2026-01-02-030411']);
+    expect(readProjectSettingsText(legacy)).toBe('AI: claude');
+    expect(isHarnessProject('P\n=\n# status\n[aiwork:2026-01-02-030410]')).toBe(true);
+    expect(parseProject(legacy).ids).toEqual(['2026-01-02-030410', '2026-01-02-030411']);
+    const replaced = setProjectHarnessId(legacy, '現在の状況', '2026-01-02-030420');
+    expect(replaced).toContain('# 現在の状況\n[aiwork:2026-01-02-030420]\n# 役割');
+    expect(replaced).not.toContain('# status');
+    const added = setProjectHarnessId(legacy, 'role', '2026-01-02-030411');
+    expect(added).toContain('# role\n[aiwork:2026-01-02-030411]');
   });
 
   it('1件の項目は置き換え、複数の項目は末尾に加える', () => {
@@ -155,7 +172,7 @@ describe('project 形式の往復', () => {
       '（調査に使うノートブック名またはIDを書いてください）',
       '# 条件',
       '（このprojectの条件があれば書いてください）',
-      '# 設定',
+      '# setting',
       '（AI CLI・モデル・定刻を書いてください。例: AI: claude ／ モデル: 名前 ／ 定刻: 毎日 08:00）',
       '# AIView',
     ].join('\n'));
@@ -164,8 +181,8 @@ describe('project 形式の往復', () => {
     expect(parsed.ids).toEqual(ids);
   });
 
-  it('# 条件 と # 設定 を読み分け、# 設定 が無い旧形式は # 条件 の設定を読む', () => {
-    const split = 'P\n=\n# 条件\n社外秘の資料は使わない\n# 設定\nAI: claude\n定刻: 毎日 08:00';
+  it('# 条件 と # setting を読み分け、# setting が無い旧形式は # 条件 の設定を読む', () => {
+    const split = 'P\n=\n# 条件\n社外秘の資料は使わない\n# setting\nAI: claude\n定刻: 毎日 08:00';
     expect(readProjectConditionsText(split)).toBe('社外秘の資料は使わない');
     expect(readProjectSettingsText(split)).toBe('AI: claude\n定刻: 毎日 08:00');
     const legacy = 'P\n=\n# 条件\nAI: codex\n定刻: 平日 09:00';
@@ -174,7 +191,7 @@ describe('project 形式の往復', () => {
     expect(readProjectConditionsText(blank)).toBe('');
     expect(readProjectSettingsText(blank)).toBe('');
     expect(readProjectConditionsText('P\n=\n# 条件\n（使用するAIや条件があれば書いてください。例: AI: Claude）')).toBe('');
-    expect(parseProject('P\n=\n# 設定\n[memo:2026-01-02-030405]').ids).toEqual(['2026-01-02-030405']);
+    expect(parseProject('P\n=\n# setting\n[memo:2026-01-02-030405]').ids).toEqual(['2026-01-02-030405']);
   });
 
   it('# 見通し と # 状態 には候補の値だけを書く（「状態値：」は付けない）', () => {
@@ -205,7 +222,7 @@ describe('project 形式の往復', () => {
       '# 規約', '（目的と完了条件を書いてください）',
       '# ノートブック名', 'nb-123',
       '# 条件', '（このprojectの条件があれば書いてください）',
-      '# 設定', '（AI CLI・モデル・定刻を書いてください。例: AI: claude ／ モデル: 名前 ／ 定刻: 毎日 08:00）',
+      '# setting', '（AI CLI・モデル・定刻を書いてください。例: AI: claude ／ モデル: 名前 ／ 定刻: 毎日 08:00）',
       '# AIまとめ', '[aiwork:2026-01-02-030407]',
       '# AIView', '[chat:2026-01-02-030408]',
     ].join('\n'));

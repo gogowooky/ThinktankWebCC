@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CircleAlert, CircleCheck, CircleStop, LoaderCircle, Send } from 'lucide-react';
 import { TTApplication } from '../../views/TTApplication';
 import { useAppUpdate } from '../../hooks/useAppUpdate';
-import { isHarnessProject, isRootProjectTitle, parseChat, parseProject, readProjectStatus, THINK_ID_RE } from '../../utils/thinkFormat';
+import { HARNESS_STATUS_FIELD, isHarnessProject, isRootProjectTitle, parseChat, parseProject, readProjectStatus, THINK_ID_RE } from '../../utils/thinkFormat';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { formatLocalDate } from '../../utils/aiViewFormat';
 import { collectActivity, type ActivityEntry } from '../../services/harness/harnessReview';
@@ -19,6 +19,7 @@ import { HarnessLoop, type HarnessLoopStatus } from '../../services/harness/harn
 import { resolveHarnessCliFromProvider } from '../../services/harness/harnessRun';
 import { findHarnessChat } from '../../services/harness/harnessChat';
 import { findHarnessAiWork } from '../../services/harness/harnessAiWork';
+import { RECEIPT_COMPLETE_CHOICE, readReceiptChoices } from '../../services/harness/harnessReceipt';
 import type { HarnessLoopStage } from '../../services/harness/harnessLoop';
 import { boardRowLabel, readBoard } from '../../services/harness/harnessBoard';
 import {
@@ -147,7 +148,7 @@ export function AiChatPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
   const ready = isProject && !!project && !project.IsMetaOnly;
   const harness = ready && isHarnessProject(project.Content);
   const chat = harness ? findHarnessChat(vault, project) : null;
-  const status = harness ? findHarnessAiWork(vault, project, 'status') : null;
+  const status = harness ? findHarnessAiWork(vault, project, HARNESS_STATUS_FIELD) : null;
   const boardWork = harness ? findHarnessAiWork(vault, project, 'board') : null;
   const loop = useHarnessStatus(projectId);
   const timing = useMemo(() => loop?.timing ?? lastHarnessTiming(projectId), [projectId, loop?.timing]);
@@ -192,13 +193,20 @@ export function AiChatPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages.length, running]);
 
-  const send = () => {
-    const text = draft.trim();
+  const send = (choice?: string) => {
+    const text = (choice ?? draft).trim();
     if (!text || !harness || running) return;
+    if (choice === RECEIPT_COMPLETE_CHOICE) {
+      setSendError(null);
+      void HarnessLoop.complete(vault, projectId, choice).then(ok => {
+        if (!ok) setSendError('完了にできませんでした。projectファイルを編集中なら保存してから押してください。');
+      });
+      return;
+    }
     try {
       const { cliName, model } = resolveHarnessCliFromProvider(providerNameOfPanel(app, panelKey));
       setSendError(null);
-      setDraft('');
+      if (choice === undefined) setDraft('');
       void HarnessLoop.start(vault, projectId, {
         userMessage: text,
         trigger: 'chat',
@@ -239,6 +247,9 @@ export function AiChatPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
   const state = readProjectStatus(project.Content).state;
   const statusBody = status && !status.IsMetaOnly ? status.Content.split(/\r?\n/).slice(1).join('\n').trim() : '';
   const pending = pendingCorrections(chat);
+  const last = messages[messages.length - 1];
+  // 判断してほしいことの選択肢は、まだ答えていない最後の返答のものだけをボタンにする
+  const choices = !running && last?.role === 'assistant' && state !== '完了' ? readReceiptChoices(last.content) : [];
   const board = readBoard(boardWork && !boardWork.IsMetaOnly ? boardWork : null);
 
   let banner: React.ReactNode = null;
@@ -289,7 +300,7 @@ export function AiChatPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
       {timing && <TimingDetails report={timing} />}
       {statusBody && (
         <details className="ai-chat__status">
-          <summary>現在地（status）</summary>
+          <summary>現在の状況</summary>
           <div className="ai-chat__status-body">{renderThinkReferences(statusBody, openReference)}</div>
         </details>
       )}
@@ -335,6 +346,13 @@ export function AiChatPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
         {messages.map(m => (
           <div key={m.id} className={`ai-chat__message ai-chat__message--${m.role}`}>{renderThinkReferences(m.content, openReference)}</div>
         ))}
+        {choices.length > 0 && (
+          <div className="ai-chat__choices" role="group" aria-label="判断の選択肢">
+            {choices.map(c => (
+              <button key={c} type="button" className="ai-chat__choice" onClick={() => send(c)}>{c}</button>
+            ))}
+          </div>
+        )}
       </div>
       <div className="ai-chat__composer">
         <textarea
@@ -348,7 +366,7 @@ export function AiChatPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
           }}
           aria-label="AI への発言"
         />
-        <button className="ai-chat__send" onClick={send} disabled={running || !draft.trim()} aria-label="送信" data-tip="送信">
+        <button className="ai-chat__send" onClick={() => send()} disabled={running || !draft.trim()} aria-label="送信" data-tip="送信">
           <Send size={14} />
         </button>
       </div>

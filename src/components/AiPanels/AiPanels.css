@@ -126,3 +126,16 @@
 @keyframes ai-view-pulse {
   50% { opacity: 0.35; }
 }
+
+.ai-view__tab {
+  padding: 0 8px;
+  font-size: calc(11px * var(--tt-font-scale, 1));
+  border-radius: 4px;
+  opacity: 0.7;
+}
+
+.ai-view__tab--active {
+  opacity: 1;
+  font-weight: 600;
+  background: rgb(128 128 128 / 0.18);
+}

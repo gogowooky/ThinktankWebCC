@@ -94,7 +94,7 @@ it('見直しの実行: 材料を渡し、根拠の ID が材料にある改善�
   const requestReply = vi.fn(async (payload: Record<string, unknown>): Promise<HarnessAiResponse> => {
     const runId = runIdOf(payload);
     const log = vault.GetThink(firstHarnessId(review.Content, 'log')!)!;
-    const status = vault.GetThink(firstHarnessId(review.Content, 'status')!)!;
+    const status = vault.GetThink(firstHarnessId(review.Content, '現在の状況')!)!;
     log.setContentSilent(`${log.TitleLine}\n# [2026-11-22 12:00] 実行 ${runId}\n## 週報（下書き）\n朝の報告が進んだ`);
     status.setContentSilent(`${status.TitleLine}\n- 提案の確認待ち`);
     return { reply: '提案があります。', modelLabel: 'claude', rawText: JSON.stringify({

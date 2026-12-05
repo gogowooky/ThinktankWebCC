@@ -11,7 +11,7 @@ import type { TTVault } from '../../models/TTVault';
 import type { TTThink } from '../../models/TTThink';
 import { formatLocalDateTime, latestAiViewEntries, prependAiViewEntry } from '../../utils/aiViewFormat';
 import {
-  HARNESS_FIELDS, HARNESS_MULTI_FIELDS, isHarnessProject, parseProject, projectHarnessIds,
+  HARNESS_FIELDS, HARNESS_MULTI_FIELDS, HARNESS_STATUS_FIELD, isHarnessProject, parseProject, projectHarnessIds,
   readProjectSettingsText, readProjectStatus, type HarnessField,
 } from '../../utils/thinkFormat';
 import { HARNESS_CHAT_METADATA_KEY } from './harnessChat';
@@ -112,11 +112,11 @@ export async function collectDoctorFindings(vault: TTVault, env: DoctorEnv = {})
     }
 
     const state = readProjectStatus(p.Content).state;
-    const [statusId] = projectHarnessIds(p.Content, 'status');
+    const [statusId] = projectHarnessIds(p.Content, HARNESS_STATUS_FIELD);
     const status = statusId ? vault.GetThink(statusId) : undefined;
     if (state === '進行中' && status?.ContentType === 'aiview') {
       const days = daysSince(status.UpdatedAt, now);
-      if (days !== null && days >= STATUS_STALE_DAYS) add('WARN', '鮮度', `${name} は進行中ですが、status が ${days} 日更新されていません。現在地を更新するか、終わっていれば状態を完了にしてください。`);
+      if (days !== null && days >= STATUS_STALE_DAYS) add('WARN', '鮮度', `${name} は進行中ですが、# 現在の状況 が ${days} 日更新されていません。現在地を更新するか、終わっていれば状態を完了にしてください。`);
     }
 
     const lock = p.Metadata?.[HARNESS_LOCK_KEY] as { at?: unknown } | undefined;
@@ -127,7 +127,7 @@ export async function collectDoctorFindings(vault: TTVault, env: DoctorEnv = {})
 
     const { invalidLines } = parseScheduleConditions(readProjectSettingsText(p.Content));
     for (const line of invalidLines) {
-      add('WARN', '定刻', `${name} の # 設定 にある「${line}」は定刻として解釈できません。「定刻: 毎日 08:00」「定刻: 平日 08:30」「定刻: 毎週 月水金 09:00」などの形式で書いてください。`);
+      add('WARN', '定刻', `${name} の # setting にある「${line}」は定刻として解釈できません。「定刻: 毎日 08:00」「定刻: 平日 08:30」「定刻: 毎週 月水金 09:00」などの形式で書いてください。`);
     }
 
     for (const chatId of parseProject(p.Content).aiDiscussionIds) {

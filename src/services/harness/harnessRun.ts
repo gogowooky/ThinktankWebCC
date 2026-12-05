@@ -27,17 +27,28 @@ import { formatCorrectionsForChat, readCorrectionCandidates, stageCorrections } 
 import {
   applyVerify, readBoard, readTeamDirective, readVerifyItems, writeBoard, type TeamDirective, type VerifyItem,
 } from './harnessBoard';
-import { projectHarnessIds } from '../../utils/thinkFormat';
+import { HARNESS_STATUS_FIELD, addProjectTargets, projectHarnessIds, projectTargetIds } from '../../utils/thinkFormat';
 import type { PanelRoleKey } from '../../../shared/domainProfile';
 import { NO_MODEL, selectionFor, type AiChatProviderName } from '../aiChatModelStatus';
 import { ensureRoleWorks, parseAiConditions, type HarnessCliName } from './harnessRoles';
 import { collectReviewMaterial, isReviewProject } from './harnessReview';
+import { MAX_RECEIPT_CHOICES, formatHarnessReceipt } from './harnessReceipt';
 import type { HostTiming } from '../../../shared/harnessTiming';
 
 export type HarnessDirectiveState = 'continue' | 'waiting' | 'done' | 'delegate';
 export interface HarnessDirective {
   state: HarnessDirectiveState;
   question?: string;
+  /** 受け取りの形の【結論】 */
+  conclusion?: string;
+  /** 受け取りの形の【次の行動】 */
+  next?: string;
+  /** 判断してほしいことの選択肢 */
+  choices?: string[];
+}
+
+function text(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
 
 /** AI の応答 JSON の "harness" を読む。無い・読めなければ null */
@@ -46,9 +57,15 @@ export function readHarnessDirective(rawText: string | undefined): HarnessDirect
   const obj = extractJsonFromCliOutput(rawText);
   const harness = obj?.harness;
   if (!harness || typeof harness !== 'object' || Array.isArray(harness)) return null;
-  const { state, question } = harness as Record<string, unknown>;
+  const { state, question, conclusion, next, choices } = harness as Record<string, unknown>;
   if (state !== 'continue' && state !== 'waiting' && state !== 'done' && state !== 'delegate') return null;
-  return { state, ...(typeof question === 'string' && question.trim() ? { question: question.trim() } : {}) };
+  const choiceList = Array.isArray(choices) ? choices.flatMap(c => text(c) ?? []).slice(0, MAX_RECEIPT_CHOICES) : [];
+  const fields = { question: text(question), conclusion: text(conclusion), next: text(next) };
+  return {
+    state,
+    ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)),
+    ...(choiceList.length ? { choices: choiceList } : {}),
+  };
 }
 
 export interface HarnessRecord {
@@ -159,7 +176,7 @@ export interface RunHarnessTurnOptions {
   userMessage?: string;
   /** chat に残す発言の見出し（省略時は userMessage、無ければ「（自動）続き」） */
   chatQuestion?: string;
-  /** 実行する AI CLI とモデル（プロジェクトの # 設定 に指定があればそちらを優先） */
+  /** 実行する AI CLI とモデル（プロジェクトの # setting に指定があればそちらを優先） */
   cliName?: HarnessCliName;
   model?: string;
   panelRole?: PanelRoleKey;
@@ -185,6 +202,38 @@ export interface HarnessTurnResult {
   correctionIds: string[];
   /** delegate のときの分担（担当を動かすのはループ） */
   team: TeamDirective | null;
+  /** 今回の成果物（# 対象 に載っているもの） */
+  deliverableIds: string[];
+}
+
+/** 成果物として # 対象 に載せない種別（記録・会話・project そのもの） */
+const NOT_DELIVERABLE = new Set(['aiview', 'chat', 'project']);
+
+/**
+ * 今回作られた Think のうち成果物を、project の # 対象 に必ず載せる。
+ * MCP で projectId を指定して作れば載っているが、指定を忘れたときや画面で編集中だったときの漏れを埋める。
+ * 返すのは今回の成果物（もとから載っていたものを含む）
+ */
+async function keepDeliverables(vault: TTVault, project: TTThink, createdIds: string[]): Promise<string[]> {
+  const created = createdIds.flatMap(id => {
+    const think = vault.GetThink(id);
+    return think && !NOT_DELIVERABLE.has(think.ContentType) ? [think] : [];
+  });
+  if (created.length === 0) return [];
+  await refetch(project);
+  if (project.IsDirty) return created.filter(t => projectTargetIds(project.Content).includes(t.ID)).map(t => t.ID);
+  const previous = project.Content;
+  const next = addProjectTargets(previous, created.map(t => ({ id: t.ID, contentType: t.ContentType, title: t.Name })));
+  if (next !== previous) {
+    project.Content = next;
+    try { await project.SaveContent(); }
+    catch (error) {
+      project.Content = previous;
+      console.warn('[harnessRun] 成果物を # 対象 に載せられませんでした', error);
+      return created.filter(t => projectTargetIds(previous).includes(t.ID)).map(t => t.ID);
+    }
+  }
+  return created.map(t => t.ID);
 }
 
 /** まとめ役の検証を board に書く（board が無ければ何もしない） */
@@ -214,7 +263,7 @@ export async function runHarnessTurn(options: RunHarnessTurnOptions): Promise<Ha
   await ensureRootHarness(vault);
   await ensureRoleWorks(vault);
   const log = await ensureHarnessAiWork(vault, project, 'log');
-  const status = await ensureHarnessAiWork(vault, project, 'status');
+  const status = await ensureHarnessAiWork(vault, project, HARNESS_STATUS_FIELD);
   const decision = await ensureHarnessAiWork(vault, project, 'decision');
   const chat = await ensureHarnessChat(vault, project);
   onStage('snapshots');
@@ -307,16 +356,24 @@ export async function runHarnessTurn(options: RunHarnessTurnOptions): Promise<Ha
   const corrections = stageCorrections(chat, project.ID, runId, candidates, now());
   const team = directive?.state === 'delegate' ? readTeamDirective(first.rawText) : null;
   const verified = await applyVerifyToBoard(vault, project, readVerifyItems(first.rawText));
-  const question = directive?.question && !reply.includes(directive.question) ? `\n\n**確認**: ${directive.question}` : '';
+  const deliverableIds = await keepDeliverables(vault, project, record.createdThinkIds);
   const proposals = corrections.length ? `\n\n${formatCorrectionsForChat(corrections)}` : '';
   const verifiedNote = verified.length ? `\n\n共有ボードの検証: ${verified.map(v => `${v.id} → ${v.result}`).join('、')}` : '';
   const teamNote = team?.assignments.length ? `\n\n担当に任せます: ${team.assignments.map(a => `${a.role}（${a.task.slice(0, 40)}）`).join('、')}` : '';
-  const incomplete = missing.length > 0 ? `\n\n（記録が不完全です: ${missing.join('・')} が書かれませんでした）` : '';
+  const incomplete = missing.length > 0 ? `\n\n（記録が不完全です: ${missing.map(m => (m === 'status' ? HARNESS_STATUS_FIELD : m)).join('・')} が書かれませんでした）` : '';
   await appendHarnessChatTurn(vault, chat, {
     question: options.chatQuestion ?? (userMessage?.trim() || '（自動）続き'),
     model,
     createdAt: now().toISOString(),
-    reply: `${reply || '（応答なし）'}${question}${verifiedNote}${teamNote}${proposals}${incomplete}`,
+    reply: `${formatHarnessReceipt({
+      state: directive?.state ?? null,
+      ...(directive?.conclusion ? { conclusion: directive.conclusion } : {}),
+      deliverables: deliverableIds.map(id => ({ tag: thinkTag(vault, id), title: vault.GetThink(id)?.Name })),
+      ...(directive?.question ? { question: directive.question } : {}),
+      ...(directive?.choices ? { choices: directive.choices } : {}),
+      ...(directive?.next ? { next: directive.next } : {}),
+      reply,
+    })}${verifiedNote}${teamNote}${proposals}${incomplete}`,
   });
   vault.NotifyUpdated(false);
 
@@ -324,5 +381,6 @@ export async function runHarnessTurn(options: RunHarnessTurnOptions): Promise<Ha
     runId, directive, reply, model, recordComplete: missing.length === 0, logWrittenBy, record, chatId: chat.ID,
     correctionIds: corrections.map(c => c.id),
     team,
+    deliverableIds,
   };
 }

@@ -176,3 +176,24 @@
   cursor: default;
   opacity: 0.5;
 }
+
+.ai-chat__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 0 4px;
+}
+
+.ai-chat__choice {
+  cursor: pointer;
+  padding: 3px 10px;
+  border: 1px solid rgb(21 101 192 / 0.45);
+  border-radius: 12px;
+  background: rgb(21 101 192 / 0.08);
+  color: inherit;
+  font: inherit;
+}
+
+.ai-chat__choice:hover {
+  background: rgb(21 101 192 / 0.18);
+}

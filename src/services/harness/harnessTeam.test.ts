@@ -29,13 +29,13 @@ it('役割は「役割 | 名前」の AIWork で、root の # 役割 に並べ�
   expect(await ensureRoleWorks(vault)).toBe(ROLE_TEMPLATES.length);
   expect(await ensureRoleWorks(vault)).toBe(0);
   const root = vault.GetProjects().find(p => p.Name === 'Thinktank')!;
-  const ids = projectHarnessIds(root.Content, '役割');
+  const ids = projectHarnessIds(root.Content, 'role');
   expect(ids).toHaveLength(ROLE_TEMPLATES.length);
   const check = ids.map(id => vault.GetThink(id)!).find(t => t.Name === '役割 | 確かめる')!;
   expect(check.ContentType).toBe('aiview');
   expect(check.Content).toMatch(/^役割 \| 確かめる\n# 仕事\n成果物を指定の正本と突き合わせる。/);
   expect(vault.GetProjects().some(p => p.Name.startsWith('役割'))).toBe(false);
-  check.Content = check.Content.replace('# 設定', '# 設定\nAI: claude\nモデル: claude-opus');
+  check.Content = check.Content.replace('# setting', '# setting\nAI: claude\nモデル: claude-opus');
   const roles = await listRoles(vault, [root]);
   expect(roles.map(r => r.name)).toEqual(expect.arrayContaining(['確かめる', '読む・探す', '批評する']));
   expect(roles.find(r => r.name === '確かめる')).toMatchObject({ id: check.ID, cli: 'claude', model: 'claude-opus' });
@@ -49,7 +49,7 @@ it('子の project の # 役割 は root の同じ名前の役割より優先す
   const root = vault.GetProjects().find(p => p.Name === 'Thinktank')!;
   const own = await vault.CreateAiViewThink(serializeRole('確かめる', 'この案件の正本は仕様書だけ'));
   const project = await vault.CreateProjectFromIds([]);
-  project.Content = setProjectHarnessId(project.Content, '役割', own.ID);
+  project.Content = setProjectHarnessId(project.Content, 'role', own.ID);
   const roles = await listRoles(vault, [root, project]);
   expect(roles.find(r => r.name === '確かめる')).toMatchObject({ id: own.ID, rules: 'この案件の正本は仕様書だけ' });
 });
@@ -102,7 +102,7 @@ it('チーム: まとめ役が任せると担当が並行して動き、報告�
     }
     const runId = runIdOf(payload)!;
     const log = vault.GetThink(firstHarnessId(project.Content, 'log')!)!;
-    const status = vault.GetThink(firstHarnessId(project.Content, 'status')!)!;
+    const status = vault.GetThink(firstHarnessId(project.Content, '現在の状況')!)!;
     log.setContentSilent(`${log.TitleLine}\n# [2026-11-22 10:30] 実行 ${runId}\n記録\n\n${log.Body}`.trimEnd());
     status.setContentSilent(`${status.TitleLine}\n- 次の行動: 確認 ${++coordinatorTurn}`);
     const body = coordinatorTurn === 1

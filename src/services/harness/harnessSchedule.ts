@@ -1,6 +1,6 @@
 /**
  * harnessSchedule.ts
- * projectファイルの「# 設定」に書かれた定刻（例: 定刻: 毎日 08:00）を読み取り、
+ * projectファイルの「# setting」に書かれた定刻（例: 定刻: 毎日 08:00）を読み取り、
  * 指定時刻を過ぎて当日まだ未実行のハーネス project を自動で起動する。
  *
  * - 対象: isHarnessProject が true で、# 状態 が「未着手」または「待機」の project
@@ -124,7 +124,7 @@ function parseSingleSchedule(raw: string): ParsedSchedule | null {
   return null;
 }
 
-/** project の「# 設定」本文から定刻指定をすべて読み取る */
+/** project の「# setting」本文から定刻指定をすべて読み取る */
 export function parseScheduleConditions(conditionsText: string): ScheduleParseResult {
   const schedules: ParsedSchedule[] = [];
   const invalidLines: string[] = [];
@@ -204,7 +204,7 @@ export interface MaybeRunScheduledOptions {
 }
 
 /**
- * 全ハーネス project の「# 設定」を確認し、定刻を過ぎて当日未実行のものがあれば起動する。
+ * 全ハーネス project の「# setting」を確認し、定刻を過ぎて当日未実行のものがあれば起動する。
  * 起動した project の ID 一覧を返す。
  */
 export async function maybeRunScheduledProjects(

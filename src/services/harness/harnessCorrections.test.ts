@@ -36,7 +36,7 @@ function aiReplies(project: TTThink, corrections: unknown[]) {
   return vi.fn(async (payload: Record<string, unknown>): Promise<HarnessAiResponse> => {
     const runId = runIdOf(payload);
     const log = vault.GetThink(firstHarnessId(project.Content, 'log')!)!;
-    const status = vault.GetThink(firstHarnessId(project.Content, 'status')!)!;
+    const status = vault.GetThink(firstHarnessId(project.Content, '現在の状況')!)!;
     log.setContentSilent(`${log.TitleLine}\n# [2026-11-22 10:30] 実行 ${runId}\n記録`);
     status.setContentSilent(`${status.TitleLine}\n- 次の行動: 報告を出す`);
     return { reply: '承知しました。', modelLabel: 'claude', rawText: JSON.stringify({ reply: '承知しました。', harness: { state: 'waiting' }, corrections }) };

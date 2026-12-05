@@ -2,6 +2,7 @@
  * AiPanels.tsx
  * Thinktank / Seeds / Working / Harvest に共通の「AIView」「AIChat」サブパネル。
  * AIView はロード中の projectファイルの要約（# AIまとめ の先頭の AIWork。旧称 AIViewファイル）を TextEditor で表示する。
+ * AIハーネスを使う project では、まず # 現在の状況 の AIWork を表示し、要約へ切り替えられる（受け取る場所を1つにするため）。
  * AIWork は AI CLI だけが書き、利用者は編集できない（読み取り専用）。版の比較で前の版へは戻せる。
  * AIChat は AIハーネスの対話（AiChatPanel.tsx）。
  */
@@ -20,6 +21,8 @@ import {
 } from '../../services/projectSummary';
 import { aiWorkVersionsAvailable } from '../../services/harness/aiWorkVersions';
 import { AiWorkVersionsDialog } from './AiWorkVersionsDialog';
+import { findHarnessAiWork } from '../../services/harness/harnessAiWork';
+import { HARNESS_STATUS_FIELD, isHarnessProject } from '../../utils/thinkFormat';
 import '../Layout/MenuRibbon.css';
 import './AiPanels.css';
 
@@ -121,7 +124,14 @@ export function AiViewPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
   const elapsed = useElapsedSeconds(running && anyJob ? anyJob.startedAt : null);
   const [, setLoadCount] = useState(0);
 
-  const aiView = isProject && project && !project.IsMetaOnly ? findSummaryAiView(vault, project) : null;
+  const loaded = isProject && project && !project.IsMetaOnly ? project : null;
+  const harness = !!loaded && isHarnessProject(loaded.Content);
+  // ハーネスの project は # 現在の状況 を既定にする。切り替えはその project を開いている間だけ覚える
+  const [viewChoice, setViewChoice] = useState<{ projectId: string; view: 'status' | 'summary' } | null>(null);
+  const view = harness ? (viewChoice?.projectId === projectId ? viewChoice.view : 'status') : 'summary';
+  const chooseView = (next: 'status' | 'summary') => setViewChoice({ projectId, view: next });
+  const aiView = !loaded ? null
+    : view === 'status' ? findHarnessAiWork(vault, loaded, HARNESS_STATUS_FIELD) : findSummaryAiView(vault, loaded);
   // YAML＋本文 表示は、その AIViewファイルを表示している間だけ
   const [rawYamlThinkId, setRawYamlThinkId] = useState<string | null>(null);
   const rawYaml = !!aiView && rawYamlThinkId === aiView.ID;
@@ -145,6 +155,7 @@ export function AiViewPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
 
   const handleGenerate = () => {
     if (!isProject || running) return;
+    if (harness) chooseView('summary');
     void runSummaryJob(panelKey, projectId);
   };
 
@@ -167,6 +178,8 @@ export function AiViewPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
     );
   } else if (aiView || project?.IsMetaOnly) {
     body = <div className="ai-panel">読み込み中…</div>;
+  } else if (view === 'status') {
+    body = <div className="ai-panel">現在の状況はまだありません。AIChat で依頼すると、AI が書きます。</div>;
   } else {
     body = <div className="ai-panel">{spec.label}はまだありません。「{spec.label}」で作成します。</div>;
   }
@@ -207,6 +220,17 @@ export function AiViewPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
         >
           <CpuAi size={14} className={running ? 'ai-view__busy' : undefined} />
         </button>
+        {harness && (['status', 'summary'] as const).map(v => (
+          <button
+            key={v}
+            type="button"
+            className={`menu-ribbon__btn ai-view__tab${view === v ? ' ai-view__tab--active' : ''}`}
+            aria-pressed={view === v}
+            onClick={() => chooseView(v)}
+          >
+            {v === 'status' ? '現在の状況' : spec.label}
+          </button>
+        ))}
         <div className="menu-ribbon__spacer" />
         {canCompare && (
           <button

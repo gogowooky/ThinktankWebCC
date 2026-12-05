@@ -1,7 +1,7 @@
 /**
  * harnessContext.ts
  * AIハーネスの1回の実行で AI に渡す文脈を組み立てる（記事の SessionStart）。
- * 常に読むもの（規約・PROFILE・INDEX・status・decision・log の直近）と、索引から辿るものを分ける。
+ * 常に読むもの（規約・PROFILE・INDEX・現在の状況・decision・log の直近）と、索引から辿るものを分ける。
  * docs/261122/AIハーネス実装計画.md §3.2
  */
 
@@ -23,6 +23,7 @@ export const HARNESS_DEFAULT_RULES = [
   '見出しや件名だけで「要対応」と判断しない。元のメール・スレッド・Think と照らし合わせた根拠を書く。',
   '古い記録を日付で一律に退避しない。退避してよいのは、終わった経緯だけ。',
   '確かめていないことを確かめたと書かない。未実施のことは未実施と書く。',
+  '成果物（文書・下書き・一覧・調べた結果など）は reply に書くだけで終わらせず、thinktank_create_think で projectId を指定して Think として残す（project の # 対象 に載る）。',
 ];
 const MAX_STATUS_CHARS = 4_000;
 const MAX_DECISION_CHARS = 8_000;
@@ -102,7 +103,7 @@ export interface HarnessContext {
   rules: Array<{ projectTitle: string; text: string }>;
   /** # 条件（AI に渡す前提） */
   conditions: string;
-  /** # 設定（AI CLI・モデル・定刻）。AI には渡さず、アプリが使う */
+  /** # setting（AI CLI・モデル・定刻）。AI には渡さず、アプリが使う */
   settings: string;
   /** # 対象 の Think（本文は AI が MCP で読む） */
   targets: Array<{ id: string; title: string; contentType: string }>;
@@ -208,11 +209,11 @@ export function buildHarnessMessage(ctx: HarnessContext, opts: HarnessMessageOpt
   if (opts.missing) {
     lines.push(`projectファイル「${ctx.projectTitle}」の作業記録が足りないため、次を書いてから終えてください（作業そのものはやり直さない）。`);
     if (opts.missing.includes('log')) lines.push(`- log（thinkid="${ctx.log.id}"）の先頭に、今回の実行の記録「# [${opts.dateTime}] 実行 ${opts.runId}」を追記する（観点・判断と理由・エラーと対処）`);
-    if (opts.missing.includes('status')) lines.push(`- status（thinkid="${ctx.status.id}"）を今の状態（フェーズ・直近の成果・未了・次の行動・期限）に書き直す`);
+    if (opts.missing.includes('status')) lines.push(`- 現在の状況（thinkid="${ctx.status.id}"）を今の状態（フェーズ・直近の成果・未了・次の行動・期限）に書き直す`);
     lines.push('- 決定があれば decision に追加する', '');
   } else {
     lines.push(`あなたは projectファイル「${ctx.projectTitle}」（thinkid="${ctx.projectId}"）の仕事を、利用者の代わりに進めるエージェントです。`);
-    lines.push('下の規約と記録を読み、status の「次の行動」から仕事を進めてください。会話はセッションをまたいで消えるため、続きに必要なことは必ず記録に残します。', '');
+    lines.push('下の規約と記録を読み、現在の状況 の「次の行動」から仕事を進めてください。会話はセッションをまたいで消えるため、続きに必要なことは必ず記録に残します。', '');
   }
 
   lines.push('# 規約（アプリの既定のあとに、親から子の順。後のものほど優先）');
@@ -234,7 +235,7 @@ export function buildHarnessMessage(ctx: HarnessContext, opts: HarnessMessageOpt
   for (const t of ctx.targets) lines.push(`  - [${t.contentType}:${t.id}] ${t.title}`);
   for (const o of ctx.otherTargets) lines.push(`  - ${o}`);
   lines.push('');
-  section(lines, `status（現在地） thinkid="${ctx.status.id}"`, ctx.status.body);
+  section(lines, `現在の状況（現在地） thinkid="${ctx.status.id}"`, ctx.status.body);
   section(lines, `decision（決定の一覧。ここに無い決定は未決） thinkid="${ctx.decision.id}"`, ctx.decision.body);
   section(lines, `log（経緯。直近の記録だけ。古いものは thinktank_get_record で読む） thinkid="${ctx.log.id}"`, ctx.log.body);
   if (ctx.board) section(lines, '共有ボード（担当の報告と検証の状態。書くのはアプリ）', ctx.board);
@@ -246,14 +247,14 @@ export function buildHarnessMessage(ctx: HarnessContext, opts: HarnessMessageOpt
   }
 
   lines.push('# 今回の依頼');
-  lines.push(opts.userMessage?.trim() ? `利用者の発言: ${opts.userMessage.trim()}` : '（利用者の発言なし。status の次の行動から続ける）');
+  lines.push(opts.userMessage?.trim() ? `利用者の発言: ${opts.userMessage.trim()}` : '（利用者の発言なし。現在の状況 の次の行動から続ける）');
   lines.push('');
 
   lines.push('# 記録の書き方（必ず守る）');
   lines.push('書き換えてよいのは次の3つの AIWork だけです。ほかの Think を書き換えようとすると拒否されます。新しい成果物は thinktank_create_think で projectId を指定して作ってかまいません。');
   lines.push(`1. log（thinkid="${ctx.log.id}"）: thinktank_get_record で本文と updatedAt を読み、thinktank_update_think（expectedVersion=updatedAt）で、タイトル行の直後に次の記録を加え、既存の記録はそのまま後ろに続ける。`);
   lines.push('```', `# [${opts.dateTime}] 実行 ${opts.runId}`, '（観点・判断と理由・エラーと対処。見出しは ## 以下）', '```');
-  lines.push(`2. status（thinkid="${ctx.status.id}"）: フェーズ・直近の成果・未了・次の行動・期限を、今の状態に書き直す（1画面に収める）。`);
+  lines.push(`2. 現在の状況（thinkid="${ctx.status.id}"）: フェーズ・直近の成果・未了・次の行動・期限を、今の状態に書き直す（1画面に収める）。`);
   lines.push(`3. decision（thinkid="${ctx.decision.id}"）: 利用者と決めたことがあれば「決定・理由・根拠（利用者の発言）・日付」で追加する。既存の決定は消さない。`);
   lines.push('- 「今回だけ」の指示は log にだけ残す。');
   lines.push('');
@@ -274,7 +275,7 @@ export function buildHarnessMessage(ctx: HarnessContext, opts: HarnessMessageOpt
 
   lines.push('# チームで進める（あなたはまとめ役）');
   lines.push('観点が3つ以上、または対象が10件以上あるなど、分けたほうが確かな作業は、担当に任せてよい。担当は並行して動き、結果と根拠を返す（記録は書かない）。');
-  lines.push(`任せられる担当（# 役割 の AIWork）: ${ctx.roles.length ? ctx.roles.map(r => `${r.name}（${r.summary}）`).join('／') : '（定義なし。役割名を書けば即席の担当として動く）'}`);
+  lines.push(`任せられる担当（# role の AIWork）: ${ctx.roles.length ? ctx.roles.map(r => `${r.name}（${r.summary}）`).join('／') : '（定義なし。役割名を書けば即席の担当として動く）'}`);
   lines.push('- 任せるときは harness.state を "delegate" にし、"team" にゴール・完了条件・分担（担当と作業）を書く。作業には、何を・どの正本と比べ・どうなれば完了かを書く。');
   lines.push('- 共有ボードに「reported（報告済み・未検証）」の行があれば、報告の根拠を自分で確かめ、"verify" で verified（確かめた）・rejected（差し戻す）・blocked（本人の判断が要る）を返す。担当の「できました」だけで verified にしない。');
   lines.push('- 確かめた範囲と、やっていないことを、所見（note）に書く。');
@@ -286,7 +287,7 @@ export function buildHarnessMessage(ctx: HarnessContext, opts: HarnessMessageOpt
   lines.push('# 応答の JSON に加える項目');
   lines.push('応答の JSON には、上の形式に加えて次の "harness" を必ず入れる。');
   lines.push('```json');
-  lines.push('{ "harness": { "state": "continue | waiting | done | delegate", "question": "waiting / done のときに利用者へ聞くこと" } }');
+  lines.push('{ "harness": { "state": "continue | waiting | done | delegate", "conclusion": "結論（今回わかったこと・できたことを1〜2文）", "question": "waiting / done のときに利用者へ判断してほしいこと", "choices": ["選べる答え（任意。2〜4個）"], "next": "次の行動（誰が何をするか）" } }');
   lines.push('```');
   lines.push('担当に任せるとき（delegate）と、報告を確かめたときは、次も入れる。');
   lines.push('```json');
@@ -301,6 +302,8 @@ export function buildHarnessMessage(ctx: HarnessContext, opts: HarnessMessageOpt
   lines.push('- waiting: 利用者の判断や情報が要る（question に聞くことを書く）');
   lines.push('- done: 完了条件を満たしたと考える（question で「完了としてよいか」を、成果の要約と確かめた内容を添えて聞く）');
   lines.push('- delegate: 分担を担当に任せる（team に書く）。担当の報告がそろったら、あなたに次の依頼が来る');
-  lines.push('reply には、利用者に伝えること（今回したこと・結果・聞きたいこと）を書く。');
+  lines.push('- conclusion・question・next は、利用者が project の中身だけに集中できるよう、エージェントの動き（読んだ記録・使ったツール）ではなく、課題の言葉で書く。');
+  lines.push('- 判断を求めるときは、答えが選べるなら choices に選択肢を書く（利用者はボタンで答える）。自由に答えてほしいときは choices を省く。done のときアプリが「完了にする」を足すので、choices に入れない。');
+  lines.push('reply には詳細（今回したこと・根拠・確かめた範囲・やっていないこと）を書く。アプリが「結論・成果物・判断してほしいこと・次の行動」の形に整えて、その後ろに reply を添える。成果物はアプリが作成した Think から並べるので、reply で一覧にしなくてよい。');
   return lines.join('\n');
 }

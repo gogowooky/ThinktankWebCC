@@ -187,7 +187,7 @@ class HarnessLoopManager {
         if (!directive || directive.state !== 'continue') {
           const message = !directive
             ? 'AI が次の進め方（harness.state）を返さなかったため、確認を待ちます。'
-            : directive.state === 'done' ? 'AI が完了と判断しました。chat で確認して、よければ状態を「完了」にしてください。'
+            : directive.state === 'done' ? 'AI が完了と判断しました。chat で確認して、よければ「完了にする」を押してください。'
               : 'AI があなたの返事を待っています。';
           await finish({ type: 'waiting', message }, '待機');
           return true;
@@ -202,6 +202,28 @@ class HarnessLoopManager {
       await finish({ type: 'error', message: `エラーのため止めました: ${message}` }, '待機');
       return true;
     }
+  }
+
+  /**
+   * 利用者が完了を承認したとき（AIChat の「完了にする」）。AI は呼ばず、状態を「完了」にして chat に残す。
+   * 実行中・編集中で書き換えられなければ false
+   */
+  async complete(vault: TTVault, projectId: string, choice: string): Promise<boolean> {
+    if (this.isRunning(projectId)) return false;
+    const project = vault.GetThink(projectId);
+    if (!project || project.ContentType !== 'project') return false;
+    if (!(await this.writeState(vault, project, '完了'))) return false;
+    try {
+      const chat = await ensureHarnessChat(vault, project);
+      await appendHarnessChatTurn(vault, chat, {
+        question: choice, model: 'Thinktank', createdAt: new Date().toISOString(), reply: '状態を「完了」にしました。',
+      });
+    } catch (error) {
+      console.warn('[harnessLoop] chat に記録できませんでした', error);
+    }
+    const status = this.statuses.get(projectId);
+    if (status) { status.outcome = { type: 'waiting', message: '完了にしました。' }; this.notify(); }
+    return true;
   }
 
   /** 実行中のループを、今の実行が終わったところで止める（状態を「保留」にする） */

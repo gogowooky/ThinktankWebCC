@@ -42,19 +42,23 @@ async function setupProject(extra = '') {
 const runIdOf = (payload: Record<string, unknown>) => /```\n# \[[^\]]+\] 実行 ([0-9a-f]{8})/.exec(String(payload.userMessage))![1];
 
 /** AI CLI が MCP で書き込み、画面へ反映された状態を再現する */
-function aiWrites(project: TTThink, opts: { log?: boolean; status?: boolean; state?: string; question?: string } = {}) {
+function aiWrites(project: TTThink, opts: {
+  log?: boolean; status?: boolean; state?: string; question?: string;
+  extra?: Record<string, unknown>; created?: () => Promise<string[]>;
+} = {}) {
   return vi.fn(async (payload: Record<string, unknown>): Promise<HarnessAiResponse> => {
     const runId = runIdOf(payload);
     const log = vault.GetThink(firstHarnessId(project.Content, 'log')!)!;
-    const status = vault.GetThink(firstHarnessId(project.Content, 'status')!)!;
+    const status = vault.GetThink(firstHarnessId(project.Content, '現在の状況')!)!;
     if (opts.log !== false) log.setContentSilent(`${log.TitleLine}\n# [2026-11-22 10:30] 実行 ${runId}\n(claude)\n時刻の食い違いを要確認とした\n\n${log.Body}`.trimEnd());
     if (opts.status !== false) status.setContentSilent(`${status.TitleLine}\n- 次の行動: 主催者に確認`);
-    const harness = { state: opts.state ?? 'waiting', ...(opts.question ? { question: opts.question } : {}) };
+    const harness = { state: opts.state ?? 'waiting', ...(opts.question ? { question: opts.question } : {}), ...opts.extra };
+    const createdThinkIds = opts.created ? await opts.created() : [];
     return {
       reply: '会議の時刻が食い違っています。',
       modelLabel: 'claude-opus',
       rawText: JSON.stringify({ reply: '会議の時刻が食い違っています。', harness }),
-      harnessRecord: { createdThinkIds: [], updatedThinkIds: [log.ID, status.ID] },
+      harnessRecord: { createdThinkIds, updatedThinkIds: [log.ID, status.ID] },
     };
   });
 }
@@ -72,7 +76,7 @@ it('1回の実行: AIWork と chat を用意し、書き込みを3つの AIWork 
   const requestReply = aiWrites(project, { question: '主催者に確認してよいですか' });
   const result = await runHarnessTurn({ vault, projectId: project.ID, userMessage: '始めて', requestReply, now: NOW, aiWriteWaitMs: 0 });
 
-  const ids = ['log', 'status', 'decision'].map(f => firstHarnessId(project.Content, f as 'log'));
+  const ids = ['log', '現在の状況', 'decision'].map(f => firstHarnessId(project.Content, f as 'log'));
   expect(ids.every(Boolean)).toBe(true);
   const payload = (requestReply.mock.calls[0] as unknown as [Record<string, unknown>])[0];
   expect(payload.harness).toEqual({ writableIds: ids });
@@ -93,7 +97,34 @@ it('1回の実行: AIWork と chat を用意し、書き込みを3つの AIWork 
   expect(chat.Metadata.taskContext).toEqual({ schemaVersion: 1, bundleId: project.ID });
   expect(chat.Content).toContain('## 始めて');
   expect(chat.Content).toContain('会議の時刻が食い違っています。');
-  expect(chat.Content).toContain('**確認**: 主催者に確認してよいですか');
+  expect(chat.Content).toContain('【結論】会議の時刻が食い違っています。\n【成果物】なし\n【判断してほしいこと】主催者に確認してよいですか\n【次の行動】');
+  expect(chat.Content).toContain('――― 詳細 ―――\n会議の時刻が食い違っています。');
+});
+
+it('受け取りの形: 結論・選択肢・次の行動を AI の JSON から書き、作った Think を成果物として # 対象 に載せる', async () => {
+  const project = await setupProject();
+  const requestReply = aiWrites(project, {
+    question: 'どちらで連絡しますか',
+    extra: { conclusion: '15時開始に変わっていました。', choices: ['メールで連絡', '電話で連絡', ''], next: '返事をもらったら連絡文を作ります。' },
+    // projectId を付けずに作った成果物（# 対象 に載っていない）と、記録（AIWork）は載せない
+    created: async () => [(await vault.CreateBlankThink('memo', '連絡文の下書き')).ID, (await vault.CreateAiViewThink('作業メモ')).ID],
+  });
+  const result = await runHarnessTurn({ vault, projectId: project.ID, userMessage: '始めて', requestReply, now: NOW, aiWriteWaitMs: 0 });
+
+  expect(result.directive).toEqual({
+    state: 'waiting', question: 'どちらで連絡しますか', conclusion: '15時開始に変わっていました。',
+    next: '返事をもらったら連絡文を作ります。', choices: ['メールで連絡', '電話で連絡'],
+  });
+  const [draftId] = result.deliverableIds;
+  expect(result.deliverableIds).toHaveLength(1);
+  expect(project.Content).toMatch(new RegExp(`# 対象\\n\\[memo:[^\\n]+\\n\\[memo:${draftId}\\]: 連絡文の下書き`));
+  const chat = vault.GetThink(result.chatId)!;
+  expect(chat.Content).toContain([
+    '【結論】15時開始に変わっていました。',
+    '【成果物】', `- [memo:${draftId}] 連絡文の下書き`,
+    '【判断してほしいこと】どちらで連絡しますか', '1. メールで連絡', '2. 電話で連絡',
+    '【次の行動】返事をもらったら連絡文を作ります。',
+  ].join('\n'));
 });
 
 it('log が書かれなければ一度だけ追加で依頼し、それでも無ければアプリが残して「記録が不完全」とする', async () => {
@@ -110,7 +141,7 @@ it('log が書かれなければ一度だけ追加で依頼し、それでも無
   expect(vault.GetThink(result.chatId)!.Content).toContain('記録が不完全です: log');
 });
 
-it('次の実行では前回の status・決定・会話を文脈に入れる（別のchat・別のCLIからでも再開できる）', async () => {
+it('次の実行では前回の 現在の状況・決定・会話を文脈に入れる（別のchat・別のCLIからでも再開できる）', async () => {
   const project = await setupProject();
   await runHarnessTurn({ vault, projectId: project.ID, userMessage: '始めて', requestReply: aiWrites(project), now: NOW, aiWriteWaitMs: 0 });
   const decision = vault.GetThink(firstHarnessId(project.Content, 'decision')!)!;
@@ -218,7 +249,7 @@ it('パネルの Default AI（resolveHarnessCliFromProvider）を cliName・mode
   expect(() => resolveHarnessCliFromProvider('Local')).toThrow(/Claude・ChatGPT・Gemini/);
 });
 
-it('cliName・model・panelRole が payload に渡され、project の # 設定 があればそちらを優先する', async () => {
+it('cliName・model・panelRole が payload に渡され、project の # setting があればそちらを優先する', async () => {
   const project = await setupProject();
   const req1 = aiWrites(project);
   await runHarnessTurn({
@@ -230,7 +261,7 @@ it('cliName・model・panelRole が payload に渡され、project の # 設定 
   expect(payload1.model).toBe('gpt-5.6');
   expect(payload1.panelRole).toBe('Working');
 
-  project.Content = project.Content.replace(/# 設定\n[^\n]*/, '# 設定\nAI: Gemini\nモデル: gemini-2.5-pro');
+  project.Content = project.Content.replace(/# setting\n[^\n]*/, '# setting\nAI: Gemini\nモデル: gemini-2.5-pro');
   await project.SaveContent();
   const req2 = aiWrites(project);
   await runHarnessTurn({

@@ -1,8 +1,8 @@
 /**
  * harnessRoles.ts
- * チームの担当（役割）の定義。役割は AIWork で、タイトルを「役割 | 名前」とし、project の「# 役割」項に並べる。
- * 本文の「# 仕事」に担う仕事と返す内容、「# 設定」に「AI: claude」「モデル: 名前」（任意）を書く（旧形式の「# 条件」も読む）。
- * 使える役割は、root から対象 project までの「# 役割」に並んだもの（子のほうが後）。
+ * チームの担当（役割）の定義。役割は AIWork で、タイトルを「役割 | 名前」とし、project の「# role」項（旧名 # 役割）に並べる。
+ * 本文の「# 仕事」に担う仕事と返す内容、「# setting」に「AI: claude」「モデル: 名前」（任意）を書く（旧形式の「# 設定」「# 条件」も読む）。
+ * 使える役割は、root から対象 project までの「# role」に並んだもの（子のほうが後）。
  * 記事 7章の役割（読む・探す／調べる／下書き／確かめる／仕分ける／批評する）を雛形として root に用意する。
  * docs/261122/AIハーネス実装計画.md §3.7
  */
@@ -10,12 +10,12 @@
 import type { TTVault } from '../../models/TTVault';
 import type { TTThink } from '../../models/TTThink';
 import {
-  PROJECT_SETTINGS_HEADING, projectHarnessIds, readProjectSectionText, readProjectSettingsText, setProjectHarnessId,
+  HARNESS_ROLE_FIELD, PROJECT_SETTINGS_HEADING, projectHarnessIds, readProjectSectionText, readProjectSettingsText, setProjectHarnessId,
 } from '../../utils/thinkFormat';
 import { ensureRootHarness } from './harnessRoot';
 
 export const ROLE_TITLE_PREFIX = '役割 | ';
-export const ROLE_FIELD = '役割' as const;
+export const ROLE_FIELD = HARNESS_ROLE_FIELD;
 
 export interface RoleTemplate { name: string; work: string; conditions?: string }
 
@@ -35,9 +35,9 @@ export interface HarnessRole {
   name: string;
   /** 本文の「# 仕事」 */
   rules: string;
-  /** 「# 設定」の「AI: 」 */
+  /** 「# setting」の「AI: 」 */
   cli?: HarnessCliName;
-  /** 「# 設定」の「モデル: 」 */
+  /** 「# setting」の「モデル: 」 */
   model?: string;
 }
 
@@ -60,7 +60,7 @@ const CLI_ALIASES: Record<string, HarnessCliName> = {
   gemini: 'antigravity',
 };
 
-/** 「# 設定」欄の「AI: ...」「モデル: ...」を読む（役割と project で共用） */
+/** 「# setting」欄の「AI: ...」「モデル: ...」を読む（役割と project で共用） */
 export function parseAiConditions(text: string): { cli?: HarnessCliName; model?: string } {
   const rawCli = /^\s*AI\s*[:：]\s*(\S+)\s*$/im.exec(text)?.[1]?.toLowerCase();
   const cli = rawCli ? CLI_ALIASES[rawCli] : undefined;
@@ -79,7 +79,7 @@ export function readRole(think: TTThink): HarnessRole | null {
   };
 }
 
-/** 渡した project（親→子の順）の「# 役割」に並んだ役割。同じ名前は子のものを使う */
+/** 渡した project（親→子の順）の「# role」に並んだ役割。同じ名前は子のものを使う */
 export async function listRoles(vault: TTVault, lineage: TTThink[]): Promise<HarnessRole[]> {
   const byName = new Map<string, HarnessRole>();
   for (const p of lineage) {
@@ -100,7 +100,7 @@ export function findRole(roles: HarnessRole[], name: string): HarnessRole | null
 }
 
 /**
- * root の「# 役割」に役割が1つも無ければ、雛形の役割の AIWork を作って並べる。作った数を返す。
+ * root の「# role」に役割が1つも無ければ、雛形の役割の AIWork を作って並べる。作った数を返す。
  * 1つでもあれば作らない（利用者が消した役割を勝手に作り直さないため）
  */
 export async function ensureRoleWorks(vault: TTVault): Promise<number> {

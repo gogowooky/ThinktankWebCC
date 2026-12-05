@@ -27,12 +27,12 @@ async function setupProject() {
 
 it('項目に AIWork が無ければ作って書き込み、次からは同じものを返す', async () => {
   const project = await setupProject();
-  const status = await ensureHarnessAiWork(vault, project, 'status');
+  const status = await ensureHarnessAiWork(vault, project, '現在の状況');
   expect(status.ContentType).toBe('aiview');
-  expect(status.Name).toBe('朝の秘書業務｜status');
-  expect(firstHarnessId(project.Content, 'status')).toBe(status.ID);
-  expect(findHarnessAiWork(vault, project, 'status')).toBe(status);
-  expect(await ensureHarnessAiWork(vault, project, 'status')).toBe(status);
+  expect(status.Name).toBe('朝の秘書業務｜現在の状況');
+  expect(firstHarnessId(project.Content, '現在の状況')).toBe(status.ID);
+  expect(findHarnessAiWork(vault, project, '現在の状況')).toBe(status);
+  expect(await ensureHarnessAiWork(vault, project, '現在の状況')).toBe(status);
 });
 
 it('同時に呼んでも AIWork は1つだけ作る', async () => {
@@ -55,7 +55,7 @@ it('複数の項目には名前付きの AIWork を加え、1件の項目には�
   const minutes = await addHarnessAiWork(vault, project, 'styles', '議事録');
   expect(report.Name).toBe('朝の秘書業務｜styles｜朝の報告');
   expect(projectHarnessIds(project.Content, 'styles')).toEqual([report.ID, minutes.ID]);
-  await expect(addHarnessAiWork(vault, project, 'status', 'x')).rejects.toThrow('1件だけ');
+  await expect(addHarnessAiWork(vault, project, '現在の状況', 'x')).rejects.toThrow('1件だけ');
 });
 
 it('projectファイルの保存に失敗したら本文を戻す', async () => {

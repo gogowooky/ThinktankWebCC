@@ -126,10 +126,24 @@ export const PROJECT_AI_DISCUSSION_LEGACY_HEADING = 'AI議論';
 export const PROJECT_NOTEBOOK_HEADING = 'ノートブック名';
 /** このprojectと配下に適用する働き方（親から子の順に連結して使う）。自由記述 */
 export const PROJECT_RULES_HEADING = '規約';
-/** project の条件（AI に渡す前提）。AI CLI・モデル・定刻は # 設定 に書く */
+/** project の条件（AI に渡す前提）。AI CLI・モデル・定刻は # setting に書く */
 export const PROJECT_CONDITIONS_HEADING = '条件';
-/** AI CLI・モデル・定刻の設定。2026-12-05 に # 条件 から分けた */
-export const PROJECT_SETTINGS_HEADING = '設定';
+/** AI CLI・モデル・定刻の設定。2026-12-05 に # 条件 から分け（# 設定）、同日 # setting に改名 */
+export const PROJECT_SETTINGS_HEADING = 'setting';
+/** ハーネスの現在地を書く AIWork の項目。2026-12-05 に # status から改名 */
+export const HARNESS_STATUS_FIELD = '現在の状況';
+/** 担当の定義を並べる項目。2026-12-05 に # 役割 から改名 */
+export const HARNESS_ROLE_FIELD = 'role';
+
+/**
+ * 改名した見出しの旧名（新名 → 旧名）。既存の projectファイルに残るので、
+ * 新名の見出しが無ければ旧名の見出しを同じものとして読み、書き足すときに新名へ直す。
+ */
+export const PROJECT_LEGACY_HEADINGS: Readonly<Record<string, string>> = {
+  [PROJECT_SETTINGS_HEADING]: '設定',
+  [HARNESS_STATUS_FIELD]: 'status',
+  [HARNESS_ROLE_FIELD]: '役割',
+};
 
 /** 新規 project 作成時に各欄へあらかじめ入れておく入力ガイド */
 export const PROJECT_TITLE_PLACEHOLDER = '（ここにタイトルを書いてください）';
@@ -137,7 +151,7 @@ export const PROJECT_TARGET_PLACEHOLDER = '（読み取るThinkファイルを�
 export const PROJECT_RULES_PLACEHOLDER = '（目的と完了条件を書いてください）';
 export const PROJECT_NOTEBOOK_PLACEHOLDER = '（調査に使うノートブック名またはIDを書いてください）';
 export const PROJECT_CONDITIONS_PLACEHOLDER = '（このprojectの条件があれば書いてください）';
-/** # 条件 と # 設定 を分ける前の入力ガイド。既存の projectファイルに残るので空として扱う */
+/** # 条件 と # setting を分ける前の入力ガイド。既存の projectファイルに残るので空として扱う */
 export const PROJECT_CONDITIONS_LEGACY_PLACEHOLDER = '（使用するAIや条件があれば書いてください。例: AI: Claude）';
 export const PROJECT_SETTINGS_PLACEHOLDER = '（AI CLI・モデル・定刻を書いてください。例: AI: claude ／ モデル: 名前 ／ 定刻: 毎日 08:00）';
 
@@ -146,11 +160,11 @@ export const PROJECT_SETTINGS_PLACEHOLDER = '（AI CLI・モデル・定刻を�
  * docs/261122/AIハーネス実装計画.md §2
  */
 export const HARNESS_FIELDS = [
-  'log', 'status', 'decision', 'board', 'PROFILE', 'INDEX', 'projects', 'styles', 'knowledge', 'doctor', '役割',
+  'log', HARNESS_STATUS_FIELD, 'decision', 'board', 'PROFILE', 'INDEX', 'projects', 'styles', 'knowledge', 'doctor', HARNESS_ROLE_FIELD,
 ] as const;
 export type HarnessField = typeof HARNESS_FIELDS[number];
 /** 複数の AIWork を並べられる項目。それ以外は1件だけ */
-export const HARNESS_MULTI_FIELDS: ReadonlySet<HarnessField> = new Set<HarnessField>(['projects', 'styles', 'knowledge', '役割']);
+export const HARNESS_MULTI_FIELDS: ReadonlySet<HarnessField> = new Set<HarnessField>(['projects', 'styles', 'knowledge', HARNESS_ROLE_FIELD]);
 /** AIWork の参照タグ名。旧名の aiview も同じものとして読む */
 export const AIWORK_TAG = 'aiwork';
 /**
@@ -203,8 +217,14 @@ function projectThinkRef(line: string): { tag: string; id: string } | null {
 /**
  * 見出し「# name」の直後から、次の見出し・空行・文書末のいずれか早い位置まで。
  * 空行は現在の項目値だけを終了し、その後の見出しは別項目として引き続き解析する。
+ * 改名した見出しは、新名が無ければ旧名（PROJECT_LEGACY_HEADINGS）の見出しを使う。
  */
 function projectSectionRange(lines: string[], name: string): { start: number; end: number } | null {
+  const legacy = PROJECT_LEGACY_HEADINGS[name];
+  return headingRange(lines, name) ?? (legacy ? headingRange(lines, legacy) : null);
+}
+
+function headingRange(lines: string[], name: string): { start: number; end: number } | null {
   const heading = new RegExp(`^#\\s+${name}\\s*$`);
   const headingIdx = lines.findIndex((l, idx) => idx > 0 && heading.test(l.trim()));
   if (headingIdx === -1) return null;
@@ -219,7 +239,7 @@ function projectValueRanges(lines: string[]): Array<{ start: number; end: number
   const knownHeadings = new Set<string>([
     '見通し', '状態', '対象', PROJECT_NOTEBOOK_HEADING, PROJECT_CONDITIONS_HEADING, PROJECT_SETTINGS_HEADING,
     PROJECT_AI_SUMMARY_HEADING, PROJECT_AI_DISCUSSION_HEADING, PROJECT_AI_DISCUSSION_LEGACY_HEADING,
-    PROJECT_RULES_HEADING, ...HARNESS_FIELDS,
+    PROJECT_RULES_HEADING, ...HARNESS_FIELDS, ...Object.values(PROJECT_LEGACY_HEADINGS),
   ]);
   const allHeadingIndexes = lines.flatMap((line, idx) => idx > 0 && /^#+\s+/.test(line.trim()) ? [idx] : []);
   const knownHeadingIndexes = allHeadingIndexes.filter(idx => knownHeadings.has(lines[idx].trim().replace(/^#+\s+/, '')));
@@ -236,6 +256,8 @@ function csvThinkRefs(line: string): Array<{ tag: string; id: string }> {
 }
 
 const CSV_HEADINGS = new Set<string>([PROJECT_AI_SUMMARY_HEADING, ...HARNESS_FIELDS]);
+/** parseProject で CSV として読む値の範囲（旧名の見出しも含む） */
+const CSV_RANGE_HEADINGS = [...CSV_HEADINGS, ...[...CSV_HEADINGS].flatMap(name => PROJECT_LEGACY_HEADINGS[name] ?? [])];
 
 function projectSectionIds(lines: string[], name: string): string[] {
   const range = projectSectionRange(lines, name);
@@ -271,7 +293,7 @@ export function parseProject(content: string): ProjectContent {
   const lines = content.split(/\r?\n/);
   const rawTitle = lines[0] ?? '';
   const title = rawTitle.replace(/^>>?\s*/, '');
-  const csvRanges = [...CSV_HEADINGS].flatMap(name => projectSectionRange(lines, name) ?? []);
+  const csvRanges = CSV_RANGE_HEADINGS.flatMap(name => headingRange(lines, name) ?? []);
   const inCsvSection = (idx: number) => csvRanges.some(range => idx >= range.start && idx < range.end);
   const valueRanges = projectValueRanges(lines);
   const hasAnyHeading = lines.some((line, idx) => idx > 0 && /^#+\s+/.test(line.trim()));
@@ -306,8 +328,8 @@ export function readProjectConditionsText(content: string): string {
 }
 
 /**
- * # 設定 の値（AI CLI・モデル・定刻）。
- * # 設定 の見出しが無い projectファイル（分ける前に作ったもの）は、# 条件 に書かれた設定を読む。
+ * # setting の値（AI CLI・モデル・定刻）。旧名 # 設定 も読む。
+ * どちらの見出しも無い projectファイル（分ける前に作ったもの）は、# 条件 に書かれた設定を読む。
  */
 export function readProjectSettingsText(content: string): string {
   const lines = content.split(/\r?\n/);
@@ -363,7 +385,7 @@ export function allProjectHarnessIds(content: string): string[] {
   return HARNESS_FIELDS.flatMap(field => projectSectionIds(lines, field));
 }
 
-/** 1件の項目（log・status 等）の AIWork の ID。無ければ null */
+/** 1件の項目（log・現在の状況 等）の AIWork の ID。無ければ null */
 export function firstHarnessId(content: string, field: HarnessField): string | null {
   return projectHarnessIds(content, field)[0] ?? null;
 }
@@ -385,10 +407,11 @@ export function setProjectHarnessId(content: string, field: HarnessField, id: st
     while (head.length > 1 && head[head.length - 1].trim() === '') head.pop();
     return [...head, `# ${field}`, tag, ...lines.slice(at)].join('\n');
   }
+  lines[range.start - 1] = `# ${field}`; // 旧名の見出しなら新名へ直す
   if (!HARNESS_MULTI_FIELDS.has(field)) {
     return [...lines.slice(0, range.start), tag, ...lines.slice(range.end)].join('\n');
   }
-  if (projectSectionIds(lines, field).includes(id)) return content;
+  if (projectSectionIds(lines, field).includes(id)) return lines.join('\n');
   return [...lines.slice(0, range.end), tag, ...lines.slice(range.end)].join('\n');
 }
 
@@ -543,13 +566,28 @@ export function targetsAllThinks(content: string): boolean {
   return first?.trim() === PROJECT_ALL_TARGETS_MARK;
 }
 
+/**
+ * # 対象 の末尾に Think 参照を加える（既にあるものは加えない。入力ガイドの行は消す）。
+ * # 対象 が無ければ updateProjectTargets と同じ位置に見出しごと作る。ハーネスの成果物を残すのに使う。
+ */
+export function addProjectTargets(content: string, items: ProjectTargetItem[]): string {
+  const lines = content.split(/\r?\n/);
+  const existing = new Set(projectSectionIds(lines, '対象'));
+  const fresh = items.filter((item, idx) => !existing.has(item.id) && items.findIndex(i => i.id === item.id) === idx);
+  if (fresh.length === 0) return content;
+  const range = projectSectionRange(lines, '対象');
+  if (!range) return updateProjectTargets(content, fresh);
+  const kept = lines.slice(range.start, range.end).filter(l => l.trim() !== PROJECT_TARGET_PLACEHOLDER);
+  return [...lines.slice(0, range.start), ...kept, ...fresh.map(formatProjectTargetLine), ...lines.slice(range.end)].join('\n');
+}
+
 export function updateProjectTargets(content: string, items: ProjectTargetItem[]): string {
   const lines = content.split(/\r?\n/);
   const range = projectSectionRange(lines, '対象');
   if (!range) {
     const insertBefore = new Set<string>([
       PROJECT_NOTEBOOK_HEADING, PROJECT_CONDITIONS_HEADING, PROJECT_SETTINGS_HEADING, PROJECT_RULES_HEADING, ...HARNESS_FIELDS,
-      PROJECT_AI_SUMMARY_HEADING, PROJECT_AI_DISCUSSION_HEADING, PROJECT_AI_DISCUSSION_LEGACY_HEADING,
+      ...Object.values(PROJECT_LEGACY_HEADINGS), PROJECT_AI_SUMMARY_HEADING, PROJECT_AI_DISCUSSION_HEADING, PROJECT_AI_DISCUSSION_LEGACY_HEADING,
     ]);
     const at = lines.findIndex((line, idx) => idx > 0 && [...insertBefore].some(name => new RegExp(`^#\\s+${name}\\s*$`).test(line.trim())));
     const insertion = at === -1 ? lines.length : at;

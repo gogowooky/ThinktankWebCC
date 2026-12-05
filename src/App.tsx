@@ -135,7 +135,7 @@ export default function App() {
       })()
     })
 
-    // AIハーネス: 状態を「進行中」にして保存した project の監視と、# 設定 の定刻起動。AI CLI を動かせる PC版だけ
+    // AIハーネス: 状態を「進行中」にして保存した project の監視と、# setting の定刻起動。AI CLI を動かせる PC版だけ
     const resolveHarnessStartOptions = (projectId: string) => {
       const isThinktank = app.ThinktankPanel.ProjectID === projectId;
       const providerName = isThinktank ? app.ThinktankPanel.AIChatProviderName : app.SeedsPanel.AIChatProviderName;
