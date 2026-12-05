@@ -123,7 +123,6 @@ export const PROJECT_AI_SUMMARY_HEADING = 'AIまとめ';
 export const PROJECT_AI_DISCUSSION_HEADING = 'AIView';
 /** 旧名。既存の projectファイルに残るので同じ見出しとして読み、書き足すときに新名へ直す */
 export const PROJECT_AI_DISCUSSION_LEGACY_HEADING = 'AI議論';
-export const PROJECT_NOTEBOOK_HEADING = 'ノートブック名';
 /** このprojectと配下に適用する働き方（親から子の順に連結して使う）。自由記述 */
 export const PROJECT_RULES_HEADING = '規約';
 /** project の条件（AI に渡す前提）。AI CLI・モデル・定刻は # setting に書く */
@@ -145,11 +144,18 @@ export const PROJECT_LEGACY_HEADINGS: Readonly<Record<string, string>> = {
   [HARNESS_ROLE_FIELD]: '役割',
 };
 
+/** タイトルの下の2行目。2026-12-05 に「=」1個から30個にした（Linkファイルと同じ）。1個の旧形式も読む */
+export const PROJECT_TITLE_RULE = '='.repeat(30);
+
+/** 2行目がタイトルの下線（「=」だけの行）か */
+export function isProjectTitleRule(line: string | undefined): boolean {
+  return /^=+$/.test(line?.trim() ?? '');
+}
+
 /** 新規 project 作成時に各欄へあらかじめ入れておく入力ガイド */
 export const PROJECT_TITLE_PLACEHOLDER = '（ここにタイトルを書いてください）';
 export const PROJECT_TARGET_PLACEHOLDER = '（読み取るThinkファイルを指定してください）';
 export const PROJECT_RULES_PLACEHOLDER = '（目的と完了条件を書いてください）';
-export const PROJECT_NOTEBOOK_PLACEHOLDER = '（調査に使うノートブック名またはIDを書いてください）';
 export const PROJECT_CONDITIONS_PLACEHOLDER = '（このprojectの条件があれば書いてください）';
 /** # 条件 と # setting を分ける前の入力ガイド。既存の projectファイルに残るので空として扱う */
 export const PROJECT_CONDITIONS_LEGACY_PLACEHOLDER = '（使用するAIや条件があれば書いてください。例: AI: Claude）';
@@ -237,7 +243,7 @@ function headingRange(lines: string[], name: string): { start: number; end: numb
 /** 文書内の各見出しに対する値範囲。見出し間の自由記載は含めない。 */
 function projectValueRanges(lines: string[]): Array<{ start: number; end: number }> {
   const knownHeadings = new Set<string>([
-    '見通し', '状態', '対象', PROJECT_NOTEBOOK_HEADING, PROJECT_CONDITIONS_HEADING, PROJECT_SETTINGS_HEADING,
+    '見通し', '状態', '対象', PROJECT_CONDITIONS_HEADING, PROJECT_SETTINGS_HEADING,
     PROJECT_AI_SUMMARY_HEADING, PROJECT_AI_DISCUSSION_HEADING, PROJECT_AI_DISCUSSION_LEGACY_HEADING,
     PROJECT_RULES_HEADING, ...HARNESS_FIELDS, ...Object.values(PROJECT_LEGACY_HEADINGS),
   ]);
@@ -483,7 +489,7 @@ export function setProjectState(content: string, state: ProjectState): string {
   const range = projectSectionRange(lines, '状態');
   if (range) return [...lines.slice(0, range.start), state, ...lines.slice(range.end)].join('\n');
   const outlook = projectSectionRange(lines, '見通し');
-  const at = outlook ? outlook.end : lines[1]?.trim() === '=' ? 2 : 1;
+  const at = outlook ? outlook.end : isProjectTitleRule(lines[1]) ? 2 : 1;
   return [...lines.slice(0, at), '# 状態', state, ...lines.slice(at)].join('\n');
 }
 
@@ -509,7 +515,6 @@ export interface ProjectCreateOptions {
   outlook?: ProjectOutlook;
   status?: ProjectState;
   rules?: string;
-  notebookName?: string;
   conditions?: string;
   settings?: string;
   aiSummaryIds?: string[];
@@ -527,7 +532,7 @@ export function serializeProject(options: ProjectCreateOptions): string {
 
   const lines: string[] = [
     title.trim() || PROJECT_TITLE_PLACEHOLDER,
-    '=',
+    PROJECT_TITLE_RULE,
     '# 見通し',
     options.outlook ?? '未設定',
     '# 状態',
@@ -536,8 +541,6 @@ export function serializeProject(options: ProjectCreateOptions): string {
     ...(targetLines.length > 0 ? targetLines : [PROJECT_TARGET_PLACEHOLDER]),
     `# ${PROJECT_RULES_HEADING}`,
     options.rules ?? PROJECT_RULES_PLACEHOLDER,
-    `# ${PROJECT_NOTEBOOK_HEADING}`,
-    options.notebookName ?? PROJECT_NOTEBOOK_PLACEHOLDER,
     `# ${PROJECT_CONDITIONS_HEADING}`,
     options.conditions ?? PROJECT_CONDITIONS_PLACEHOLDER,
     `# ${PROJECT_SETTINGS_HEADING}`,
@@ -586,7 +589,7 @@ export function updateProjectTargets(content: string, items: ProjectTargetItem[]
   const range = projectSectionRange(lines, '対象');
   if (!range) {
     const insertBefore = new Set<string>([
-      PROJECT_NOTEBOOK_HEADING, PROJECT_CONDITIONS_HEADING, PROJECT_SETTINGS_HEADING, PROJECT_RULES_HEADING, ...HARNESS_FIELDS,
+      PROJECT_CONDITIONS_HEADING, PROJECT_SETTINGS_HEADING, PROJECT_RULES_HEADING, ...HARNESS_FIELDS,
       ...Object.values(PROJECT_LEGACY_HEADINGS), PROJECT_AI_SUMMARY_HEADING, PROJECT_AI_DISCUSSION_HEADING, PROJECT_AI_DISCUSSION_LEGACY_HEADING,
     ]);
     const at = lines.findIndex((line, idx) => idx > 0 && [...insertBefore].some(name => new RegExp(`^#\\s+${name}\\s*$`).test(line.trim())));
