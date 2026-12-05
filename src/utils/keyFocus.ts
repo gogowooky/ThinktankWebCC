@@ -12,7 +12,7 @@ const components = {
   Dialog: 'dialog, [role="dialog"], .col-sort-dialog',
   TextEditor: '.text-editor-media',
   MarkdownViewer: '.markdown-media',
-  AIChatTextBox: '.ai-chat__input, .bundle-conversation-composer textarea',
+  AIChatTextBox: '.chat-composer__input',
   ThinkFiler: '.thoughts-list, .unified-filter-panel, .tt-search-bar, .seeds-search-bar',
   DataGrid: '.datagrid-media, .table-grid',
   Graph: '.graph-media',

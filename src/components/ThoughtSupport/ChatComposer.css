@@ -1,0 +1,28 @@
+/* ChatComposer.css — AIChat のメッセージ入力欄（Pane・Panel 共通）
+   地色・枠・補助文の色は宿主が --field-* で与える（無ければ既定値）。 */
+.chat-composer {
+  margin: 6px 0 3px; display: flex; flex-direction: column;
+  background: var(--field-bg, #fff); border: 1px solid var(--field-border, rgba(0,0,0,.25)); border-radius: 4px;
+}
+/* 高さは入力の行数から決める（ChatComposer.tsx が height を書く）ので、つまみでの
+   手動変更は無くす。初期は1行。伸び続けて最下行を画面外へ押し出さないよう上限で止める。
+   バーは出さない。上限から先はカーソルに追従して中身がずれるので、書いている行は常に見えている。
+   宿主の textarea 一般の指定（枠・最小の高さ）に負けないよう、クラスを2つ重ねる。 */
+.chat-composer .chat-composer__input {
+  display: block; width: 100%; box-sizing: border-box;
+  font: inherit; color: inherit;
+  background: transparent; border: 0; border-radius: 0; margin: 0;
+  resize: none; min-height: 0; max-height: 9em; overflow-y: hidden;
+  /* 最下行とは間隔を空けない。左右・上は 8px、下だけ詰める。 */
+  padding: 8px 8px 0;
+}
+/* フォーカスの輪郭は箱の外周にまとめて出す。textarea だけを囲むと、ひとつの欄の中で
+   入力行と最下行が分断されて見える。 */
+.chat-composer .chat-composer__input:focus-visible { outline: none; }
+.chat-composer:has(.chat-composer__input:focus-visible) { outline: 2px solid currentColor; outline-offset: 1px; }
+/* 最下行は左詰め。行頭は textarea の文字の左端に合わせる（textarea の padding と同値）。
+   文字は本文より1px小さく。入力欄の中に同居するので、同じ丈だと入力した文章と紛れる。 */
+.chat-composer__footer {
+  display: flex; align-items: center; justify-content: flex-start; gap: 8px 12px; flex-wrap: wrap;
+  min-height: 3px; padding: 0 8px 3px; font-size: calc(1em - 1px);
+}

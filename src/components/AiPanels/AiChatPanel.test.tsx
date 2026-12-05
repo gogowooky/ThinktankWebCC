@@ -90,10 +90,20 @@ it('chat の会話と status を表示し、発言を送るとループを始め
     setter.call(textarea, '主催者に確認してください');
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await act(async () => { host.querySelector<HTMLButtonElement>('.ai-chat__send')!.click(); });
+  // 送信ボタンは無い。Shift+Enter は改行なので送らず、Enter で送る（Pane の AIChat と同じ入力欄）
+  expect(host.querySelector('.ai-chat__send')).toBeNull();
+  expect(textarea.closest('.chat-composer')).not.toBeNull();
+  expect(textarea.placeholder).toBe('メッセージを入力、Enterで送信 · Shift+Enterで改行');
+  const press = (init: KeyboardEventInit) => act(async () => {
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter', ...init }));
+  });
+  await press({ shiftKey: true });
+  expect(start).not.toHaveBeenCalled();
+  await press({});
   expect(start).toHaveBeenCalledWith(vault, PROJECT, {
     userMessage: '主催者に確認してください', trigger: 'chat', cliName: 'claude', panelRole: 'Seeds',
   });
+  expect(textarea.value).toBe('');
 });
 
 it('未承認の訂正の提案を出し、承認・見送りを決められる', async () => {
