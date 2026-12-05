@@ -285,7 +285,9 @@ export async function runHarnessTurn(options: RunHarnessTurnOptions): Promise<Ha
   const writableIds = [log.ID, status.ID, decision.ID];
   const condAi = parseAiConditions(ctx.settings);
   const cliName = condAi.cli ?? options.cliName;
-  const requestedModel = condAi.model ?? options.model;
+  // パネルのモデルはパネルの CLI 用。# setting で別の CLI を指定したときに渡すと、
+  // 例えば claude に gemini のモデル名を渡してしまう（harnessTeam の役割と同じ扱い）
+  const requestedModel = condAi.model ?? (condAi.cli && condAi.cli !== options.cliName ? undefined : options.model);
   const panelRole = options.panelRole ?? 'Seeds';
   const payload = (message: string, requestId: string) => ({
     requestId,

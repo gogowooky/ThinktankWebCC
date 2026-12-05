@@ -147,12 +147,27 @@ function extractCliResponse(cliName, stdout) {
 }
 
 /**
+ * claude CLI は、指定したモデルが無い・使えないとき、その旨を標準出力に書いて終わる。
+ * そのまま回答として扱うと AI の返事に見えてしまうので、モデル名を取り出して失敗にする。
+ * 回答の中でこの文を引用した場合と区別するため、出力の先頭にあるときだけ見る。
+ */
+function selectedModelUnavailable(output) {
+  const m = /^\s*There's an issue with the selected model \(([^)]+)\)/.exec(String(output || ''));
+  return m ? m[1] : null;
+}
+
+/**
  * 終了コードが 0 以外で応答も無かったときの説明。
  * codex の stderr は先頭に実行情報と依頼文の写しが並び、原因は末尾に出るため、末尾の ERROR 行を優先して示す。
  */
 function describeCliFailure(cliName, code, stderr) {
   // eslint-disable-next-line no-control-regex
   const text = String(stderr || '').replace(/\u001b\[[0-9;]*[A-Za-z]/g, '');
+  const unavailable = selectedModelUnavailable(text);
+  if (unavailable) {
+    return `AI CLI（${cliName}）ではモデル「${unavailable}」を使えません。`
+      + 'projectファイルの # setting の「モデル:」、または Thinktank の設定の「AIモデル」で、この CLI で使えるモデルを指定してください。';
+  }
   const modelError = /"message":"(The '[^']+' model is not supported[^"]*)"/.exec(text);
   if (modelError) {
     return `AI CLI（${cliName}）の既定のモデルがこのアカウントでは使えません（${modelError[1]}）。`
@@ -175,4 +190,5 @@ module.exports = {
   buildCliInput,
   extractCliResponse,
   describeCliFailure,
+  selectedModelUnavailable,
 };

@@ -14,7 +14,7 @@ vi.mock('@monaco-editor/react', () => ({
 vi.mock('./monacoSetup', () => ({}));
 
 import { TTThink } from '../../../models/TTThink';
-import { TextEditorMedia } from './TextEditorMedia';
+import { TextEditorMedia, hasUserEdits } from './TextEditorMedia';
 
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
@@ -57,4 +57,15 @@ it('opens aiview text in Monaco without allowing edits or save callbacks', async
   expect(onDirtyChange).toHaveBeenLastCalledWith(false);
   expect(onSave).not.toHaveBeenCalled();
   expect(onTitleChange).not.toHaveBeenCalled();
+});
+
+it('自動保存は利用者が編集したときだけ。ほかの処理が本文を変えても、未編集のエディタの古い内容で上書きしない', () => {
+  const loaded = '計画\n=\n# 状態\n進行中';
+  const changedByHarness = '計画\n=\n# 状態\n完了';
+  // 編集していない（読み込んだまま）→ 本文が外で変わっていても保存しない
+  expect(hasUserEdits(loaded, loaded, changedByHarness)).toBe(false);
+  // 利用者が編集した → 保存する
+  expect(hasUserEdits(loaded + '\n追記', loaded, changedByHarness)).toBe(true);
+  // 編集後の内容が本文と同じ → 保存不要
+  expect(hasUserEdits(changedByHarness, loaded, changedByHarness)).toBe(false);
 });

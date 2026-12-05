@@ -9,12 +9,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CircleAlert, CircleCheck, CircleStop, LoaderCircle } from 'lucide-react';
 import { TTApplication } from '../../views/TTApplication';
 import { useAppUpdate } from '../../hooks/useAppUpdate';
-import { HARNESS_STATUS_FIELD, isHarnessProject, isRootProjectTitle, parseChat, parseProject, readProjectStatus, THINK_ID_RE } from '../../utils/thinkFormat';
+import { HARNESS_STATUS_FIELD, isHarnessProject, isRootProjectTitle, parseChat, parseProject, readProjectStatus } from '../../utils/thinkFormat';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { formatLocalDate } from '../../utils/aiViewFormat';
 import { collectActivity, type ActivityEntry } from '../../services/harness/harnessReview';
 import type { PanelRoleKey } from '../../../shared/domainProfile';
-import type { AiChatProviderName } from '../../services/aiChatModelStatus';
 import { HarnessLoop, type HarnessLoopStatus } from '../../services/harness/harnessLoop';
 import { resolveHarnessCliFromProvider } from '../../services/harness/harnessRun';
 import { findHarnessChat } from '../../services/harness/harnessChat';
@@ -27,6 +26,8 @@ import {
 } from '../../services/harness/harnessCorrections';
 import type { SummaryPanelKey } from '../../services/projectSummary';
 import { ChatComposer } from '../ThoughtSupport/ChatComposer';
+import { HarnessAiLabel, providerNameOfPanel } from './HarnessAiLabel';
+import { HarnessChatMessage, renderThinkReferences } from './HarnessChatMessage';
 import './AiChatPanel.css';
 import { lastHarnessTiming } from '../../services/harness/harnessTiming';
 import { formatHarnessTiming, type HarnessTimingReport } from '../../../shared/harnessTiming';
@@ -42,20 +43,6 @@ const STAGE_LABELS: Record<HarnessLoopStage, string> = {
   retryVerify: '追記の反映を確かめています',
   record: '会話と記録を保存しています',
 };
-
-function renderThinkReferences(text: string, open: (id: string) => void) {
-  const parts: React.ReactNode[] = [];
-  let end = 0;
-  for (const match of text.matchAll(/\[(?:(?:aiwork|aiview|chat|project|memo|think):)?([\w-]+)\]/gi)) {
-    const id = match[1];
-    if (!THINK_ID_RE.test(id)) continue;
-    parts.push(text.slice(end, match.index));
-    parts.push(<button key={match.index} type="button" className="ai-chat__think-ref"
-      title="Workingで開く" onClick={() => open(id)}>{match[0]}</button>);
-    end = match.index + match[0].length;
-  }
-  return parts.length ? [...parts, text.slice(end)] : text;
-}
 
 function TimingDetails({ report }: { report: HarnessTimingReport }) {
   const summary = useMemo(() => formatHarnessTiming(report), [report]);
@@ -107,13 +94,6 @@ const PANEL_ROLE: Record<SummaryPanelKey, PanelRoleKey> = {
   harvest: 'Harvest',
 };
 
-function providerNameOfPanel(app: TTApplication, panelKey: SummaryPanelKey): AiChatProviderName {
-  if (panelKey === 'thinktank') return app.ThinktankPanel.AIChatProviderName;
-  if (panelKey === 'working') return app.WorkingPanel.SettingAIChatProviderName;
-  if (panelKey === 'harvest') return app.HarvestPanel.AIChatProviderName;
-  return app.SeedsPanel.AIChatProviderName;
-}
-
 function loadedProjectId(app: TTApplication, panelKey: SummaryPanelKey): string {
   if (panelKey === 'thinktank') return app.ThinktankPanel.ProjectID;
   return app.SeedsPanel.ProjectID;
@@ -134,6 +114,13 @@ function useElapsedSeconds(startedAt: number | null): number {
     return () => clearInterval(timer);
   }, [startedAt]);
   return startedAt === null ? 0 : Math.max(0, Math.floor((now - startedAt) / 1000));
+}
+
+/** 止まってからの経過。長く待たせていることが分かればよいので、1分を超えたら分・時間で出す */
+function formatWaited(seconds: number): string {
+  if (seconds < 60) return `${seconds}秒`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}分`;
+  return `${Math.floor(seconds / 3600)}時間${Math.floor((seconds % 3600) / 60)}分`;
 }
 
 export function AiChatPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
@@ -157,6 +144,7 @@ export function AiChatPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
   const timing = useMemo(() => loop?.timing ?? lastHarnessTiming(projectId), [projectId, loop?.timing]);
   const running = !!loop?.running;
   const elapsed = useElapsedSeconds(running && loop ? loop.startedAt : null);
+  const waited = useElapsedSeconds(!running && loop?.outcome && loop.endedAt !== undefined ? loop.endedAt : null);
   const [draft, setDraft] = useState('');
   const [deciding, setDeciding] = useState<string | null>(null);
   const [decisionError, setDecisionError] = useState<string | null>(null);
@@ -247,8 +235,6 @@ export function AiChatPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
   }
 
   const title = parseProject(project.Content).title;
-  // 入力欄の最下行に、待機中はこの Panel の AI を出す（Pane の AIChat と同じ）
-  const providerName = providerNameOfPanel(app, panelKey);
   const state = readProjectStatus(project.Content).state;
   const statusBody = status && !status.IsMetaOnly ? status.Content.split(/\r?\n/).slice(1).join('\n').trim() : '';
   const pending = pendingCorrections(chat);
@@ -283,6 +269,7 @@ export function AiChatPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
       <div className={`ai-view__status ai-view__status--${isError ? 'error' : 'app'}`} role={isError ? 'alert' : 'status'}>
         <Icon size={14} />
         <span className="ai-view__status-text">{loop.outcome.message}</span>
+        {loop.endedAt !== undefined && <span className="ai-view__elapsed" data-tip="この表示が出てからの経過時間">{formatWaited(waited)}</span>}
       </div>
     );
   }
@@ -348,9 +335,7 @@ export function AiChatPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
         {messages.length === 0 && (
           <div className="ai-chat__empty">「始めて」と送るか、状態を「進行中」にして保存すると、AI が作業を始めます。</div>
         )}
-        {messages.map(m => (
-          <div key={m.id} className={`ai-chat__message ai-chat__message--${m.role}`}>{renderThinkReferences(m.content, openReference)}</div>
-        ))}
+        {messages.map(m => <HarnessChatMessage key={m.id} role={m.role} content={m.content} open={openReference} />)}
         {choices.length > 0 && (
           <div className="ai-chat__choices" role="group" aria-label="判断の選択肢">
             {choices.map(c => (
@@ -362,7 +347,7 @@ export function AiChatPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
       <div className="ai-chat__composer">
         <ChatComposer value={draft} disabled={running} onChange={setDraft} onSubmit={() => send()} ariaLabel="AI への発言"
           footer={<p className="ai-chat__composer-status" role="status">
-            {running ? <><span className="ai-chat__spinner" aria-hidden="true" />AI が作業中です…</> : providerName}
+            {running ? <><span className="ai-chat__spinner" aria-hidden="true" />AI が作業中です…</> : <HarnessAiLabel panelKey={panelKey} projectContent={project.Content} />}
           </p>} />
       </div>
     </div>

@@ -180,6 +180,17 @@ describe('AI CLI が応答なしで失敗したときの説明', () => {
     expect(message).not.toContain('\u001b');
   });
 
+  it('claude が標準出力に書く「選んだモデルが使えない」は、モデル名と直し方の案内にする', () => {
+    const { selectedModelUnavailable } = require('./aiCli/cliCommand.cjs') as { selectedModelUnavailable: (s: string) => string | null };
+    const stdout = "There's an issue with the selected model (gemini-4-neon-high). It may not exist or you may not have access to it. Run --model to pick a different model.\n";
+    expect(selectedModelUnavailable(stdout)).toBe('gemini-4-neon-high');
+    // 回答の途中で同じ文を引用しただけなら失敗にしない
+    expect(selectedModelUnavailable(`回答です。\n${stdout}`)).toBeNull();
+    const message = describeCliFailure('claude', 1, stdout);
+    expect(message).toContain('モデル「gemini-4-neon-high」を使えません');
+    expect(message).toContain('# setting');
+  });
+
   it('先頭の実行情報ではなく、末尾の ERROR 行を示す', () => {
     const message = describeCliFailure('codex', 1, `${header}\nERROR: stream disconnected before completion`);
     expect(message).toContain('stream disconnected before completion');

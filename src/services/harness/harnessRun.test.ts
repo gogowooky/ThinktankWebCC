@@ -273,3 +273,26 @@ it('cliName・model・panelRole が payload に渡され、project の # setting
   expect(payload2.model).toBe('gemini-2.5-pro');
   expect(payload2.panelRole).toBe('Thinktank');
 });
+
+it('# setting が AI だけを指定してパネルと別の CLI なら、パネルのモデルを渡さない（CLI の既定モデルで動く）', async () => {
+  const project = await setupProject();
+  project.Content = project.Content.replace(/# setting\n[^\n]*/, '# setting\nAI: claude');
+  await project.SaveContent();
+  const req = aiWrites(project);
+  await runHarnessTurn({
+    vault, projectId: project.ID, userMessage: '始めて', cliName: 'antigravity', model: 'gemini-4-neon-high',
+    requestReply: req, now: NOW, aiWriteWaitMs: 0,
+  });
+  const payload = (req.mock.calls[0] as unknown as [Record<string, unknown>])[0];
+  expect(payload.cliName).toBe('claude');
+  expect(payload).not.toHaveProperty('model');
+
+  // 同じ CLI を指定したときは、パネルのモデルをそのまま使う
+  const req2 = aiWrites(project);
+  await runHarnessTurn({
+    vault, projectId: project.ID, userMessage: '次へ', cliName: 'claude', model: 'sonnet',
+    requestReply: req2, now: NOW, aiWriteWaitMs: 0,
+  });
+  const payload2 = (req2.mock.calls[0] as unknown as [Record<string, unknown>])[0];
+  expect(payload2.model).toBe('sonnet');
+});

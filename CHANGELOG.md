@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.20 feat: AIChatのハーネス表示を専用部品に分け、CLI実行とMarkdown表示を調整
+
+- 日付: 2026-12-06
+
+- ハーネスのAIラベル・チャットメッセージを専用コンポーネント(HarnessAiLabel / HarnessChatMessage)に分離し、AiChatPanelのスタイルを追加。
+- AI CLIのコマンド生成・実行処理(cliCommand / cliExecution)と、ハーネス実行(harnessRun / harnessLoop)を調整。
+- TextEditorMedia・markdownSanitize・AbstractViewを修正し、関連テストを追加。
+- project仕様書を更新し、ハーネス動作チェック手順(docs/261205)を追加。
+
 ### v2.7.19 feat: Panel の AIChat の入力欄を Pane と同じにし、送信ボタンを廃止
 
 - 日付: 2026-12-05

@@ -140,7 +140,8 @@ it('保存済みの会話からAIWork参照をクリックすると、一覧に�
   await show();
   const message = host.querySelector('.ai-chat__message--assistant')!;
   const buttons = message.querySelectorAll('button');
-  expect(message.textContent).toBe(body);
+  // 返答は Markdown として描くので、1行の改行は <br> になる
+  expect(message.textContent?.trim()).toBe(body.replace(/\n/g, ''));
   expect([...buttons].map(btn => btn.textContent)).toEqual([tag, `[aiview:${STATUS}]`]);
   expect(host.querySelector('.ai-chat__status-body button')?.textContent).toBe(tag);
   expect(fetch).not.toHaveBeenCalled();
@@ -190,4 +191,43 @@ it('最後の返答の選択肢をボタンにし、押すとその答えを送�
   expect(project.Content).toContain('# 状態\n完了');
   expect(host.querySelector('.ai-chat__message--assistant:last-child')?.textContent).toContain('状態を「完了」にしました。');
   expect(buttons()).toHaveLength(0);
+});
+
+it('入力欄の最下行に AI を出し、Pane と同じく押して選べる。# setting に AI があればそれを出して選べない', async () => {
+  const project = add(PROJECT, 'project', '勉強会\n=\n# 状態\n未着手\n# 規約\n案を作る\n# setting\n（AI CLI・モデル・定刻を書いてください）');
+  const app = TTApplication.Instance;
+  app.SeedsPanel.OpenProject(PROJECT);
+  TTUIStateManager.instance.applyProperty('SeedsPanel.AIChat.ModelName', 'Gemini');
+  await show();
+  const choice = host.querySelector<HTMLButtonElement>('.ai-chat__ai-choice');
+  expect(choice?.textContent).toBe('Gemini');
+  expect(host.querySelector('.ai-chat__site')?.getAttribute('href')).toBe('https://gemini.google.com/');
+
+  project.Content = project.Content.replace(/# setting\n.*/, '# setting\nAI: claude');
+  await act(async () => vault.NotifyUpdated(false));
+  expect(host.querySelector('.ai-chat__ai-choice')).toBeNull();
+  expect(host.querySelector('.ai-chat__ai')?.textContent).toContain('Claude（# setting）');
+});
+
+it('AI の返答は Markdown で描き（1行の改行も改行にする）、参照タグは押すと Working で開く', async () => {
+  const reply = `【結論】案を作りました。\n【成果物】\n- [memo:${STATUS}] 案\n\n### 今回したこと\n- **時間配分**を確かめた\n\n\`[memo:${STATUS}]\` はコードのまま`;
+  add(STATUS, 'memo', '案');
+  add(CHAT, 'chat', `TASK:Seeds｜勉強会\n## 始めて\n(claude) 2026-12-05 10:30\n${reply}`, { harnessChat: { projectId: PROJECT } });
+  add(PROJECT, 'project', `勉強会\n=\n# 状態\n待機\n# 規約\n案を作る\n# AIView\n[chat:${CHAT}]`);
+  const open = vi.spyOn(TTApplication.Instance, 'OpenThinkInWorking').mockReturnValue({} as never);
+  TTApplication.Instance.SeedsPanel.OpenProject(PROJECT);
+  await show();
+  await act(async () => { await Promise.resolve(); });
+
+  const body = host.querySelector('.ai-chat__message--assistant .ai-chat__markdown')!;
+  expect(body.querySelector('h3')?.textContent).toBe('今回したこと');
+  expect(body.querySelector('strong')?.textContent).toBe('時間配分');
+  expect(body.querySelectorAll('br').length).toBeGreaterThan(0);
+  expect(body.querySelector('code')?.textContent).toBe(`[memo:${STATUS}]`);
+  const ref = body.querySelector<HTMLButtonElement>('button.ai-chat__think-ref')!;
+  expect(ref.textContent).toBe(`[memo:${STATUS}]`);
+  await act(async () => { ref.click(); await Promise.resolve(); });
+  expect(open).toHaveBeenCalledWith(STATUS);
+  // 利用者の発言は書いたまま
+  expect(host.querySelector('.ai-chat__message--user .ai-chat__markdown')).toBeNull();
 });

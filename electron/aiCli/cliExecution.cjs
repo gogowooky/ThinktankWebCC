@@ -12,7 +12,9 @@ const { AiCliDeniedError, AiCliCanceledError } = require('./errors.cjs');
 const { getDefaultMcpHost, acquireCliSlot, releaseCliSlot } = require('./cliRuntime.cjs');
 const { createRunSandboxDir, cleanupRunSandboxDir, prepareSandboxMcpConfig } = require('./sandbox.cjs');
 const { resolveExecutablePath } = require('./cliDetection.cjs');
-const { quoteForCmd, buildCliArgs, buildCliInput, extractCliResponse, describeCliFailure } = require('./cliCommand.cjs');
+const {
+  quoteForCmd, buildCliArgs, buildCliInput, extractCliResponse, describeCliFailure, selectedModelUnavailable,
+} = require('./cliCommand.cjs');
 
 /** runId → 中断の手段。executeIsolatedCli の間だけ登録する */
 const runningCliRuns = new Map();
@@ -145,6 +147,10 @@ async function executeIsolatedCli({
         clearTimeout(timer);
         if (code !== 0 && !stdout.trim()) {
           reject(new Error(describeCliFailure(cliName, code, stderr)));
+          return;
+        }
+        if (selectedModelUnavailable(stdout)) {
+          reject(new Error(describeCliFailure(cliName, code, stdout)));
           return;
         }
         try {

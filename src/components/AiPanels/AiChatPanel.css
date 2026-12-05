@@ -203,3 +203,57 @@
 .ai-chat__choice:hover {
   background: rgb(21 101 192 / 0.18);
 }
+
+/* 入力欄の最下行の AI 種別（Pane の AIChat の ChatAiLabel と同じ見え方。押すとメニュー） */
+.ai-chat__ai {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-chat__ai-choice {
+  color: inherit;
+  padding: 0;
+  font: inherit;
+  background: none;
+  border: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.ai-chat__site,
+.ai-chat__site:visited {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* AI の返答（Markdown）。Working の Markdown 表示（.markdown-media）の書式を使い、
+   ペイン全体を占める指定（高さ・余白・スクロール・地色）だけを発言の吹き出しに合わせて戻す */
+.ai-chat__message .ai-chat__markdown {
+  height: auto;
+  overflow: visible;
+  padding: 0;
+  background: transparent;
+  font-size: inherit;
+  line-height: 1.6;
+  white-space: normal;
+}
+.ai-chat__markdown > :first-child { margin-top: 0; }
+.ai-chat__markdown > :last-child { margin-bottom: 0; }
+
+/* スクロールバー。既定のバーは暗い地色で、明るいこのパネルでは右側の黒い帯に見える。
+   Pane の AIChat（.support-chat-host）と同じく、地色は透明にしてパネルの地色を見せる。
+   ::-webkit-scrollbar-* は継承しないので、子孫（status・提案の一覧など）にも付ける。
+   Chromium は scrollbar-width / scrollbar-color があると ::-webkit-scrollbar-* を無視するので、標準プロパティは置かない */
+.ai-chat::-webkit-scrollbar,
+.ai-chat *::-webkit-scrollbar { width: 8px; height: 8px; }
+.ai-chat::-webkit-scrollbar-track,
+.ai-chat *::-webkit-scrollbar-track,
+.ai-chat::-webkit-scrollbar-corner,
+.ai-chat *::-webkit-scrollbar-corner { background: transparent; }
+.ai-chat::-webkit-scrollbar-thumb,
+.ai-chat *::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.22); border-radius: 4px; }
+.ai-chat::-webkit-scrollbar-thumb:hover,
+.ai-chat *::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,0.38); }

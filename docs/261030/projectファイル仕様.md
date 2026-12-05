@@ -243,7 +243,10 @@ projectファイルに組み込まれた Think の metadata に、親となる p
      chat の metadata `taskContext`・`harnessChat` で結ぶ）が無ければ作る。AIWork は書き換え前にスナップショットを残す。
   2. 文脈（`harnessContext.ts`）: root から対象までの `# 規約`（親→子）、最も近い祖先の PROFILE・INDEX、自分の projects・styles、
      `# 条件`・`# 対象`、status・decision の全文、log の直近3件、chat の直近10発言を渡す。
-  3. AI CLI へは `harness: { writableIds: [log, status, decision] }` を付けて依頼する。MCP は既存 Think の更新をこの3つに限り、
+  3. AI CLI は `# setting` の `AI:`・`モデル:` を優先し、無ければパネルの Default AI と AIモデル欄の先頭を使う。
+     `AI:` だけを書いてパネルと別の CLI を指定したときは、パネルのモデルを渡さず CLI の既定モデルで動かす（2026-12-05）。
+     AIChat の入力欄の最下行に使う AI を出し、`# setting` に無ければ押して Panel の AI を選び直せる（Pane の AIChat と同じ）。
+     AI CLI へは `harness: { writableIds: [log, status, decision] }` を付けて依頼する。MCP は既存 Think の更新をこの3つに限り、
      ほかは `PERMISSION_DENIED` で拒否する（`electron/mcpBridge.cjs` の `RecordingMcpHost`）。作成・更新・拒否した Think は
      応答の `harnessRecord` で返る。
   4. log に「# [yyyy-MM-dd HH:mm] 実行 {実行ID}」の記録が無い、または status が空なら、一度だけ追加で依頼する。
@@ -363,6 +366,8 @@ projectファイルに組み込まれた Think の metadata に、親となる p
 - AI には応答の JSON の `harness` に `conclusion`・`question`・`choices`（任意。最大5個）・`next` を書かせる。
   エージェントの動き（読んだ記録・使ったツール）ではなく、課題の言葉で書くよう依頼する。
 - `done`（完了の確認）では、アプリが選択肢の先頭に「完了にする」を足す。
+- AIChat は AI の返答を Markdown として、Working の Markdown 表示と同じ書式で描く（1行の改行も改行にする。参照タグは押すと Working で開く）。
+  利用者の発言は書いたまま出す（`src/components/AiPanels/HarnessChatMessage.tsx`）。
 - AIChat は最後の返答に選択肢があればボタンにする（実行中・完了の project では出さない）。押すとその文を発言として送る。
   「完了にする」は AI を呼ばずに `# 状態` を「完了」にし、chat に残す（`HarnessLoop.complete`。projectファイルが編集中なら完了にしない）。
 - AIView サブパネルは、ハーネスの project では `# status`（現在地）の AIWork を既定で表示し、リボンのボタンで要約（現状要約など）へ切り替えられる。

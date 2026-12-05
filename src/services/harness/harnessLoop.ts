@@ -37,6 +37,8 @@ export interface HarnessLoopStatus {
   teamRunning?: number;
   startedAt: number;
   timing?: HarnessTimingReport;
+  /** 終わった時刻（ms）。待機の表示からの経過時間に使う */
+  endedAt?: number;
   /** 終わったときの結果 */
   outcome?: { type: 'waiting' | 'stopped' | 'limit' | 'error'; message: string };
 }
@@ -136,6 +138,7 @@ class HarnessLoopManager {
       status.running = false;
       status.stage = undefined;
       status.outcome = outcome;
+      status.endedAt = Date.now();
       this.notify();
     };
 
@@ -222,7 +225,7 @@ class HarnessLoopManager {
       console.warn('[harnessLoop] chat に記録できませんでした', error);
     }
     const status = this.statuses.get(projectId);
-    if (status) { status.outcome = { type: 'waiting', message: '完了にしました。' }; this.notify(); }
+    if (status) { status.outcome = { type: 'waiting', message: '完了にしました。' }; status.endedAt = Date.now(); this.notify(); }
     return true;
   }
 

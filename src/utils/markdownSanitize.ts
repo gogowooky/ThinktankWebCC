@@ -123,8 +123,9 @@ export function sanitizeHtml(html: string): string {
  * Markdown を描画可能な安全 HTML に変換する。
  * marked v18 の parse は string | Promise<string> を返すため両方を扱う。
  */
-export function renderMarkdown(markdown: string): string | Promise<string> {
-  const result = md.parse(markdown);
+export function renderMarkdown(markdown: string, options: { breaks?: boolean } = {}): string | Promise<string> {
+  // breaks: 1行の改行もそのまま改行にする（チャットの返答のように、1行ずつ意味を持つ文章のため）
+  const result = md.parse(markdown, options.breaks ? { breaks: true } : undefined);
   return typeof result === 'string'
     ? sanitizeHtml(result)
     : result.then(sanitizeHtml);

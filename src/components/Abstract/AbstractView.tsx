@@ -45,6 +45,8 @@ export function AbstractView({ projectView, vault, workingPanel, panelKey }: Pro
   useAppUpdate(projectView);
   useAppUpdate(workingPanel);
   useAppUpdate(ownerPanel);
+  // AIハーネス・MCP が projectファイルを書き換えたとき、エディタ（未編集なら）へ反映させるため
+  useAppUpdate(vault);
 
   const thinkId = projectView.ThinkID || ownerPanel.ProjectID;
   const [loadedThinkId, setLoadedThinkId] = useState<string | null>(null);

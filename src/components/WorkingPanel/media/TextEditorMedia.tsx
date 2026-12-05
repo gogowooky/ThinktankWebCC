@@ -54,6 +54,15 @@ export interface TextEditorMediaRef {
 
 interface Toast { msg: string; type: 'success' | 'error'; }
 
+/**
+ * 自動保存（フォーカスが外れた・切り替えた・閉じた）してよいか。利用者が編集したとき（読み込んだ・保存した内容と違う）だけ保存する。
+ * 本文（think.Content）と比べるだけだと、ほかの処理（AIハーネスの状態の書き換え・MCP の更新など）が本文を変えたのに
+ * エディタへ反映されていない間、編集していないエディタの古い内容でその変更を上書きしてしまう。
+ */
+export function hasUserEdits(body: string, loaded: string, current: string): boolean {
+  return body !== loaded && body !== current;
+}
+
 export const TextEditorMedia = forwardRef<TextEditorMediaRef, MediaProps>(function TextEditorMedia({ areaId, think, onSave, onDirtyChange, onTitleChange, editorSettings, refreshKey, autoSaveRef, rawYaml }: MediaProps, ref) {
   const readOnly = isReadOnlyContentType(think?.ContentType);
   // YAML表示の有無は WorkingArea が key で作り直すため、インスタンスごとに固定
@@ -237,7 +246,7 @@ export const TextEditorMedia = forwardRef<TextEditorMediaRef, MediaProps>(functi
       if (!currentThink) return;
       const body = editor.getValue();
       const currentSaved = getEditorValue(currentThink, rawYamlRef.current);
-      if (body !== currentSaved) {
+      if (hasUserEdits(body, savedRef.current, currentSaved)) {
         const nextContent = reconstructContent(currentThink, body, rawYamlRef.current);
         if (nextContent === null) return;
         onSaveRef.current(nextContent, currentThink.ID)
@@ -388,7 +397,7 @@ export const TextEditorMedia = forwardRef<TextEditorMediaRef, MediaProps>(functi
       if (editor && currentThink && currentOnSave && !readOnlyRef.current) {
         const body = editor.getValue();
         const currentSaved = getEditorValue(currentThink, rawYamlAtMount);
-        const nextContent = body !== currentSaved ? reconstructContent(currentThink, body, rawYamlAtMount) : null;
+        const nextContent = hasUserEdits(body, savedRef.current, currentSaved) ? reconstructContent(currentThink, body, rawYamlAtMount) : null;
         if (nextContent !== null) {
           currentOnSave(nextContent, currentThink.ID)
             .catch((err: unknown) => {
@@ -428,7 +437,7 @@ export const TextEditorMedia = forwardRef<TextEditorMediaRef, MediaProps>(functi
       if (!editor || !think) return;
       const body = editor.getValue();
       const currentSaved = getEditorValue(think, rawYamlRef.current);
-      if (body === currentSaved) return; // think.Content と一致 → 保存不要
+      if (!hasUserEdits(body, savedRef.current, currentSaved)) return;
       const nextContent = reconstructContent(think, body, rawYamlRef.current);
       if (nextContent === null) return;
       return onSave(nextContent, think.ID)
