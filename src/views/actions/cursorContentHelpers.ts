@@ -84,7 +84,7 @@ export function classifyTagSubTag(text: string): string {
     case 'yahootransfer': return 'YahooTransfer';
     case 'think': case 'thinktank': case 'memo': case 'aiview': case 'aiwork': return 'Think';
     case 'mail': return 'Mail';
-    // Project の # AI議論 に並ぶ [chat:ID] は検索ではなくそのchatを開く
+    // Project の # AIView（旧 # AI議論）に並ぶ [chat:ID] は検索ではなくそのchatを開く
     case 'chat': return THINK_ID_RE.test(inner.slice(colonIdx + 1).trim()) ? 'Think' : 'Chat';
     case 'ai':
     case 'gemini':

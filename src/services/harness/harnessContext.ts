@@ -8,7 +8,7 @@
 import type { TTVault } from '../../models/TTVault';
 import type { TTThink } from '../../models/TTThink';
 import {
-  PARENT_PROJECT_ID_KEY, PROJECT_CONDITIONS_PLACEHOLDER, PROJECT_RULES_HEADING, PROJECT_TARGET_PLACEHOLDER,
+  PARENT_PROJECT_ID_KEY, PROJECT_RULES_HEADING, readProjectConditionsText, readProjectSettingsText, PROJECT_TARGET_PLACEHOLDER,
   parseProject, projectHarnessIds, projectTargetIds, readProjectSectionText, readProjectStatus, type HarnessField,
 } from '../../utils/thinkFormat';
 import { latestAiViewEntries } from '../../utils/aiViewFormat';
@@ -20,7 +20,7 @@ import { listRoles } from './harnessRoles';
  * アプリの既定の規約。記事の筆者が実際の失敗から足したルールで、利用者の規約より前に置く。
  */
 export const HARNESS_DEFAULT_RULES = [
-  '見出しや件名だけで「要対応」と判断しない。元のメール・スレッド・Think と照らし合わせた根拠を INBOX の項目に書く。',
+  '見出しや件名だけで「要対応」と判断しない。元のメール・スレッド・Think と照らし合わせた根拠を書く。',
   '古い記録を日付で一律に退避しない。退避してよいのは、終わった経緯だけ。',
   '確かめていないことを確かめたと書かない。未実施のことは未実施と書く。',
 ];
@@ -76,7 +76,7 @@ async function aiWorksOf(vault: TTVault, project: TTThink, field: HarnessField):
   return works;
 }
 
-/** 子から親へ辿って最初に見つかった項目の AIWork（PROFILE・INDEX・INBOX 用） */
+/** 子から親へ辿って最初に見つかった項目の AIWork（PROFILE・INDEX 用） */
 async function nearestAiWork(vault: TTVault, lineage: TTThink[], field: HarnessField): Promise<TTThink | null> {
   for (const p of [...lineage].reverse()) {
     const [work] = await aiWorksOf(vault, p, field);
@@ -100,7 +100,10 @@ export interface HarnessContext {
   state: string;
   /** 親→子の順の規約（project タイトルと本文） */
   rules: Array<{ projectTitle: string; text: string }>;
+  /** # 条件（AI に渡す前提） */
   conditions: string;
+  /** # 設定（AI CLI・モデル・定刻）。AI には渡さず、アプリが使う */
+  settings: string;
   /** # 対象 の Think（本文は AI が MCP で読む） */
   targets: Array<{ id: string; title: string; contentType: string }>;
   otherTargets: string[];
@@ -165,10 +168,8 @@ export async function collectHarnessContext(input: CollectHarnessContextInput): 
     projectTitle: parseProject(project.Content).title,
     state: readProjectStatus(project.Content).state,
     rules,
-    conditions: (() => {
-      const text = readProjectSectionText(project.Content, '条件');
-      return text === PROJECT_CONDITIONS_PLACEHOLDER ? '' : text;
-    })(),
+    conditions: readProjectConditionsText(project.Content),
+    settings: readProjectSettingsText(project.Content),
     targets,
     otherTargets,
     profile: profile ? limited(profile, 'PROFILE') : null,

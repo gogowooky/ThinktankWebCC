@@ -145,7 +145,7 @@ it('# 対象 が「*」のときは、名指しされていないファイルを
 
 it('# AIまとめ の先頭のタグが読み取れなければ、新しい AIViewファイルを作ってその前に載せる', async () => {
   const { project } = await setupProject();
-  project.Content = project.Content.replace('# AI議論', '# AIまとめ\n[aiview:2020-01-01-000000],[aiview:2020-01-01-000001]\n# AI議論');
+  project.Content = project.Content.replace('# AIView', '# AIまとめ\n[aiview:2020-01-01-000000],[aiview:2020-01-01-000001]\n# AIView');
   await project.SaveContent();
   const { aiView } = await generateProjectSummary({
     kind: 'current', panelKey: 'thinktank', vault, projectId: project.ID, requestReply: async () => ({ reply: '要約' }), aiWriteWaitMs: 0,

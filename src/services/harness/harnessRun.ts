@@ -159,7 +159,7 @@ export interface RunHarnessTurnOptions {
   userMessage?: string;
   /** chat に残す発言の見出し（省略時は userMessage、無ければ「（自動）続き」） */
   chatQuestion?: string;
-  /** 実行する AI CLI とモデル（プロジェクトの # 条件 に指定があればそちらを優先） */
+  /** 実行する AI CLI とモデル（プロジェクトの # 設定 に指定があればそちらを優先） */
   cliName?: HarnessCliName;
   model?: string;
   panelRole?: PanelRoleKey;
@@ -234,7 +234,7 @@ export async function runHarnessTurn(options: RunHarnessTurnOptions): Promise<Ha
   const dateTime = formatLocalDateTime(now());
   const statusBefore = status.Content;
   const writableIds = [log.ID, status.ID, decision.ID];
-  const condAi = parseAiConditions(ctx.conditions);
+  const condAi = parseAiConditions(ctx.settings);
   const cliName = condAi.cli ?? options.cliName;
   const requestedModel = condAi.model ?? options.model;
   const panelRole = options.panelRole ?? 'Seeds';

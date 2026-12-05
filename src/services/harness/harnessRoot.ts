@@ -1,7 +1,8 @@
 /**
  * harnessRoot.ts
- * root（タイトル「Thinktank」の projectファイル）に置く、全 project 共通の PROFILE・INDEX・INBOX。
- * INDEX はアプリが作る索引で、文脈（PROFILE・styles・knowledge・projects・INBOX）の場所と更新日を並べる。
+ * root（タイトル「Thinktank」の projectファイル）に置く、全 project 共通の PROFILE・INDEX。
+ * INDEX はアプリが作る索引で、文脈（PROFILE・styles・knowledge・projects）の場所と更新日を並べる。
+ * INBOX は 2026-12-05 に廃止した（書き手がいなかったため）。既存の root に残る # INBOX の見出しは読まない。
  * 手書きにしないのは、記事で「INDEX と実際のファイルのずれ」が繰り返し起きたため（作る側を機械にすれば、ずれない）。
  * docs/261122/AIハーネス実装計画.md §3.6・Phase 2
  */
@@ -15,14 +16,13 @@ import {
 import { HARNESS_FIELD_LABELS, ensureHarnessAiWork } from './harnessAiWork';
 import { snapshotBeforeWrite } from './aiWorkVersions';
 
-/** 記事の上限（PROFILE・INDEX は 3,000字、projects は 5,000字、styles・knowledge は 3,000字、INBOX は 10,000字） */
+/** 記事の上限（PROFILE・INDEX は 3,000字、projects は 5,000字、styles・knowledge は 3,000字） */
 export const HARNESS_CHAR_LIMITS: Partial<Record<HarnessField, number>> = {
-  PROFILE: 3_000, INDEX: 3_000, projects: 5_000, styles: 3_000, knowledge: 3_000, INBOX: 10_000,
+  PROFILE: 3_000, INDEX: 3_000, projects: 5_000, styles: 3_000, knowledge: 3_000,
 };
 
 const TEMPLATES: Partial<Record<HarnessField, string>> = {
   PROFILE: '（どの作業にも共通する、利用者の好みと目指す姿。承認した訂正がここに加わる。上限 3,000字）',
-  INBOX: '（未対応の用件。1項目ごとに出典（元のメール・スレッド・Think の参照）を書く。対応したら消す。上限 10,000字）',
 };
 
 /** root の projectファイル（同名が複数あれば最も古いもの。画面の「root」と同じ選び方） */
@@ -50,21 +50,19 @@ export interface RootHarness {
   root: TTThink;
   profile: TTThink;
   index: TTThink;
-  inbox: TTThink;
 }
 
-/** root と、その PROFILE・INDEX・INBOX を用意する（無ければ作る）。INDEX は作り直す */
+/** root と、その PROFILE・INDEX を用意する（無ければ作る）。INDEX は作り直す */
 export async function ensureRootHarness(vault: TTVault): Promise<RootHarness> {
   const root = findRootProject(vault) ?? await vault.CreateProject(ROOT_PROJECT_TITLE);
   if (root.IsMetaOnly) await root.LoadContent();
   const profile = await withTemplate(await ensureHarnessAiWork(vault, root, 'PROFILE'), 'PROFILE');
   const index = await ensureHarnessAiWork(vault, root, 'INDEX');
-  const inbox = await withTemplate(await ensureHarnessAiWork(vault, root, 'INBOX'), 'INBOX');
   await refreshHarnessIndex(vault, index);
-  return { root, profile, index, inbox };
+  return { root, profile, index };
 }
 
-const INDEX_FIELDS: HarnessField[] = ['PROFILE', 'styles', 'knowledge', 'projects', 'INBOX'];
+const INDEX_FIELDS: HarnessField[] = ['PROFILE', 'styles', 'knowledge', 'projects'];
 
 /** INDEX の本文。読み込み済みのハーネス project の文脈を、種類ごとに場所・更新日・字数で並べる */
 export function buildHarnessIndexBody(vault: TTVault): string {

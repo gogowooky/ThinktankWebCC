@@ -25,10 +25,14 @@ https://example.com/
 # 実績把握用プロンプト
 （実績を把握するためのAIへの指示）
 # 条件
-（条件）
+（このprojectの条件）
+# 設定
+AI: claude
+モデル: 名前
+定刻: 毎日 08:00
 # AIまとめ
 [aiview:2026-10-30-130000]
-# AI議論
+# AIView
 [chat:2026-10-30-140000]
 ```
 
@@ -40,9 +44,10 @@ https://example.com/
 | `# 状態` | 状態の値だけを1行（`状態値：` は付けない）。作成時は `未着手` |
 | `# 対象` | 各種タグ・URL・パスを1行に1件 |
 | `# 現状把握用プロンプト` / `# 進捗把握用プロンプト` / `# 実績把握用プロンプト` | AIへの指示を自由記述（`PROJECT_PROMPT_HEADINGS`） |
-| `# 条件` | 自由記述 |
+| `# 条件` | このprojectの条件を自由記述。AI に前提として渡す |
+| `# 設定` | AI CLI・モデル・定刻（`AI: `・`モデル: `・`定刻: ` の行）。アプリが使い、AI には渡さない（§6.1・§6.6） |
 | `# AIまとめ` | `[aiview:{ID}]` を `,` 区切りで並べた CSV（1行に1つでもよい）。先頭の CSV の先頭が要約の書き込み先（§5） |
-| `# AI議論` | 1行に1つの `[chat:{ID}]` |
+| `# AIView` | 1行に1つの `[chat:{ID}]`（会話の原本の一覧。旧名 `# AI議論`、§7） |
 
 - 各項目の値は、見出し（`# 対象` など）の直後の行から、次の見出し・その項目の最初の空行・文書末のいずれか早い位置まで。
 - 空行は現在の項目値だけを終了する。その後の通常行は自由記載として解析せず、後続のProject見出し（`# 状態`、`# 対象` 等）から項目の解析を再開する。
@@ -86,15 +91,15 @@ https://example.com/
 - URL・パス・検索タグ（`[Google:語]` 等）のようにThink参照でない行もそのまま並べられる。
 - Seedsへのドロップ等で対象を更新すると、Think参照の行だけを書き直し、それ以外の行は残す。
   既存の `[gdrive:ID]` 等の詳しいLinkタグ名は書き直しでも保つ。新しく載せる linkファイルは `[link:ID]`。
-- `# AIまとめ` / `# AI議論` に載っているThinkは `# 対象` へ重複させない。
+- `# AIまとめ` / `# AIView` に載っているThinkは `# 対象` へ重複させない。
 - Seeds>Think一覧は、Seedsに設定された projectファイルの `# 対象` に直接記載されたファイルだけを表示する。
-  子projectファイル自身は表示するが、その子projectの `# 対象` は再帰展開しない。`# AIまとめ` / `# AI議論` の参照も表示対象に含めない。
+  子projectファイル自身は表示するが、その子projectの `# 対象` は再帰展開しない。`# AIまとめ` / `# AIView` の参照も表示対象に含めない。
 - Workingで新しいThinkファイルを作成したときは、Seedsに設定中の projectファイルの `# 対象` へそのThink参照を追加する。Seedsのprojectが未設定の場合は追加しない。
 
 ## 4. 参照の読み取り
 
 - `parseProject().ids` は各Project項目の値範囲に書かれたThink参照すべて（Projectへの所属判定に使う）。
-  `aiSummaryIds` / `aiDiscussionIds` は `# AIまとめ` / `# AI議論` の参照だけ。
+  `aiSummaryIds` / `aiDiscussionIds` は `# AIまとめ` / `# AIView` の参照だけ。
 - 本文中の `[aiview:ID]` と、値がThinkIDの `[chat:ID]` は、DoOnCursorPos でそのThinkを開く。
   値がIDでない `[chat:語]` は従来どおりchat検索。
 
@@ -136,7 +141,7 @@ projectファイルに組み込まれた Think の metadata に、親となる p
 
 - どれも projectファイルのタイトル・`# 見通し`・`# 状態`・`# 条件` も渡す。
 - 全対象ファイル: `GetThinksForProjectAsync` の結果（配下の project を何段でもたどる。`*` なら全ファイル）から、
-  この projectファイル自身の `# AIまとめ`・`# AI議論` に載っているものを除いたもの。
+  この projectファイル自身の `# AIまとめ`・`# AIView` に載っているものを除いたもの。
   `*` で全ファイルを対象にしているとき（配下の project が `*` の場合も）は、どの projectファイルにも名指しされていない
   ファイルを、1か月以内に更新されたものに限る。
 - Firestore モードでは Working の各 Think のタイトルバーにあるカメラボタンで、保存済みの版を手動でスナップショットに追加できる。
@@ -149,7 +154,7 @@ projectファイルに組み込まれた Think の metadata に、親となる p
 
 - `# AIまとめ` の見出し直後にある先頭の CSV の、先頭のタグの AIViewファイルに追記する（`firstAiViewId`）。
 - 読み取れない（タグが無い・Vault に無い・aiview でない）ときは、AI に依頼する前にアプリが AIViewファイル（タイトル行だけ）を作り、
-  そのタグを先頭の CSV の先頭に加える（`addAiViewIdToHead`。`# AIまとめ` が無ければ `# AI議論` の前に見出しごと加える）。
+  そのタグを先頭の CSV の先頭に加える（`addAiViewIdToHead`。`# AIまとめ` が無ければ `# AIView` の前に見出しごと加える）。
   MCP の `thinktank_create_think` で作ると `# 対象` に載ってしまうため、ここだけはアプリが行う。
 - 要約の書き込みは AI CLI が MCP で行う。依頼文で、`thinktank_get_record` で AIViewファイルを読み、`thinktank_update_think` で
   タイトルを projectファイルに揃え、今回の記録を先頭に置いて既存の記録を後ろにそのまま続けた本文に置き換えるよう指示する。
@@ -205,7 +210,7 @@ projectファイルに組み込まれた Think の metadata に、親となる p
 | `# status` | 1 | 現在地（フェーズ・直近の成果・未了・次の行動・期限） |
 | `# decision` | 1 | 現在有効な決定の一覧。載っていない決定は未決 |
 | `# board` | 1 | 共有ボード（担当別の進捗・報告・検証状態） |
-| `# PROFILE` / `# INDEX` / `# INBOX` | 1 | 利用者の好み／文脈の索引／未対応の用件（主に root に置く） |
+| `# PROFILE` / `# INDEX` | 1 | 利用者の好み／文脈の索引（主に root に置く） |
 | `# projects` / `# styles` / `# knowledge` | 複数 | 案件の現況／業務の作法／知見 |
 | `# doctor` | 1 | 診断レポート（root に置く） |
 | `# 役割` | 複数 | チームの担当（役割）の AIWork（タイトル「役割 \| 名前」。主に root に置く） |
@@ -213,7 +218,7 @@ projectファイルに組み込まれた Think の metadata に、親となる p
 - これらの参照も `parseProject().ids` に含める（親projectの記録の対象）。`# 対象` へは重複させない。
 - 読み書きは `src/utils/thinkFormat.ts`（`projectHarnessIds`・`firstHarnessId`・`setProjectHarnessId`）。
   項目に AIWork が無いときに作って書き込むのは `src/services/harness/harnessAiWork.ts`（`ensureHarnessAiWork`・`addHarnessAiWork`）。
-  見出しが無ければ `# AIまとめ` の前（無ければ `# AI議論` の前、それも無ければ末尾）に加える。1件の項目は置き換え、複数の項目は末尾に加える。
+  見出しが無ければ `# AIまとめ` の前（無ければ `# AIView` の前、それも無ければ末尾）に加える。1件の項目は置き換え、複数の項目は末尾に加える。
   AIWork のタイトルは「projectタイトル｜項目名（｜名前）」。
 - 版: AI CLI に AIWork を書かせる直前（現在は要約の作成時）に、最新のスナップショットと内容が違えば自動でスナップショットを残す
   （`src/services/harness/aiWorkVersions.ts`。Firestore・ローカル運用モード）。AIView サブパネルのリボンと、Working で開いた AIWork の
@@ -234,7 +239,7 @@ projectファイルに組み込まれた Think の metadata に、親となる p
   今の実行が終わったところで止まる。実行中は project の metadata に `harnessLock`（画面ごとのID・時刻）を付け、
   ほかの画面・PCでの二重起動を防ぐ（20分より古い印は無視）。
 - 1回の実行（`harnessRun.ts`）:
-  1. log・status・decision の AIWork と、会話を残す chat（タイトル `projectタイトル｜chat`、`# AI議論` と
+  1. log・status・decision の AIWork と、会話を残す chat（タイトル `projectタイトル｜chat`、`# AIView` と
      chat の metadata `taskContext`・`harnessChat` で結ぶ）が無ければ作る。AIWork は書き換え前にスナップショットを残す。
   2. 文脈（`harnessContext.ts`）: root から対象までの `# 規約`（親→子）、最も近い祖先の PROFILE・INDEX、自分の projects・styles、
      `# 条件`・`# 対象`、status・decision の全文、log の直近3件、chat の直近10発言を渡す。
@@ -248,9 +253,9 @@ projectファイルに組み込まれた Think の metadata に、親となる p
 
 ### 6.2 訂正の振り分け（Phase 2、2026-11-22）
 
-- root（タイトル「Thinktank」の project。無ければ作る）に PROFILE・INDEX・INBOX の AIWork を置く（`src/services/harness/harnessRoot.ts`）。
-  PROFILE・INBOX は雛形の説明つきで作る。配下の project は最も近い祖先の PROFILE・INDEX を使う。
-- INDEX はアプリが作る索引。読み込み済みのハーネス project の PROFILE・styles・knowledge・projects・INBOX を、
+- root（タイトル「Thinktank」の project。無ければ作る）に PROFILE・INDEX の AIWork を置く（`src/services/harness/harnessRoot.ts`）。
+  PROFILE は雛形の説明つきで作る。配下の project は最も近い祖先の PROFILE・INDEX を使う。
+- INDEX はアプリが作る索引。読み込み済みのハーネス project の PROFILE・styles・knowledge・projects を、
   種類ごとに `[aiwork:ID] タイトル（project名）（更新日、字数）` で並べる。実行のたびと、訂正の承認のたびに作り直す（変化が無ければ保存しない）。
 - 文脈には、アプリの既定の規約（見出しだけで要対応にしない・日付で一律に退避しない・確かめていないことを確かめたと書かない）を
   利用者の規約より前に置く。styles は root から対象までの祖先のものを渡す。PROFILE・INDEX・projects・styles には
@@ -276,13 +281,12 @@ projectファイルに組み込まれた Think の metadata に、親となる p
 |---|---|---|
 | 参照 | 項目の ID が Vault に無い・AIWork（aiview）でない | NG |
 | 参照 | 1件だけの項目（log・status 等）に複数の ID | WARN |
-| 字数 | PROFILE・INDEX 3,000字、projects 5,000字、styles・knowledge 3,000字、INBOX 10,000字を超えた | WARN |
+| 字数 | PROFILE・INDEX 3,000字、projects 5,000字、styles・knowledge 3,000字を超えた | WARN |
 | 鮮度 | 状態が進行中で status が7日以上未更新／projects が30日以上未更新 | WARN |
 | 実行 | 実行中の印（`harnessLock`）が20分以上残っている | WARN |
-| 定刻 | `# 条件` にある `定刻:` / `スケジュール:` 行が解釈できない書式 | WARN |
-| 原本 | `# AI議論` の chat が無い・別の project のハーネスの chat／ハーネスの chat が持ち主の `# AI議論` に載っていない（両方向） | WARN |
+| 定刻 | `# 設定` にある `定刻:` / `スケジュール:` 行が解釈できない書式 | WARN |
+| 原本 | `# AIView` の chat が無い・別の project のハーネスの chat／ハーネスの chat が持ち主の `# AIView` に載っていない（両方向） | WARN |
 | INDEX | INDEX に載っている AIWork が無い（NG）／項目の AIWork が INDEX に載っていない（WARN） | NG／WARN |
-| INBOX | 出典（参照タグか URL）の無い項目 | WARN |
 | 道具 | 設定の AI CLI が見つからない・ログインしていない（PC版だけ） | NG |
 
 - 報告: root の `# doctor`（Thinktank｜doctor）の先頭に「NG: n / WARN: m」と各行（何が・どこで・どうすればよいか）を書き、
@@ -293,7 +297,7 @@ projectファイルに組み込まれた Think の metadata に、親となる p
 ### 6.4 役割とチーム（共有ボード、Phase 4、2026-11-22）
 
 - 役割（`src/services/harness/harnessRoles.ts`）: タイトル「役割 | 名前」の AIWork。本文の `# 仕事` に担う仕事と返す内容、
-  `# 条件` に「AI: claude｜codex｜antigravity」「モデル: 名前」（任意）を書き、project の `# 役割` 項に並べる。
+  `# 設定` に「AI: claude｜codex｜antigravity」「モデル: 名前」（任意）を書き（旧形式の `# 条件` も読む）、project の `# 役割` 項に並べる。
   使える役割は root から対象 project までの `# 役割` に並んだもの（同じ名前なら子のもの）。ハーネスの実行時に root の `# 役割` が空なら、
   雛形（読む・探す／調べる／下書きする／確かめる／仕分ける／批評する）の AIWork を作って並べる。1つでもあれば作らない（消した役割を作り直さない）。
   AIWork なので画面では読み取り専用（直すときは AI に頼むか、版の比較から戻す）。
@@ -301,7 +305,7 @@ projectファイルに組み込まれた Think の metadata に、親となる p
   `team` にゴール・完了条件・分担（担当と作業）を書く。
 - 担当（`harnessTeam.ts`）: アプリが分担を `# board` の行（T1, T2, …）にし、担当の AI CLI を並行して動かす（同時に動く数は PC版の上限）。
   担当には役割の規約・作業・チームのゴール・対象を渡し、`harness: { writableIds: [] }` で既存の Think を書き換えられないようにする。
-  役割の `# 条件` の AI・モデルを使う。定義に無い役割は「即席の担当」として動かす。回答を報告として行に書く（空・失敗は failed）。
+  役割の `# 設定` の AI・モデルを使う。定義に無い役割は「即席の担当」として動かす。回答を報告として行に書く（空・失敗は failed）。
 - 担当の作業が終わると、ループはそのまままとめ役の次の実行に進む。まとめ役は報告の根拠を確かめ、応答の JSON の `verify` で
   verified・rejected・blocked と所見を返す。アプリは報告のある行にだけ検証を書く（報告の無い行を検証済みにしない）。
 - `# board`（`harnessBoard.ts`）を書くのはアプリだけ。人が読む行（ゴール・完了条件・各行の状態・作業・実行・報告・所見）の後ろに、
@@ -328,7 +332,7 @@ projectファイルに組み込まれた Think の metadata に、親となる p
 
 ### 6.6 定刻起動（`harnessSchedule.ts`、2026-11-23）
 
-- `# 条件` に `定刻: ...`（または `スケジュール: ...`）行を書いたハーネス project（`isHarnessProject`）を、PC版の `startHarnessScheduler` が自動で起動する（1分ごとの定期チェック・起動直後・Vault 読込後・スリープ復帰時に確認）。
+- `# 設定` に `定刻: ...`（または `スケジュール: ...`）行を書いたハーネス project（`isHarnessProject`）を、PC版の `startHarnessScheduler` が自動で起動する（1分ごとの定期チェック・起動直後・Vault 読込後・スリープ復帰時に確認）。
 - 書式（ローカル時刻、複数行可）:
   - `定刻: 毎日 08:00`（時刻のみの `定刻: 08:00` も毎日扱い）
   - `定刻: 平日 08:00`（月〜金）／`定刻: 土日 09:00`（土日・週末）
@@ -346,3 +350,8 @@ projectファイルに組み込まれた Think の metadata に、親となる p
 - Project見出しが一つも無い旧形式は本文からThink参照を拾う。`# 対象` が無いファイルへ対象を追加するときは、自由記載を残したまま `# 対象` を挿入する。
 - AI CLI（MCP）からProjectへThinkを紐づけるときも同じタグ名（links は `link`）を使う
   （`shared/vaultFormat.ts` の `projectTargetTag`）。
+- 2026-12-05 の変更（`src/utils/thinkFormat.ts`）:
+  - `# AI議論` を `# AIView` に改名。旧名も同じ見出しとして読み、chat を書き足すときに見出しを `# AIView` に直す（`addProjectDiscussionId`）。
+  - `# 条件` から AI CLI・モデル・定刻を `# 設定` に分けた。`# 設定` の見出しが無い projectファイル（分ける前に作ったもの）と役割の AIWork は、
+    `# 条件` に書かれた設定を読む（`readProjectSettingsText`）。分ける前の `# 条件` の入力ガイドは空として扱う。
+  - INBOX を廃止（書き手がいなかったため）。root に残る `# INBOX` の見出しと AIWork は読まず、消しもしない。

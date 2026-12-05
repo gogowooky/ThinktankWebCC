@@ -17,7 +17,7 @@ import { DomainProfileManager } from '../platform/DomainProfileManager';
 import { FirestoreRelayClient } from '../platform/web/FirestoreRelayClient';
 import { invokeIpc } from '../utils/ipcError';
 import {
-  addAiViewIdToHead, firstAiViewId, parseProject, readProjectSectionText, targetsAllThinks,
+  addAiViewIdToHead, firstAiViewId, parseProject, readProjectConditionsText, readProjectSectionText, targetsAllThinks,
 } from '../utils/thinkFormat';
 import { aiViewEntryHeading, formatLocalDate, prependAiViewEntry } from '../utils/aiViewFormat';
 import { diffLines } from '../utils/lineDiff';
@@ -118,7 +118,7 @@ export function buildProjectSummaryMessage(
   lines.push(`- タイトル: ${project.title}`);
   lines.push(`- 見通し: ${readProjectSectionText(projectContent, '見通し') || '未設定'}`);
   lines.push(`- 状態: ${readProjectSectionText(projectContent, '状態') || '不明'}`);
-  const conditions = readProjectSectionText(projectContent, '条件');
+  const conditions = readProjectConditionsText(projectContent);
   if (conditions) lines.push(`- 条件:\n${conditions}`);
   lines.push('');
   lines.push(`## 対象ファイル（${targets.length}件）`);
@@ -196,7 +196,7 @@ function oneMonthBefore(now: Date): number {
 }
 
 /**
- * 要約の対象。配下の Think（project 自身・この project の AIまとめ / AI議論は除く）。
+ * 要約の対象。配下の Think（project 自身・この project の AIまとめ / AIView は除く）。
  * 「*」で全ファイルを対象にしているときは、名指しされていないものを1か月以内に更新されたものに限る
  */
 async function collectTargets(vault: TTVault, project: TTThink, spec: ProjectSummarySpec, now: Date)

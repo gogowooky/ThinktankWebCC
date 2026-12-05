@@ -21,6 +21,8 @@ import {
   setProjectState,
   addProjectDiscussionId,
   isHarnessProject,
+  readProjectConditionsText,
+  readProjectSettingsText,
 } from './thinkFormat';
 
 describe('AIハーネスの項目', () => {
@@ -75,14 +77,17 @@ describe('AIハーネスの項目', () => {
     expect(firstHarnessId(added, 'log')).toBe('2026-01-02-030410');
   });
 
-  it('# 状態 の書き換え・# AI議論 への追加・ハーネスの判定', () => {
+  it('# 状態 の書き換え・# AIView への追加（旧名 # AI議論 は新名へ直す）・ハーネスの判定', () => {
     expect(setProjectState('P\n=\n# 見通し\nタスク\n# 状態\n未着手\n# 対象', '進行中')).toBe('P\n=\n# 見通し\nタスク\n# 状態\n進行中\n# 対象');
     expect(setProjectState('P\n=\n# 見通し\nタスク\n# 対象', '待機')).toBe('P\n=\n# 見通し\nタスク\n# 状態\n待機\n# 対象');
     expect(setProjectState('P\n=\n# 対象', '待機')).toBe('P\n=\n# 状態\n待機\n# 対象');
+    expect(addProjectDiscussionId('P\n=\n# AIView\n[chat:2026-01-02-030408]', '2026-01-02-030409'))
+      .toBe('P\n=\n# AIView\n[chat:2026-01-02-030408]\n[chat:2026-01-02-030409]');
     expect(addProjectDiscussionId('P\n=\n# AI議論\n[chat:2026-01-02-030408]', '2026-01-02-030409'))
-      .toBe('P\n=\n# AI議論\n[chat:2026-01-02-030408]\n[chat:2026-01-02-030409]');
+      .toBe('P\n=\n# AIView\n[chat:2026-01-02-030408]\n[chat:2026-01-02-030409]');
     expect(addProjectDiscussionId('P\n=\n# AI議論\n[chat:2026-01-02-030408]', '2026-01-02-030408')).toBe('P\n=\n# AI議論\n[chat:2026-01-02-030408]');
-    expect(addProjectDiscussionId('P\n=\n# 条件\n', '2026-01-02-030409')).toBe('P\n=\n# 条件\n# AI議論\n[chat:2026-01-02-030409]');
+    expect(addProjectDiscussionId('P\n=\n# 条件\n', '2026-01-02-030409')).toBe('P\n=\n# 条件\n# AIView\n[chat:2026-01-02-030409]');
+    expect(parseProject('P\n=\n# AI議論\n[chat:2026-01-02-030408]').aiDiscussionIds).toEqual(['2026-01-02-030408']);
     expect(isHarnessProject(base)).toBe(true);
     expect(isHarnessProject('P\n=\n# 状態\n進行中\n# 対象')).toBe(false);
   });
@@ -149,12 +154,27 @@ describe('project 形式の往復', () => {
       '# ノートブック名',
       '（調査に使うノートブック名またはIDを書いてください）',
       '# 条件',
-      '（使用するAIや条件があれば書いてください。例: AI: Claude）',
-      '# AI議論',
+      '（このprojectの条件があれば書いてください）',
+      '# 設定',
+      '（AI CLI・モデル・定刻を書いてください。例: AI: claude ／ モデル: 名前 ／ 定刻: 毎日 08:00）',
+      '# AIView',
     ].join('\n'));
     const parsed = parseProject(serialized);
     expect(parsed.title).toBe('束');
     expect(parsed.ids).toEqual(ids);
+  });
+
+  it('# 条件 と # 設定 を読み分け、# 設定 が無い旧形式は # 条件 の設定を読む', () => {
+    const split = 'P\n=\n# 条件\n社外秘の資料は使わない\n# 設定\nAI: claude\n定刻: 毎日 08:00';
+    expect(readProjectConditionsText(split)).toBe('社外秘の資料は使わない');
+    expect(readProjectSettingsText(split)).toBe('AI: claude\n定刻: 毎日 08:00');
+    const legacy = 'P\n=\n# 条件\nAI: codex\n定刻: 平日 09:00';
+    expect(readProjectSettingsText(legacy)).toBe('AI: codex\n定刻: 平日 09:00');
+    const blank = serializeProject({ title: 'P' });
+    expect(readProjectConditionsText(blank)).toBe('');
+    expect(readProjectSettingsText(blank)).toBe('');
+    expect(readProjectConditionsText('P\n=\n# 条件\n（使用するAIや条件があれば書いてください。例: AI: Claude）')).toBe('');
+    expect(parseProject('P\n=\n# 設定\n[memo:2026-01-02-030405]').ids).toEqual(['2026-01-02-030405']);
   });
 
   it('# 見通し と # 状態 には候補の値だけを書く（「状態値：」は付けない）', () => {
@@ -170,7 +190,7 @@ describe('project 形式の往復', () => {
     expect(readProjectStatus('P\n=\n# 見通し\n大きな目標\n# 対象')).toEqual({ outlook: '未設定', state: '不明' });
   });
 
-  it('見通し・AIまとめ・AI議論を書き、AIの参照を読み分ける', () => {
+  it('見通し・AIまとめ・AIView を書き、AIの参照を読み分ける', () => {
     const serialized = serializeProject({
       title: 'P', outlook: 'テーマ',
       items: [{ id: '2026-01-02-030405', contentType: 'links', title: '資料' }],
@@ -184,9 +204,10 @@ describe('project 形式の往復', () => {
       '# 対象', '[link:2026-01-02-030405]: 資料',
       '# 規約', '（目的と完了条件を書いてください）',
       '# ノートブック名', 'nb-123',
-      '# 条件', '（使用するAIや条件があれば書いてください。例: AI: Claude）',
+      '# 条件', '（このprojectの条件があれば書いてください）',
+      '# 設定', '（AI CLI・モデル・定刻を書いてください。例: AI: claude ／ モデル: 名前 ／ 定刻: 毎日 08:00）',
       '# AIまとめ', '[aiwork:2026-01-02-030407]',
-      '# AI議論', '[chat:2026-01-02-030408]',
+      '# AIView', '[chat:2026-01-02-030408]',
     ].join('\n'));
     expect(readProjectSectionText(serialized, 'ノートブック名')).toBe('nb-123');
     expect(parseProject(serialized)).toEqual({

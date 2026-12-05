@@ -30,7 +30,7 @@ const okTool: DoctorEnv['toolStatus'] = async () => ({ cli: 'codex', available: 
 const env = (extra: DoctorEnv = {}): DoctorEnv => ({ now: NOW, toolStatus: okTool, ...extra });
 
 async function healthy() {
-  const { root, inbox } = await ensureRootHarness(vault);
+  const { root } = await ensureRootHarness(vault);
   const project = await vault.CreateProjectFromIds([]);
   project.Content = project.Content.replace(/^[^\n]*/, '朝の秘書業務').replace('# 状態\n未着手', '# 状態\n進行中').replace('# 条件', '# 規約\n朝の報告を作る\n# 条件');
   await project.SaveContent();
@@ -38,7 +38,7 @@ async function healthy() {
   status.UpdatedAt = NOW.toISOString();
   await ensureHarnessChat(vault, project);
   await ensureRootHarness(vault);
-  return { root, inbox, project, status };
+  return { root, project, status };
 }
 
 const areas = async (extra?: DoctorEnv) => (await collectDoctorFindings(vault, env(extra))).map(f => `${f.level} ${f.area}`);
@@ -83,16 +83,14 @@ it('会話の原本の関連付け漏れを両方向から見つける', async (
   expect(await areas()).toEqual(['WARN 原本', 'WARN 原本']);
 });
 
-it('INDEX のずれ（載っているのに無い・あるのに載っていない）と、出典の無い INBOX を見つける', async () => {
-  const { root, inbox } = await healthy();
+it('INDEX のずれ（載っているのに無い・あるのに載っていない）を見つける', async () => {
+  const { root } = await healthy();
   const index = vault.GetThink(firstHarnessId(root.Content, 'INDEX')!)!;
   index.Content = `${index.Content}\n- [aiwork:2020-01-01-000001] 消えた作法`;
   const style = await vault.CreateAiViewThink('Thinktank｜styles｜朝の報告');
   root.Content = `${root.Content}\n# styles\n[aiwork:${style.ID}]`;
-  inbox.Content = `${inbox.TitleLine}\n- 見積もりの依頼に返信する\n- 会議の変更 [gmail:2026-11-22-000001]`;
   const found = await collectDoctorFindings(vault, env());
-  expect(found.map(f => `${f.level} ${f.area}`)).toEqual(['NG INDEX', 'WARN INDEX', 'WARN INBOX']);
-  expect(found[2].message).toContain('1 件に出典');
+  expect(found.map(f => `${f.level} ${f.area}`)).toEqual(['NG INDEX', 'WARN INDEX']);
 });
 
 it('設定の AI CLI が無い・ログインしていないときは NG にする', async () => {

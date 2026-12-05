@@ -18,7 +18,6 @@ export const HARNESS_FIELD_LABELS: Record<HarnessField, string> = {
   board: '共有ボード',
   PROFILE: '利用者の好み',
   INDEX: '文脈の索引',
-  INBOX: '未対応',
   projects: '案件の現況',
   styles: '業務の作法',
   knowledge: '知見',

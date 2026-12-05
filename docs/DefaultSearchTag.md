@@ -53,7 +53,7 @@ ChatContents,   Chat全文検索,       NoURL
 ; Tag.Link            linkファイル（1件のURL/パス）を参照するタグ。タグ名はリンク先で決まる        例：[link:id] [gmail:id] [gdrive:id] [gphoto:id] [gnb:id] [file:id] [dir:id]
 ;                      値が ThinkID のときだけ Link タグとして扱う（docs/261030/linkファイル仕様.md）
 ; Tag.AIView          Projectの # AIまとめ に並ぶ、Thinkを開くタグ                     例：[aiview:id]
-;                      Projectの # AI議論 に並ぶ [chat:id] も、値が ThinkID ならそのchatを開く（docs/261030/projectファイル仕様.md）
+;                      Projectの # AIView（旧 # AI議論）に並ぶ [chat:id] も、値が ThinkID ならそのchatを開く（docs/261030/projectファイル仕様.md）
 ; Tag.ChatTitle        6.1 Thinktank>Think一覧でタイトル絞込みでkeywords検索するタグ(chatフィルター付)   例：[CHAT:keywords]
 ; Tag.ChatContents     6.2 Thinktank>Think一覧のコンテンツ絞込みでkeywords検索するタグ(chatフィルター付)   例：[CHAT:>keywords]
 

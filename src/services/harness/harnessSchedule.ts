@@ -1,6 +1,6 @@
 /**
  * harnessSchedule.ts
- * projectファイルの「# 条件」に書かれた定刻（例: 定刻: 毎日 08:00）を読み取り、
+ * projectファイルの「# 設定」に書かれた定刻（例: 定刻: 毎日 08:00）を読み取り、
  * 指定時刻を過ぎて当日まだ未実行のハーネス project を自動で起動する。
  *
  * - 対象: isHarnessProject が true で、# 状態 が「未着手」または「待機」の project
@@ -13,7 +13,7 @@
 import type { TTVault } from '../../models/TTVault';
 import type { TTThink } from '../../models/TTThink';
 import {
-  isHarnessProject, readProjectSectionText, readProjectStatus, type ProjectState,
+  isHarnessProject, readProjectSettingsText, readProjectStatus, type ProjectState,
 } from '../../utils/thinkFormat';
 import { formatLocalDate } from '../../utils/aiViewFormat';
 import { HarnessLoop, lockedByOther, type StartHarnessLoopOptions } from './harnessLoop';
@@ -124,7 +124,7 @@ function parseSingleSchedule(raw: string): ParsedSchedule | null {
   return null;
 }
 
-/** project の「# 条件」本文から定刻指定をすべて読み取る */
+/** project の「# 設定」本文から定刻指定をすべて読み取る */
 export function parseScheduleConditions(conditionsText: string): ScheduleParseResult {
   const schedules: ParsedSchedule[] = [];
   const invalidLines: string[] = [];
@@ -204,7 +204,7 @@ export interface MaybeRunScheduledOptions {
 }
 
 /**
- * 全ハーネス project の「# 条件」を確認し、定刻を過ぎて当日未実行のものがあれば起動する。
+ * 全ハーネス project の「# 設定」を確認し、定刻を過ぎて当日未実行のものがあれば起動する。
  * 起動した project の ID 一覧を返す。
  */
 export async function maybeRunScheduledProjects(
@@ -223,7 +223,7 @@ export async function maybeRunScheduledProjects(
     if (!SCHEDULE_ELIGIBLE_STATES.has(state)) continue;
     if (HarnessLoop.isRunning(project.ID) || lockedByOther(project, now.getTime())) continue;
 
-    const conditions = readProjectSectionText(project.Content, '条件');
+    const conditions = readProjectSettingsText(project.Content);
     if (!conditions) continue;
     const { schedules } = parseScheduleConditions(conditions);
     if (schedules.length === 0) continue;

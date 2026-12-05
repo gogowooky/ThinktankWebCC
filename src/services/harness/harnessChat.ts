@@ -1,6 +1,6 @@
 /**
  * harnessChat.ts
- * AIハーネスの対話を残す chat ファイル（会話の原本）。project の # AI議論 と chat の metadata の両方から辿れるようにする。
+ * AIハーネスの対話を残す chat ファイル（会話の原本）。project の # AIView と chat の metadata の両方から辿れるようにする。
  * 本文は既存の chat 形式（「## 発言」の後にAIの返答）なので、Working の Chat でもそのまま読める。
  */
 
@@ -17,7 +17,7 @@ function isHarnessChatOf(think: TTThink | undefined, projectId: string): think i
   return mark?.projectId === projectId;
 }
 
-/** project の # AI議論 にある、このハーネスの chat（後に書かれたものを優先） */
+/** project の # AIView にある、このハーネスの chat（後に書かれたものを優先） */
 export function findHarnessChat(vault: TTVault, project: TTThink): TTThink | null {
   const ids = parseProject(project.Content).aiDiscussionIds;
   for (const id of [...ids].reverse()) {
@@ -37,7 +37,7 @@ export function harnessChatTitle(projectTitle: string): string {
   return `${projectTitle}｜chat`;
 }
 
-/** 会話を残す chat を返す。無ければ作り、# AI議論 と chat の metadata（taskContext）で project に結び付ける */
+/** 会話を残す chat を返す。無ければ作り、# AIView と chat の metadata（taskContext）で project に結び付ける */
 export async function ensureHarnessChat(vault: TTVault, project: TTThink): Promise<TTThink> {
   if (project.IsMetaOnly) await project.LoadContent();
   const existing = findHarnessChat(vault, project);

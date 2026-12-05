@@ -25,7 +25,7 @@ import type { HarnessAiResponse } from './harnessRun';
 let vault: TTVault;
 beforeEach(() => { vi.clearAllMocks(); vault = new TTVault('vault'); HarnessLoop.reset(); });
 
-it('役割は「役割 | 名前」の AIWork で、root の # 役割 に並べる。無ければ雛形を作り、# 条件 の AI・モデルを読む', async () => {
+it('役割は「役割 | 名前」の AIWork で、root の # 役割 に並べる。無ければ雛形を作り、# 設定 の AI・モデルを読む', async () => {
   expect(await ensureRoleWorks(vault)).toBe(ROLE_TEMPLATES.length);
   expect(await ensureRoleWorks(vault)).toBe(0);
   const root = vault.GetProjects().find(p => p.Name === 'Thinktank')!;
@@ -35,7 +35,7 @@ it('役割は「役割 | 名前」の AIWork で、root の # 役割 に並べ�
   expect(check.ContentType).toBe('aiview');
   expect(check.Content).toMatch(/^役割 \| 確かめる\n# 仕事\n成果物を指定の正本と突き合わせる。/);
   expect(vault.GetProjects().some(p => p.Name.startsWith('役割'))).toBe(false);
-  check.Content = check.Content.replace('# 条件', '# 条件\nAI: claude\nモデル: claude-opus');
+  check.Content = check.Content.replace('# 設定', '# 設定\nAI: claude\nモデル: claude-opus');
   const roles = await listRoles(vault, [root]);
   expect(roles.map(r => r.name)).toEqual(expect.arrayContaining(['確かめる', '読む・探す', '批評する']));
   expect(roles.find(r => r.name === '確かめる')).toMatchObject({ id: check.ID, cli: 'claude', model: 'claude-opus' });

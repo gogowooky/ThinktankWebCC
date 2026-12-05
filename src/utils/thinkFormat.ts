@@ -114,29 +114,39 @@ export interface ProjectContent {
   ids: string[];
   /** # AIまとめ の [aiview:ID] */
   aiSummaryIds: string[];
-  /** # AI議論 の [chat:ID] */
+  /** # AIView（旧 # AI議論）の [chat:ID] */
   aiDiscussionIds: string[];
 }
 
 export const PROJECT_AI_SUMMARY_HEADING = 'AIまとめ';
-export const PROJECT_AI_DISCUSSION_HEADING = 'AI議論';
+/** chat（会話の原本）を並べる見出し。2026-12-05 に # AI議論 から改名 */
+export const PROJECT_AI_DISCUSSION_HEADING = 'AIView';
+/** 旧名。既存の projectファイルに残るので同じ見出しとして読み、書き足すときに新名へ直す */
+export const PROJECT_AI_DISCUSSION_LEGACY_HEADING = 'AI議論';
 export const PROJECT_NOTEBOOK_HEADING = 'ノートブック名';
 /** このprojectと配下に適用する働き方（親から子の順に連結して使う）。自由記述 */
 export const PROJECT_RULES_HEADING = '規約';
+/** project の条件（AI に渡す前提）。AI CLI・モデル・定刻は # 設定 に書く */
+export const PROJECT_CONDITIONS_HEADING = '条件';
+/** AI CLI・モデル・定刻の設定。2026-12-05 に # 条件 から分けた */
+export const PROJECT_SETTINGS_HEADING = '設定';
 
 /** 新規 project 作成時に各欄へあらかじめ入れておく入力ガイド */
 export const PROJECT_TITLE_PLACEHOLDER = '（ここにタイトルを書いてください）';
 export const PROJECT_TARGET_PLACEHOLDER = '（読み取るThinkファイルを指定してください）';
 export const PROJECT_RULES_PLACEHOLDER = '（目的と完了条件を書いてください）';
 export const PROJECT_NOTEBOOK_PLACEHOLDER = '（調査に使うノートブック名またはIDを書いてください）';
-export const PROJECT_CONDITIONS_PLACEHOLDER = '（使用するAIや条件があれば書いてください。例: AI: Claude）';
+export const PROJECT_CONDITIONS_PLACEHOLDER = '（このprojectの条件があれば書いてください）';
+/** # 条件 と # 設定 を分ける前の入力ガイド。既存の projectファイルに残るので空として扱う */
+export const PROJECT_CONDITIONS_LEGACY_PLACEHOLDER = '（使用するAIや条件があれば書いてください。例: AI: Claude）';
+export const PROJECT_SETTINGS_PLACEHOLDER = '（AI CLI・モデル・定刻を書いてください。例: AI: claude ／ モデル: 名前 ／ 定刻: 毎日 08:00）';
 
 /**
  * AIハーネスの項目。見出し名＝項目名で、値は AIWork（ContentType は aiview）の参照タグ。
  * docs/261122/AIハーネス実装計画.md §2
  */
 export const HARNESS_FIELDS = [
-  'log', 'status', 'decision', 'board', 'PROFILE', 'INDEX', 'INBOX', 'projects', 'styles', 'knowledge', 'doctor', '役割',
+  'log', 'status', 'decision', 'board', 'PROFILE', 'INDEX', 'projects', 'styles', 'knowledge', 'doctor', '役割',
 ] as const;
 export type HarnessField = typeof HARNESS_FIELDS[number];
 /** 複数の AIWork を並べられる項目。それ以外は1件だけ */
@@ -207,7 +217,8 @@ function projectSectionRange(lines: string[], name: string): { start: number; en
 /** 文書内の各見出しに対する値範囲。見出し間の自由記載は含めない。 */
 function projectValueRanges(lines: string[]): Array<{ start: number; end: number }> {
   const knownHeadings = new Set<string>([
-    '見通し', '状態', '対象', PROJECT_NOTEBOOK_HEADING, '条件', PROJECT_AI_SUMMARY_HEADING, PROJECT_AI_DISCUSSION_HEADING,
+    '見通し', '状態', '対象', PROJECT_NOTEBOOK_HEADING, PROJECT_CONDITIONS_HEADING, PROJECT_SETTINGS_HEADING,
+    PROJECT_AI_SUMMARY_HEADING, PROJECT_AI_DISCUSSION_HEADING, PROJECT_AI_DISCUSSION_LEGACY_HEADING,
     PROJECT_RULES_HEADING, ...HARNESS_FIELDS,
   ]);
   const allHeadingIndexes = lines.flatMap((line, idx) => idx > 0 && /^#+\s+/.test(line.trim()) ? [idx] : []);
@@ -233,10 +244,24 @@ function projectSectionIds(lines: string[], name: string): string[] {
   return lines.slice(range.start, range.end).flatMap(l => refsOf(l)).map(ref => ref.id);
 }
 
-/** # 対象 の値に直接記載された Think ID。AIまとめ・AI議論や自由記載は含めない。 */
+/** # 対象 の値に直接記載された Think ID。AIまとめ・AIView や自由記載は含めない。 */
 export function projectTargetIds(content: string): string[] {
   const lines = content.split(/\r?\n/);
   return projectSectionIds(lines, '対象');
+}
+
+/** # AIView の値範囲。無ければ旧名 # AI議論 の値範囲 */
+function discussionRange(lines: string[]): { start: number; end: number } | null {
+  return projectSectionRange(lines, PROJECT_AI_DISCUSSION_HEADING)
+    ?? projectSectionRange(lines, PROJECT_AI_DISCUSSION_LEGACY_HEADING);
+}
+
+function discussionIds(lines: string[]): string[] {
+  const ids = [
+    ...projectSectionIds(lines, PROJECT_AI_DISCUSSION_HEADING),
+    ...projectSectionIds(lines, PROJECT_AI_DISCUSSION_LEGACY_HEADING),
+  ];
+  return [...new Set(ids)];
 }
 
 /**
@@ -258,7 +283,7 @@ export function parseProject(content: string): ProjectContent {
     title,
     ids,
     aiSummaryIds: projectSectionIds(lines, PROJECT_AI_SUMMARY_HEADING),
-    aiDiscussionIds: projectSectionIds(lines, PROJECT_AI_DISCUSSION_HEADING),
+    aiDiscussionIds: discussionIds(lines),
   };
 }
 
@@ -268,6 +293,26 @@ export function readProjectSectionText(content: string, name: string): string {
   const range = projectSectionRange(lines, name);
   if (!range) return '';
   return lines.slice(range.start, range.end).join('\n').trim();
+}
+
+function settingsText(text: string): string {
+  return text === PROJECT_SETTINGS_PLACEHOLDER ? '' : text;
+}
+
+/** # 条件 の値（入力ガイドのままなら空） */
+export function readProjectConditionsText(content: string): string {
+  const text = readProjectSectionText(content, PROJECT_CONDITIONS_HEADING);
+  return text === PROJECT_CONDITIONS_PLACEHOLDER || text === PROJECT_CONDITIONS_LEGACY_PLACEHOLDER ? '' : text;
+}
+
+/**
+ * # 設定 の値（AI CLI・モデル・定刻）。
+ * # 設定 の見出しが無い projectファイル（分ける前に作ったもの）は、# 条件 に書かれた設定を読む。
+ */
+export function readProjectSettingsText(content: string): string {
+  const lines = content.split(/\r?\n/);
+  if (projectSectionRange(lines, PROJECT_SETTINGS_HEADING)) return settingsText(readProjectSectionText(content, PROJECT_SETTINGS_HEADING));
+  return readProjectConditionsText(content);
 }
 
 /**
@@ -285,14 +330,14 @@ export function firstAiViewId(content: string): string | null {
 
 /**
  * # AIまとめ の先頭のCSVの先頭に [aiwork:ID] を加える（次回からその AIWork へ書き込むため）。
- * # AIまとめ が無ければ # AI議論 の前（それも無ければ末尾）に見出しごと加える
+ * # AIまとめ が無ければ # AIView の前（それも無ければ末尾）に見出しごと加える
  */
 export function addAiViewIdToHead(content: string, id: string): string {
   const tag = `[${AIWORK_TAG}:${id}]`;
   const lines = content.split(/\r?\n/);
   const range = projectSectionRange(lines, PROJECT_AI_SUMMARY_HEADING);
   if (!range) {
-    const discussion = projectSectionRange(lines, PROJECT_AI_DISCUSSION_HEADING);
+    const discussion = discussionRange(lines);
     const at = discussion ? discussion.start - 1 : lines.length;
     const head = lines.slice(0, at);
     while (head.length > 1 && head[head.length - 1].trim() === '') head.pop();
@@ -326,7 +371,7 @@ export function firstHarnessId(content: string, field: HarnessField): string | n
 /**
  * ハーネスの項目に [aiwork:ID] を書く。
  * 1件の項目は値を置き換え、複数の項目（projects・styles・knowledge）は末尾に加える（既にあれば変えない）。
- * 見出しが無ければ # AIまとめ の前（無ければ # AI議論 の前、それも無ければ末尾）に見出しごと加える。
+ * 見出しが無ければ # AIまとめ の前（無ければ # AIView の前、それも無ければ末尾）に見出しごと加える。
  */
 export function setProjectHarnessId(content: string, field: HarnessField, id: string): string {
   const tag = `[${AIWORK_TAG}:${id}]`;
@@ -334,7 +379,7 @@ export function setProjectHarnessId(content: string, field: HarnessField, id: st
   const range = projectSectionRange(lines, field);
   if (!range) {
     const anchor = projectSectionRange(lines, PROJECT_AI_SUMMARY_HEADING)
-      ?? projectSectionRange(lines, PROJECT_AI_DISCUSSION_HEADING);
+      ?? discussionRange(lines);
     const at = anchor ? anchor.start - 1 : lines.length;
     const head = lines.slice(0, at);
     while (head.length > 1 && head[head.length - 1].trim() === '') head.pop();
@@ -352,7 +397,7 @@ export function appendProjectRule(content: string, line: string): string {
   const lines = content.split(/\r?\n/);
   const range = projectSectionRange(lines, PROJECT_RULES_HEADING);
   if (range) return [...lines.slice(0, range.end), line, ...lines.slice(range.end)].join('\n');
-  const conditions = projectSectionRange(lines, '条件');
+  const conditions = projectSectionRange(lines, PROJECT_CONDITIONS_HEADING);
   const summary = projectSectionRange(lines, PROJECT_AI_SUMMARY_HEADING);
   const at = conditions ? conditions.end : summary ? summary.start - 1 : lines.length;
   return [...lines.slice(0, at), `# ${PROJECT_RULES_HEADING}`, line, ...lines.slice(at)].join('\n');
@@ -364,16 +409,20 @@ export function isHarnessProject(content: string): boolean {
   return [PROJECT_RULES_HEADING, ...HARNESS_FIELDS].some(name => projectSectionRange(lines, name) !== null);
 }
 
-/** # AI議論 に [chat:ID] を加える（既にあれば変えない）。見出しが無ければ末尾に加える */
+/**
+ * # AIView に [chat:ID] を加える（既にあれば変えない）。見出しが無ければ末尾に加える。
+ * 旧名 # AI議論 だけがあるときは、その見出しを # AIView に直してから加える。
+ */
 export function addProjectDiscussionId(content: string, chatId: string): string {
   const lines = content.split(/\r?\n/);
-  const range = projectSectionRange(lines, PROJECT_AI_DISCUSSION_HEADING);
+  if (discussionIds(lines).includes(chatId)) return content;
+  const range = discussionRange(lines);
   if (!range) {
     const head = [...lines];
     while (head.length > 1 && head[head.length - 1].trim() === '') head.pop();
     return [...head, `# ${PROJECT_AI_DISCUSSION_HEADING}`, `[chat:${chatId}]`].join('\n');
   }
-  if (projectSectionIds(lines, PROJECT_AI_DISCUSSION_HEADING).includes(chatId)) return content;
+  lines[range.start - 1] = `# ${PROJECT_AI_DISCUSSION_HEADING}`;
   return [...lines.slice(0, range.end), `[chat:${chatId}]`, ...lines.slice(range.end)].join('\n');
 }
 
@@ -439,6 +488,7 @@ export interface ProjectCreateOptions {
   rules?: string;
   notebookName?: string;
   conditions?: string;
+  settings?: string;
   aiSummaryIds?: string[];
   aiDiscussionIds?: string[];
 }
@@ -465,8 +515,10 @@ export function serializeProject(options: ProjectCreateOptions): string {
     options.rules ?? PROJECT_RULES_PLACEHOLDER,
     `# ${PROJECT_NOTEBOOK_HEADING}`,
     options.notebookName ?? PROJECT_NOTEBOOK_PLACEHOLDER,
-    '# 条件',
+    `# ${PROJECT_CONDITIONS_HEADING}`,
     options.conditions ?? PROJECT_CONDITIONS_PLACEHOLDER,
+    `# ${PROJECT_SETTINGS_HEADING}`,
+    options.settings ?? PROJECT_SETTINGS_PLACEHOLDER,
     ...(options.aiSummaryIds?.length ? [`# ${PROJECT_AI_SUMMARY_HEADING}`, ...options.aiSummaryIds.map(id => `[${AIWORK_TAG}:${id}]`)] : []),
     `# ${PROJECT_AI_DISCUSSION_HEADING}`,
     ...(options.aiDiscussionIds ?? []).map(id => `[chat:${id}]`),
@@ -496,8 +548,8 @@ export function updateProjectTargets(content: string, items: ProjectTargetItem[]
   const range = projectSectionRange(lines, '対象');
   if (!range) {
     const insertBefore = new Set<string>([
-      PROJECT_NOTEBOOK_HEADING, '条件', PROJECT_RULES_HEADING, ...HARNESS_FIELDS,
-      PROJECT_AI_SUMMARY_HEADING, PROJECT_AI_DISCUSSION_HEADING,
+      PROJECT_NOTEBOOK_HEADING, PROJECT_CONDITIONS_HEADING, PROJECT_SETTINGS_HEADING, PROJECT_RULES_HEADING, ...HARNESS_FIELDS,
+      PROJECT_AI_SUMMARY_HEADING, PROJECT_AI_DISCUSSION_HEADING, PROJECT_AI_DISCUSSION_LEGACY_HEADING,
     ]);
     const at = lines.findIndex((line, idx) => idx > 0 && [...insertBefore].some(name => new RegExp(`^#\\s+${name}\\s*$`).test(line.trim())));
     const insertion = at === -1 ? lines.length : at;
@@ -506,7 +558,7 @@ export function updateProjectTargets(content: string, items: ProjectTargetItem[]
     ].join('\n');
   }
 
-  // 呼び出し元は本文全体の参照（ids）から items を作るため、AIまとめ・AI議論の参照が
+  // 呼び出し元は本文全体の参照（ids）から items を作るため、AIまとめ・AIView の参照が
   // 混ざってくる。そのままだと # 対象 へ重複して書き足されるので除く。
   const parsed = parseProject(content);
   const aiIds = new Set([...parsed.aiSummaryIds, ...parsed.aiDiscussionIds, ...allProjectHarnessIds(content)]);

@@ -33,7 +33,7 @@ async function setupProject(extra = '') {
   project.Content = project.Content
     .replace(/^[^\n]*/, '朝の秘書業務')
     .replace('# 規約\n（目的と完了条件を書いてください）', `# 規約\n決まったことは冒頭に書く\n完了条件: 朝の報告を出す${extra}`)
-    .replace('# 条件\n（使用するAIや条件があれば書いてください。例: AI: Claude）', '# 条件\nclaude');
+    .replace('# 条件\n（このprojectの条件があれば書いてください）', '# 条件\nclaude');
   await project.SaveContent();
   return project;
 }
@@ -218,7 +218,7 @@ it('パネルの Default AI（resolveHarnessCliFromProvider）を cliName・mode
   expect(() => resolveHarnessCliFromProvider('Local')).toThrow(/Claude・ChatGPT・Gemini/);
 });
 
-it('cliName・model・panelRole が payload に渡され、project の # 条件 があればそちらを優先する', async () => {
+it('cliName・model・panelRole が payload に渡され、project の # 設定 があればそちらを優先する', async () => {
   const project = await setupProject();
   const req1 = aiWrites(project);
   await runHarnessTurn({
@@ -230,7 +230,7 @@ it('cliName・model・panelRole が payload に渡され、project の # 条件 
   expect(payload1.model).toBe('gpt-5.6');
   expect(payload1.panelRole).toBe('Working');
 
-  project.Content = project.Content.replace('# 条件\nclaude', '# 条件\nAI: Gemini\nモデル: gemini-2.5-pro');
+  project.Content = project.Content.replace(/# 設定\n[^\n]*/, '# 設定\nAI: Gemini\nモデル: gemini-2.5-pro');
   await project.SaveContent();
   const req2 = aiWrites(project);
   await runHarnessTurn({

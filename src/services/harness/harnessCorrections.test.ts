@@ -66,14 +66,13 @@ it('提案は、種類・本文・引用が揃い、引用が今回の発言に�
   expect(readCorrectionCandidates(raw, undefined)).toEqual([]);
 });
 
-it('root に PROFILE・INDEX・INBOX を用意し、INDEX はアプリが場所を並べる', async () => {
-  const { root, profile, index, inbox } = await ensureRootHarness(vault);
+it('root に PROFILE・INDEX を用意し（INBOX は作らない）、INDEX はアプリが場所を並べる', async () => {
+  const { root, profile, index } = await ensureRootHarness(vault);
   expect(findRootProject(vault)).toBe(root);
   expect(root.Name).toBe('Thinktank');
   expect(profile.Content).toContain('利用者の好みと目指す姿');
-  expect(inbox.Content).toContain('出典');
+  expect(root.Content).not.toContain('# INBOX');
   expect(index.Content).toContain(`[aiwork:${profile.ID}]`);
-  expect(index.Content).toContain(`[aiwork:${inbox.ID}]`);
   expect((await ensureRootHarness(vault)).root).toBe(root);
 });
 
@@ -93,7 +92,7 @@ it('「今後は」の提案を chat に未承認で残し、承認すると PRO
   expect(firstHarnessId(root.Content, 'PROFILE')).toBe(profile.ID);
 
   // 別の chat から始めても、承認した好みは PROFILE として文脈に入る
-  project.Content = project.Content.replace(/# AI議論\n\[chat:[^\]]+\]/, '# AI議論');
+  project.Content = project.Content.replace(/# AIView\n\[chat:[^\]]+\]/, '# AIView');
   await project.SaveContent();
   const next = await runWith(project, '今日の報告をお願い', []);
   expect(next.chat.ID).not.toBe(chat.ID);
