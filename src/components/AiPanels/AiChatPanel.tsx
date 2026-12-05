@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CircleAlert, CircleCheck, CircleStop, LoaderCircle, Send } from 'lucide-react';
+import { CircleAlert, CircleCheck, CircleStop, LoaderCircle } from 'lucide-react';
 import { TTApplication } from '../../views/TTApplication';
 import { useAppUpdate } from '../../hooks/useAppUpdate';
 import { HARNESS_STATUS_FIELD, isHarnessProject, isRootProjectTitle, parseChat, parseProject, readProjectStatus, THINK_ID_RE } from '../../utils/thinkFormat';
@@ -26,6 +26,7 @@ import {
   CORRECTION_KIND_LABELS, correctionBasis, decideCorrection, pendingCorrections,
 } from '../../services/harness/harnessCorrections';
 import type { SummaryPanelKey } from '../../services/projectSummary';
+import { ChatComposer } from '../ThoughtSupport/ChatComposer';
 import './AiChatPanel.css';
 import { lastHarnessTiming } from '../../services/harness/harnessTiming';
 import { formatHarnessTiming, type HarnessTimingReport } from '../../../shared/harnessTiming';
@@ -140,6 +141,8 @@ export function AiChatPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
   const vault = app.Models.Vault;
   useAppUpdate(app.ThinktankPanel);
   useAppUpdate(app.SeedsPanel);
+  useAppUpdate(app.WorkingPanel);
+  useAppUpdate(app.HarvestPanel);
   useAppUpdate(vault);
 
   const projectId = loadedProjectId(app, panelKey);
@@ -244,6 +247,8 @@ export function AiChatPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
   }
 
   const title = parseProject(project.Content).title;
+  // 入力欄の最下行に、待機中はこの Panel の AI を出す（Pane の AIChat と同じ）
+  const providerName = providerNameOfPanel(app, panelKey);
   const state = readProjectStatus(project.Content).state;
   const statusBody = status && !status.IsMetaOnly ? status.Content.split(/\r?\n/).slice(1).join('\n').trim() : '';
   const pending = pendingCorrections(chat);
@@ -300,7 +305,7 @@ export function AiChatPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
       {timing && <TimingDetails report={timing} />}
       {statusBody && (
         <details className="ai-chat__status">
-          <summary>現在の状況</summary>
+          <summary>現在地（status）</summary>
           <div className="ai-chat__status-body">{renderThinkReferences(statusBody, openReference)}</div>
         </details>
       )}
@@ -355,20 +360,10 @@ export function AiChatPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
         )}
       </div>
       <div className="ai-chat__composer">
-        <textarea
-          className="ai-chat__input"
-          value={draft}
-          placeholder={running ? 'AI が作業中です…' : 'AI への返事・依頼（Ctrl+Enter で送信）'}
-          disabled={running}
-          onChange={e => setDraft(e.target.value)}
-          onKeyDown={e => {
-            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); }
-          }}
-          aria-label="AI への発言"
-        />
-        <button className="ai-chat__send" onClick={() => send()} disabled={running || !draft.trim()} aria-label="送信" data-tip="送信">
-          <Send size={14} />
-        </button>
+        <ChatComposer value={draft} disabled={running} onChange={setDraft} onSubmit={() => send()} ariaLabel="AI への発言"
+          footer={<p className="ai-chat__composer-status" role="status">
+            {running ? <><span className="ai-chat__spinner" aria-hidden="true" />AI が作業中です…</> : providerName}
+          </p>} />
       </div>
     </div>
   );

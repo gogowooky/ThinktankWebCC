@@ -17,7 +17,7 @@ import { DomainProfileManager } from '../platform/DomainProfileManager';
 import { FirestoreRelayClient } from '../platform/web/FirestoreRelayClient';
 import { invokeIpc } from '../utils/ipcError';
 import {
-  addAiViewIdToHead, firstAiViewId, parseProject, readProjectConditionsText, readProjectSectionText, targetsAllThinks,
+  addAiViewIdToHead, firstAiViewId, parseProject, readProjectConditionsText, readProjectSectionText, readProjectStatus, targetsAllThinks,
 } from '../utils/thinkFormat';
 import { aiViewEntryHeading, formatLocalDate, prependAiViewEntry } from '../utils/aiViewFormat';
 import { diffLines } from '../utils/lineDiff';
@@ -116,7 +116,7 @@ export function buildProjectSummaryMessage(
   lines.push('');
   lines.push('## projectファイル');
   lines.push(`- タイトル: ${project.title}`);
-  lines.push(`- 見通し: ${readProjectSectionText(projectContent, '見通し') || '未設定'}`);
+  lines.push(`- 見通し: ${readProjectStatus(projectContent).outlook}`);
   lines.push(`- 状態: ${readProjectSectionText(projectContent, '状態') || '不明'}`);
   const conditions = readProjectConditionsText(projectContent);
   if (conditions) lines.push(`- 条件:\n${conditions}`);

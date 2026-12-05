@@ -71,8 +71,8 @@ it('ハーネスを使っていない project では、# 規約 を書く案内�
   expect(host.querySelector('textarea')).toBeNull();
 });
 
-it('chat の会話と現在の状況（旧名 # status でも）を表示し、発言を送るとループを始める', async () => {
-  add(STATUS, 'aiview', '朝の秘書業務｜現在の状況\n- 次の行動: 主催者に確認');
+it('chat の会話と status を表示し、発言を送るとループを始める', async () => {
+  add(STATUS, 'aiview', '朝の秘書業務｜status\n- 次の行動: 主催者に確認');
   add(CHAT, 'chat', 'TASK:Seeds｜朝の秘書業務\n## 始めて\n(claude) 2026-11-22 10:30\n会議の時刻が食い違っています。',
     { harnessChat: { projectId: PROJECT } });
   add(PROJECT, 'project', `朝の秘書業務\n=\n# 状態\n待機\n# 規約\n報告は冒頭に結論\n# status\n[aiwork:${STATUS}]\n# AI議論\n[chat:${CHAT}]`);
@@ -90,10 +90,20 @@ it('chat の会話と現在の状況（旧名 # status でも）を表示し、�
     setter.call(textarea, '主催者に確認してください');
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await act(async () => { host.querySelector<HTMLButtonElement>('.ai-chat__send')!.click(); });
+  // 送信ボタンは無い。Shift+Enter は改行なので送らず、Enter で送る（Pane の AIChat と同じ入力欄）
+  expect(host.querySelector('.ai-chat__send')).toBeNull();
+  expect(textarea.closest('.chat-composer')).not.toBeNull();
+  expect(textarea.placeholder).toBe('メッセージを入力、Enterで送信 · Shift+Enterで改行');
+  const press = (init: KeyboardEventInit) => act(async () => {
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter', ...init }));
+  });
+  await press({ shiftKey: true });
+  expect(start).not.toHaveBeenCalled();
+  await press({});
   expect(start).toHaveBeenCalledWith(vault, PROJECT, {
     userMessage: '主催者に確認してください', trigger: 'chat', cliName: 'claude', panelRole: 'Seeds',
   });
+  expect(textarea.value).toBe('');
 });
 
 it('未承認の訂正の提案を出し、承認・見送りを決められる', async () => {

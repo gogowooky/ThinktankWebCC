@@ -360,7 +360,7 @@ export async function runHarnessTurn(options: RunHarnessTurnOptions): Promise<Ha
   const proposals = corrections.length ? `\n\n${formatCorrectionsForChat(corrections)}` : '';
   const verifiedNote = verified.length ? `\n\n共有ボードの検証: ${verified.map(v => `${v.id} → ${v.result}`).join('、')}` : '';
   const teamNote = team?.assignments.length ? `\n\n担当に任せます: ${team.assignments.map(a => `${a.role}（${a.task.slice(0, 40)}）`).join('、')}` : '';
-  const incomplete = missing.length > 0 ? `\n\n（記録が不完全です: ${missing.map(m => (m === 'status' ? HARNESS_STATUS_FIELD : m)).join('・')} が書かれませんでした）` : '';
+  const incomplete = missing.length > 0 ? `\n\n（記録が不完全です: ${missing.join('・')} が書かれませんでした）` : '';
   await appendHarnessChatTurn(vault, chat, {
     question: options.chatQuestion ?? (userMessage?.trim() || '（自動）続き'),
     model,

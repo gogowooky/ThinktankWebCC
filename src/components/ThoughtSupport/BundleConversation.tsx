@@ -13,13 +13,13 @@ import { ProgressProposal } from './ProgressProposal';
 import { SubtaskProposal } from './SubtaskProposal';
 import type { AiModelSelectorProps } from './modelSelectorTypes';
 import '../ThinktankPanel/ColumnSortDialog.css';
+import { ChatComposer } from './ChatComposer';
 import './BundleConversation.css';
 
 const client = new ConversationClient();
 const PREPARING = '会話履歴・参照資料・AI設定を読み込んでいます…（入力できます）';
-const PLACEHOLDER = 'メッセージを入力、Enterで送信 · Shift+Enterで改行';
 const ABORTED_MESSAGE = '応答を中断しました。質問は保持しています。';
-/** 中断の知らせは、送信の右（AI 種別の表示場所）を塞ぎ続けないよう少しで消す */
+/** 中断の知らせは、入力欄の最下行（AI 種別の表示場所）を塞ぎ続けないよう少しで消す */
 const ABORTED_MESSAGE_MS = 5000;
 /** 送信に必要な材料。state の反映を待たずに準備結果をそのまま送信へ渡すために使う。 */
 interface Ready { context: ConversationContext; history: ConversationTurn[] }
@@ -41,19 +41,11 @@ function Answer({ presentation, onOpen, after }: { presentation: ReturnType<type
     return link ? <button key={index} type="button" onClick={() => onOpen(link.thinkId)}>{part}</button> : part;
   })}{after}</p>;
 }
-/** 入力欄の高さを中身ちょうどに合わせる。いったん auto に戻さないと、行を減らしても
-    scrollHeight が縮まず（今の高さが下限になる）、欄が伸びたきり戻らない。
-    空のときは高さを書かない。Chromium の scrollHeight は placeholder の折り返し行数まで
-    数えるので、それに合わせると未入力の欄が数行ぶんに膨らむ（rows=1 の丈に任せる）。 */
-function fitToText(el: HTMLTextAreaElement) {
-  el.style.height = 'auto';
-  el.style.height = el.value ? `${el.scrollHeight}px` : '';
-}
 interface ConversationProps {
   vault: TTVault; bundleId?: string; chatId?: string; onOpen: (id: string) => void; draftScope?: string;
   /** 送信に使うモデル。省略時はサーバー既定のモデルと会話する */
   modelSelector?: AiModelSelectorProps
-  /** 送信の右に、待機・失敗の文言が無い間だけ出すもの（Pane の Chat ではこのチャットの AI） */
+  /** 入力欄の最下行に、待機・失敗の文言が無い間だけ出すもの（Pane の Chat ではこのチャットの AI） */
   idleStatus?: React.ReactNode
 }
 function cachedChatHistory(vault: TTVault, chatId?: string): ConversationTurn[] {
@@ -79,7 +71,7 @@ function ConversationPanel({ vault, bundleId: selectedBundleId, chatId, onOpen, 
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState('');
   // 送信の失敗・中断の知らせ。準備の状態（message：停止中・接続できない等）と違い、
-  // 送信の右（AI 種別の表示場所）を塞がないよう、クリック・次の入力・時間（中断のみ）で消す
+  // 入力欄の最下行（AI 種別の表示場所）を塞がないよう、クリック・次の入力・時間（中断のみ）で消す
   const [notice, setNotice] = useState('');
   useEffect(() => {
     if (notice !== ABORTED_MESSAGE) return;
@@ -90,10 +82,8 @@ function ConversationPanel({ vault, bundleId: selectedBundleId, chatId, onOpen, 
   const [record, setRecord] = useState<ConversationTurn>();
   const alive = useRef(true);
   const logRef = useRef<HTMLDivElement>(null);
-  const composerRef = useRef<HTMLTextAreaElement>(null);
   const controller = useRef<AbortController>();
   const locked = useRef(false);
-  const composing = useRef(false);
   const prepareVersion = useRef(0);
   const supported =
     StorageManager.instance.mode === 'pwa' ||
@@ -109,27 +99,6 @@ function ConversationPanel({ vault, bundleId: selectedBundleId, chatId, onOpen, 
     if (!lifetime.isCurrent()) return;
     return registerDraftWarning(vault, () => locked.current, lifetime);
   }, [vault, draft, lifetime]);
-  useEffect(() => {
-    if (!lifetime.isCurrent()) return;
-    if (composerRef.current) fitToText(composerRef.current);
-  }, [question, lifetime]);
-  useEffect(() => {
-    if (!lifetime.isCurrent()) return;
-    const el = composerRef.current;
-    // jsdom には ResizeObserver が無い。幅が変わらない環境では行数も変わらないので、
-    // 追従しなくても入力欄の高さは正しいまま。
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    // 幅が変われば折り返しの行数も変わる。自分で高さを書き換えたぶんの通知は幅で弾く（無限ループ防止）。
-    let width = el.clientWidth;
-    const observer = new ResizeObserver(() => {
-      if (!lifetime.isCurrent()) return;
-      if (el.clientWidth === width) return;
-      width = el.clientWidth;
-      fitToText(el);
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [lifetime]);
   /** 準備できた資料と接続状態を返す。中断・失敗時は undefined。送信が続けて使うので state 待ちにしない。 */
   async function prepare(): Promise<Ready | undefined> {
     if (!lifetime.isCurrent()) return;
@@ -219,8 +188,8 @@ function ConversationPanel({ vault, bundleId: selectedBundleId, chatId, onOpen, 
     }
   }
   /**
-   * 「送信」は1つで、準備が済んでいなければ先に取り直してから送る。
-   * 失敗のたびに「再試行」と「送信」を押し分けさせない（押し分けても結果は同じ）。
+   * 送信（Enter）は1つで、準備が済んでいなければ先に取り直してから送る。
+   * 失敗のたびに「再試行」と送信を使い分けさせない。
    */
   async function submit() {
     if (!lifetime.isCurrent()) return;
@@ -315,45 +284,30 @@ function ConversationPanel({ vault, bundleId: selectedBundleId, chatId, onOpen, 
           <div className="bundle-conversation-notice-actions">
             <button type="button" disabled={!!busy} onClick={() => void retrySave()}>保存を再試行</button>{' '}
             <button type="button" onClick={() => download(pending)}>回答を書き出す</button></div></div>}
-        {/* label ではなく div。中に送信・中断のボタンを置くので、label だと「ラベル対象の
-          コントロール」が曖昧になる（textarea の名前は aria-label が与えている）。 */}
-        <div className="bundle-conversation-composer"><textarea ref={composerRef} rows={1} aria-label="メッセージ" placeholder={PLACEHOLDER} maxLength={4000} value={question} disabled={(!!busy && busy !== PREPARING) || !!pending}
-          onCompositionStart={() => {
+        <ChatComposer value={question}
+          disabled={(!!busy && busy !== PREPARING) || !!pending}
+          onSubmit={() => {
             if (!lifetime.isCurrent()) return;
-            composing.current = true;
-          }} onCompositionEnd={() => {
-            if (!lifetime.isCurrent()) return;
-            composing.current = false;
+            if (!!status && !status.enabled) return;
+            void submit();
           }}
-          onKeyDown={e => {
+          onChange={value => {
             if (!lifetime.isCurrent()) return;
-            if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey
-              || composing.current || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-            e.preventDefault(); e.stopPropagation(); void submit();
-          }}
-          onChange={e => {
-            if (!lifetime.isCurrent()) return;
-            draft.question = e.target.value; setQuestion(e.target.value);
+            draft.question = value; setQuestion(value);
             // 前回の失敗・中断の知らせは、次の質問を書き始めたら下げる
             if (notice && !busy) setNotice('');
-          }} />
-          {/* 待機表示もエラーも送信行に置く。入力欄の上下に帯が増えるほど、押す場所が遠くなる。
-          行は入力欄の中（最下行）に置き、入力欄と押す場所を一体に見せる。
-          送信を先に置くのは、待機・失敗の文言の長さで押す位置が動かないようにするため。 */}
-          <div className="bundle-conversation-composer-footer">
-            <div className="bundle-conversation-actions">
-              {busy === '回答を生成しています…' && <button type="button" data-conversation-abort onClick={() => controller.current?.abort()}>中断</button>}
-              {busy === PREPARING && <button type="button" onClick={cancelPreparation}>準備を中断</button>}
-              <button type="button" className="bundle-conversation-send" disabled={!question.trim() || !!busy || !!pending || (!!status && !status.enabled)} onClick={() => void submit()}>送信</button>
-            </div>
+          }}
+          footer={<>
+            {/* 中断を先に置くのは、待機・失敗の文言の長さで押す位置が動かないようにするため */}
+            {busy === '回答を生成しています…' && <button type="button" data-conversation-abort onClick={() => controller.current?.abort()}>中断</button>}
+            {busy === PREPARING && <button type="button" onClick={cancelPreparation}>準備を中断</button>}
             <p className={`bundle-conversation-status${!busy && !(pending ? '' : notice || message) && idleStatus ? ' bundle-conversation-status--idle' : ''}`} role="status">
               {busy && <span className="bundle-conversation-spinner" aria-hidden="true" />}
               {busy || (pending ? '' : (notice
                 ? <span className="bundle-conversation-message" title="クリックで閉じる" onClick={() => setNotice('')}>{notice}</span>
                 : message)) || idleStatus}
             </p>
-          </div>
-        </div>
+          </>} />
       </div>
       {record && <div className="col-sort-dialog__backdrop" onClick={() => setRecord(undefined)}>
         <div className="col-sort-dialog bundle-conversation-record" role="dialog" aria-label="会話の記録" onClick={e => e.stopPropagation()}>

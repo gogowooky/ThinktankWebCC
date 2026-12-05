@@ -150,32 +150,38 @@
 }
 
 .ai-chat__composer {
-  display: flex;
-  gap: 6px;
-  padding: 6px;
-  border-top: 1px solid rgb(128 128 128 / 0.25);
-}
-
-.ai-chat__input {
-  flex: 1;
-  min-height: calc(4 * 1.4em + 6px);
-  max-height: 30vh;
-  resize: vertical;
-  font: inherit;
+  /* 会話ログと同じ地色に載せ、境の線は引かない（Pane の AIChat と同じ見え方） */
+  padding: 0 8px;
+  background: var(--working-content-bg);
   font-size: calc(12px * var(--tt-font-scale, 1));
-  line-height: 1.4;
+  /* 入力欄（ChatComposer）の色。Pane の AIChat の宿主（.support-chat-host）と同じ値 */
+  --field-bg: rgba(57, 73, 171, 0.04);
+  --field-border: rgba(57, 73, 171, 0.25);
+  --field-muted: #5a6690;
 }
 
-.ai-chat__send {
-  align-self: flex-end;
-  cursor: pointer;
-  padding: 6px 8px;
+.ai-chat__composer-status {
+  flex: 1 1 8em;
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: pre-wrap;
 }
 
-.ai-chat__send:disabled {
-  cursor: default;
-  opacity: 0.5;
+.ai-chat__spinner {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: ai-chat-spin 0.8s linear infinite;
 }
+
+@keyframes ai-chat-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ai-chat__spinner { animation: none; } }
 
 .ai-chat__choices {
   display: flex;

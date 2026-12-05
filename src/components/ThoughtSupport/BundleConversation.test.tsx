@@ -98,7 +98,7 @@ it('keeps one unload listener through StrictMode, hidden remounts and equal-ID V
 
 it('keeps an unsaved answer while hidden and discards it on explicit app-lifetime reset', async () => {
   api.save.mockRejectedValueOnce(new Error('保存できません'));
-  await show(); await input('残す質問'); await click('送信');
+  await show(); await input('残す質問'); await enter();
   expect(host.textContent).toContain('回答を保存できませんでした。');
   await act(async () => root.render(null));
   const leaving = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(leaving);
@@ -118,7 +118,7 @@ it('refreshes child records when a question about a parent task is sent', async 
   await show(); await input('次の行動を整理してください');
   const after: ConversationContext = { ...before, subtasks: { scope: 'loaded-direct-children', items: [{ bundleId: 'child', title: '会場予約', status: 'unsaved' }] } };
   api.context.mockResolvedValue(after);
-  await click('送信');
+  await enter();
   expect(api.context).toHaveBeenCalledTimes(3); // Initial preparation, before sending, after saving.
   expect(api.generate.mock.calls[0]).toContainEqual(after);
 });
@@ -126,7 +126,7 @@ it('refreshes child records on normal sends and stops if refresh fails', async (
   api.context.mockResolvedValue({ ...context(), subtasks: { scope: 'loaded-direct-children', items: [] } });
   await show(); await input('次は何をしますか');
   api.context.mockRejectedValueOnce(new Error('子課題の状況が大きすぎます'));
-  await click('送信');
+  await enter();
   expect(api.generate).not.toHaveBeenCalled(); expect(host.querySelector('textarea')!.value).toBe('次は何をしますか');
   expect(host.textContent).toContain('子課題の状況が大きすぎます');
 });
@@ -173,14 +173,14 @@ it('does not submit with Enter during preparation', async () => {
 it('prepares automatically and cannot generate when disabled', async () => {
   api.status.mockResolvedValue({ enabled: false, provider: 'none', model: '' }); await show();
   expect(api.status).toHaveBeenCalled(); expect(api.context).toHaveBeenCalled(); await input('質問');
-  expect(button('送信').disabled).toBe(true); expect(api.generate).not.toHaveBeenCalled(); expect(host.textContent).toContain('停止中');
+  await enter(); expect(api.generate).not.toHaveBeenCalled(); expect(host.textContent).toContain('停止中');
   expect(host.querySelector('.bundle-conversation-status')!.textContent).toContain('AI対話は停止中です');
 });
 it('finishes preparation after the development StrictMode remount', async () => {
   await showStrict('', 'chat-a');
   await input('続きを話す');
   expect(api.status).toHaveBeenCalledTimes(2);
-  expect(button('送信').disabled).toBe(false);
+  await enter(); expect(api.generate).toHaveBeenCalledTimes(1);
 });
 it('allows a Chat-only conversation without loading Bundle context', async () => {
   await show('', 'chat-a');
@@ -194,7 +194,7 @@ it('always loads the selected Bundle sources and sends them without an opt-in', 
   expect(api.context).toHaveBeenCalledWith('a', expect.objectContaining({ maxSources: 300 }));
   expect(api.history).toHaveBeenLastCalledWith('a', expect.any(AbortSignal), 'chat-a', 'vault', vault, expect.any(Function));
   expect(host.textContent).not.toContain('Bundle内の資料を使う');
-  await input('資料について相談する'); await click('送信');
+  await input('資料について相談する'); await enter();
   expect(api.generate.mock.calls[0][0]).toMatchObject({ scope: 'bundle-only', bundleId: 'a' });
   expect(api.save).toHaveBeenCalledWith(expect.anything(), 'chat-a', 'a');
 });
@@ -214,13 +214,12 @@ it('keeps drafts separate between Seeds and AIChat for the same Bundle', async (
   await act(async () => root.render(<BundleConversation vault={vault} bundleId="a" draftScope="aichat:Thinktank:panel" onOpen={vi.fn()} />));
   expect((host.querySelector('textarea') as HTMLTextAreaElement).value).toBe('AIChatの質問'); expect(api.generate).not.toHaveBeenCalled();
 });
-it('treats the Send button as confirmation and persists without adopting proposals', async () => {
+it('treats Enter as confirmation and persists without adopting proposals', async () => {
   await show('a', 'chat-a'); await input('質問');
-  expect(button('送信').disabled).toBe(false);
   expect(host.textContent).not.toContain('このメッセージをAIに送信する');
-  await click('送信');
+  await enter();
   expect(api.save).toHaveBeenCalledWith(turn(), 'chat-a', 'a');
-  expect(button('送信').disabled).toBe(true);
+  await enter(); expect(api.generate).toHaveBeenCalledTimes(1);
 });
 it('opens each turn record in a dialog from the icon under that turn, and never inline', async () => {
   api.history.mockResolvedValue([turn()]);
@@ -243,7 +242,11 @@ it('carries the send and newline guidance inside the empty message field only', 
   await show('a', 'chat-a');
   expect(host.querySelector('textarea')!.placeholder).toBe('メッセージを入力、Enterで送信 · Shift+Enterで改行');
   expect(host.querySelector('.bundle-conversation-input-hint')).toBeNull();
-  expect(host.querySelectorAll('.bundle-conversation-composer-footer small').length).toBe(0);
+  expect(host.querySelectorAll('.chat-composer__footer small').length).toBe(0);
+});
+it('has no Send button: Enter is the only way to send', async () => {
+  await show('a', 'chat-a'); await input('質問');
+  expect([...host.querySelectorAll('button')].some(b => b.textContent === '送信')).toBe(false);
 });
 it('labels the questioner as You', async () => {
   api.history.mockResolvedValue([turn()]);
@@ -259,40 +262,39 @@ it('keeps the composer and its controls out of the scrolling history', async () 
   expect(log.querySelector('article')).not.toBeNull();
   expect(log.querySelector('textarea')).toBeNull();
   expect(host.querySelector('textarea')!.closest('.bundle-conversation-input')).not.toBeNull();
-  expect(button('送信').closest('.bundle-conversation-input')).not.toBeNull();
+  expect(host.querySelector('.chat-composer__footer')!.closest('.bundle-conversation-input')).not.toBeNull();
 });
 it('continues with a second question using refreshed sources and the saved history', async () => {
   const first = turn();
   const refreshed = { ...context(), snapshotId: 'new-snapshot' };
   api.history.mockResolvedValueOnce([]).mockResolvedValue([first]);
   api.context.mockResolvedValueOnce(context()).mockResolvedValue(refreshed);
-  await show('a', 'chat-a'); await prepare(); await click('送信');
+  await show('a', 'chat-a'); await prepare(); await enter();
   expect(host.textContent).toContain('回答');
   await input('次の質問');
   api.generate.mockResolvedValueOnce({ ...first, id: 'second', question: '次の質問', context: refreshed });
-  await click('送信');
+  await enter();
   expect(api.generate.mock.calls[1]).toEqual([refreshed, '次の質問', ['turn'], expect.any(AbortSignal), 'chat-a', undefined]);
   expect(api.save).toHaveBeenCalledTimes(2);
 });
-it('recovers from a connection failure through the same Send control', async () => {
+it('recovers from a connection failure through the same Enter key', async () => {
   api.history.mockRejectedValueOnce(new Error('接続できません'));
   await show('a', 'chat-a'); await input('誕生日会を開きたい');
   expect(host.textContent).not.toContain('再試行');
   expect(host.querySelector('.bundle-conversation-status')!.textContent).toContain('接続できません');
-  expect(button('送信').disabled).toBe(false);
-  await click('送信');
+  await enter();
   expect(api.generate).toHaveBeenCalledTimes(1);
   expect(api.generate.mock.calls[0][1]).toBe('誕生日会を開きたい');
 });
 it('keeps a failed save across Bundle switches and retries saving without repeating AI', async () => {
-  api.save.mockRejectedValueOnce(new Error('保存競合')); await show(); await prepare(); await click('送信');
+  api.save.mockRejectedValueOnce(new Error('保存競合')); await show(); await prepare(); await enter();
   expect(host.textContent).toContain('保存できません'); await show('b'); expect(host.textContent).not.toContain('保存を再試行');
   await show('a'); expect(host.textContent).toContain('保存を再試行'); await click('保存を再試行');
   expect(api.generate).toHaveBeenCalledTimes(1); expect(api.save).toHaveBeenCalledTimes(2);
 });
 it('aborts a late answer on Bundle switch and never saves it under either Bundle', async () => {
   let resolve!: (value: ConversationTurn) => void;
-  api.generate.mockImplementation(() => new Promise(r => { resolve = r; })); await show(); await prepare(); await click('送信');
+  api.generate.mockImplementation(() => new Promise(r => { resolve = r; })); await show(); await prepare(); await enter();
   const signal = api.generate.mock.calls[0][3] as AbortSignal;
   await show('b'); expect(signal.aborted).toBe(true); await act(async () => resolve(turn()));
   expect(api.save).not.toHaveBeenCalled(); expect(host.textContent).not.toContain('保存済み');
@@ -302,12 +304,12 @@ it('reads history even if the current Bundle context cannot be resolved', async 
   api.context.mockRejectedValue(new Error('資料が取得できません')); api.history.mockResolvedValue([turn()]);
   await show();
   expect(host.textContent).toContain('回答'); expect(host.textContent).toContain('資料が取得できません');
-  expect(button('送信').disabled).toBe(true);
+  await input('質問'); await enter(); expect(api.generate).not.toHaveBeenCalled();
 });
 it('cancels generation without losing the question', async () => {
   let reject!: (error: Error) => void;
   api.generate.mockImplementation(() => new Promise((_resolve, r) => { reject = r; }));
-  await show(); await prepare(); await click('送信'); await click('中断');
+  await show(); await prepare(); await enter(); await click('中断');
   await act(async () => reject(new Error('aborted')));
   expect(host.textContent).toContain('応答を中断しました'); expect(api.save).not.toHaveBeenCalled();
   expect((host.querySelector('textarea') as HTMLTextAreaElement).value).toBe('質問');
@@ -320,12 +322,11 @@ it('accepts a draft during preparation, times out even if a dependency ignores a
   await show();
   expect(host.querySelector('textarea')!.disabled).toBe(false);
   await input('開催場所を相談したい');
-  expect(button('送信').disabled).toBe(true);
+  await enter(); expect(api.generate).not.toHaveBeenCalled();
   await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
   expect(host.textContent).toContain('準備に時間がかかっています');
   expect((api.context.mock.calls[0][1] as { signal: AbortSignal }).signal.aborted).toBe(true);
-  expect(button('送信').disabled).toBe(false);
-  await click('送信');
+  await enter();
   await act(async () => finish(context('wrong')));
   // 送信で取り直した資料が使われ、中断済みの取得が後から返した資料は捨てられる
   expect(api.generate.mock.calls[0][0].bundleId).toBe('a');
@@ -339,15 +340,14 @@ it('can cancel preparation without losing input or generating automatically', as
   expect(host.textContent).toContain('準備を中断しました');
   expect(host.querySelector('textarea')!.value).toBe('相談の下書き');
   expect(api.generate).not.toHaveBeenCalled();
-  expect(button('送信').disabled).toBe(false);
-  await click('送信');
+  await enter();
   expect(api.generate).toHaveBeenCalledTimes(1);
 });
 it('sends the model chosen for the panel', async () => {
   const selection = { provider: 'gemini' as const, model: 'gemini-3.6-flash' };
   await act(async () => root.render(<BundleConversation vault={vault} bundleId="a" onOpen={vi.fn()} modelSelector={{ value: selection, onChange: vi.fn() }} />));
   expect(host.querySelector('select[aria-label="AIモデル"]')).toBeNull();
-  await input('質問'); await click('送信');
+  await input('質問'); await enter();
   expect(api.generate.mock.calls[0][5]).toEqual(selection);
 });
 
@@ -360,7 +360,7 @@ it('中断すると AI の応答を待たずに止め、知らせは少しで消
   api.generate.mockImplementationOnce((_c: unknown, _q: unknown, _h: unknown, signal: AbortSignal) => new Promise((_, reject) => {
     signal.addEventListener('abort', () => reject(new DOMException('中断しました。', 'AbortError')));
   }));
-  await showWithAi(); await input('相談'); await click('送信');
+  await showWithAi(); await input('相談'); await enter();
   expect(statusText()).toContain('回答を生成しています');
   vi.useFakeTimers();
   await click('中断');
@@ -372,14 +372,14 @@ it('中断すると AI の応答を待たずに止め、知らせは少しで消
 
 it('失敗の知らせはクリックか、次の質問の入力で消え、AI 種別を選べるようになる', async () => {
   api.generate.mockRejectedValueOnce(new Error('AI CLI の実行に失敗しました'));
-  await showWithAi(); await input('相談'); await click('送信');
+  await showWithAi(); await input('相談'); await enter();
   expect(statusText()).toBe('AI CLI の実行に失敗しました');
   expect(host.querySelector('[data-testid="ai"]')).toBeNull();
   await act(async () => { host.querySelector<HTMLElement>('.bundle-conversation-message')!.click(); });
   expect(statusText()).toBe('Claude');
 
   api.generate.mockRejectedValueOnce(new Error('もう一度失敗'));
-  await click('送信');
+  await enter();
   expect(statusText()).toBe('もう一度失敗');
   await input('別の質問');
   expect(statusText()).toBe('Claude');

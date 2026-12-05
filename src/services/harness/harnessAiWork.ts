@@ -1,6 +1,6 @@
 /**
  * harnessAiWork.ts
- * projectファイルのハーネス項目（log・現在の状況・decision 等）が指す AIWork を探し、無ければ作って参照を書き込む。
+ * projectファイルのハーネス項目（log・status・decision 等）が指す AIWork を探し、無ければ作って参照を書き込む。
  * AIWork の保存上の種別は aiview（旧 AIViewファイル）。docs/261122/AIハーネス実装計画.md §2・§3.1
  */
 
@@ -13,7 +13,7 @@ import {
 /** 画面や AIWork のタイトルに添える項目の説明 */
 export const HARNESS_FIELD_LABELS: Record<HarnessField, string> = {
   log: '経緯',
-  現在の状況: '現在地',
+  status: '現在地',
   decision: '決定',
   board: '共有ボード',
   PROFILE: '利用者の好み',
