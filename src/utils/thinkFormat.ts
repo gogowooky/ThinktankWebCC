@@ -129,8 +129,8 @@ export const PROJECT_RULES_HEADING = '規約';
 export const PROJECT_CONDITIONS_HEADING = '条件';
 /** AI CLI・モデル・定刻の設定。2026-12-05 に # 条件 から分け（# 設定）、同日 # setting に改名 */
 export const PROJECT_SETTINGS_HEADING = 'setting';
-/** ハーネスの現在地を書く AIWork の項目。2026-12-05 に # status から改名 */
-export const HARNESS_STATUS_FIELD = '現在の状況';
+/** ハーネスの現在地を書く AIWork の項目。2026-12-05 に一度 # 現在の状況 に改名し、同日 # status に戻した */
+export const HARNESS_STATUS_FIELD = 'status';
 /** 担当の定義を並べる項目。2026-12-05 に # 役割 から改名 */
 export const HARNESS_ROLE_FIELD = 'role';
 
@@ -140,7 +140,7 @@ export const HARNESS_ROLE_FIELD = 'role';
  */
 export const PROJECT_LEGACY_HEADINGS: Readonly<Record<string, string>> = {
   [PROJECT_SETTINGS_HEADING]: '設定',
-  [HARNESS_STATUS_FIELD]: 'status',
+  [HARNESS_STATUS_FIELD]: '現在の状況',
   [HARNESS_ROLE_FIELD]: '役割',
 };
 
@@ -154,6 +154,8 @@ export function isProjectTitleRule(line: string | undefined): boolean {
 
 /** 新規 project 作成時に各欄へあらかじめ入れておく入力ガイド */
 export const PROJECT_TITLE_PLACEHOLDER = '（ここにタイトルを書いてください）';
+/** # 見通し の入力ガイド。候補に無い値なので「未設定」として読む */
+export const PROJECT_OUTLOOK_PLACEHOLDER = '（ビジョン／エリア／テーマ／タスク／アクション／未設定 から1つを書いてください）';
 export const PROJECT_TARGET_PLACEHOLDER = '（読み取るThinkファイルを指定してください）';
 export const PROJECT_RULES_PLACEHOLDER = '（目的と完了条件を書いてください）';
 export const PROJECT_CONDITIONS_PLACEHOLDER = '（このprojectの条件があれば書いてください）';
@@ -391,7 +393,7 @@ export function allProjectHarnessIds(content: string): string[] {
   return HARNESS_FIELDS.flatMap(field => projectSectionIds(lines, field));
 }
 
-/** 1件の項目（log・現在の状況 等）の AIWork の ID。無ければ null */
+/** 1件の項目（log・status 等）の AIWork の ID。無ければ null */
 export function firstHarnessId(content: string, field: HarnessField): string | null {
   return projectHarnessIds(content, field)[0] ?? null;
 }
@@ -534,7 +536,7 @@ export function serializeProject(options: ProjectCreateOptions): string {
     title.trim() || PROJECT_TITLE_PLACEHOLDER,
     PROJECT_TITLE_RULE,
     '# 見通し',
-    options.outlook ?? '未設定',
+    options.outlook ?? PROJECT_OUTLOOK_PLACEHOLDER,
     '# 状態',
     options.status ?? '未着手',
     '# 対象',

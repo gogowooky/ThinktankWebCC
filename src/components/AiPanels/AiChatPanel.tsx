@@ -300,7 +300,7 @@ export function AiChatPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
       {timing && <TimingDetails report={timing} />}
       {statusBody && (
         <details className="ai-chat__status">
-          <summary>現在の状況</summary>
+          <summary>現在地（status）</summary>
           <div className="ai-chat__status-body">{renderThinkReferences(statusBody, openReference)}</div>
         </details>
       )}

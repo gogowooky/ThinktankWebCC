@@ -49,7 +49,7 @@ function aiWrites(project: TTThink, opts: {
   return vi.fn(async (payload: Record<string, unknown>): Promise<HarnessAiResponse> => {
     const runId = runIdOf(payload);
     const log = vault.GetThink(firstHarnessId(project.Content, 'log')!)!;
-    const status = vault.GetThink(firstHarnessId(project.Content, '現在の状況')!)!;
+    const status = vault.GetThink(firstHarnessId(project.Content, 'status')!)!;
     if (opts.log !== false) log.setContentSilent(`${log.TitleLine}\n# [2026-11-22 10:30] 実行 ${runId}\n(claude)\n時刻の食い違いを要確認とした\n\n${log.Body}`.trimEnd());
     if (opts.status !== false) status.setContentSilent(`${status.TitleLine}\n- 次の行動: 主催者に確認`);
     const harness = { state: opts.state ?? 'waiting', ...(opts.question ? { question: opts.question } : {}), ...opts.extra };
@@ -76,7 +76,7 @@ it('1回の実行: AIWork と chat を用意し、書き込みを3つの AIWork 
   const requestReply = aiWrites(project, { question: '主催者に確認してよいですか' });
   const result = await runHarnessTurn({ vault, projectId: project.ID, userMessage: '始めて', requestReply, now: NOW, aiWriteWaitMs: 0 });
 
-  const ids = ['log', '現在の状況', 'decision'].map(f => firstHarnessId(project.Content, f as 'log'));
+  const ids = ['log', 'status', 'decision'].map(f => firstHarnessId(project.Content, f as 'log'));
   expect(ids.every(Boolean)).toBe(true);
   const payload = (requestReply.mock.calls[0] as unknown as [Record<string, unknown>])[0];
   expect(payload.harness).toEqual({ writableIds: ids });
@@ -141,7 +141,7 @@ it('log が書かれなければ一度だけ追加で依頼し、それでも無
   expect(vault.GetThink(result.chatId)!.Content).toContain('記録が不完全です: log');
 });
 
-it('次の実行では前回の 現在の状況・決定・会話を文脈に入れる（別のchat・別のCLIからでも再開できる）', async () => {
+it('次の実行では前回の status・決定・会話を文脈に入れる（別のchat・別のCLIからでも再開できる）', async () => {
   const project = await setupProject();
   await runHarnessTurn({ vault, projectId: project.ID, userMessage: '始めて', requestReply: aiWrites(project), now: NOW, aiWriteWaitMs: 0 });
   const decision = vault.GetThink(firstHarnessId(project.Content, 'decision')!)!;

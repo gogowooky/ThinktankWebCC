@@ -102,7 +102,7 @@ it('チーム: まとめ役が任せると担当が並行して動き、報告�
     }
     const runId = runIdOf(payload)!;
     const log = vault.GetThink(firstHarnessId(project.Content, 'log')!)!;
-    const status = vault.GetThink(firstHarnessId(project.Content, '現在の状況')!)!;
+    const status = vault.GetThink(firstHarnessId(project.Content, 'status')!)!;
     log.setContentSilent(`${log.TitleLine}\n# [2026-11-22 10:30] 実行 ${runId}\n記録\n\n${log.Body}`.trimEnd());
     status.setContentSilent(`${status.TitleLine}\n- 次の行動: 確認 ${++coordinatorTurn}`);
     const body = coordinatorTurn === 1

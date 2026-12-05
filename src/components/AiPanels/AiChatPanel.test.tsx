@@ -71,8 +71,8 @@ it('ハーネスを使っていない project では、# 規約 を書く案内�
   expect(host.querySelector('textarea')).toBeNull();
 });
 
-it('chat の会話と現在の状況（旧名 # status でも）を表示し、発言を送るとループを始める', async () => {
-  add(STATUS, 'aiview', '朝の秘書業務｜現在の状況\n- 次の行動: 主催者に確認');
+it('chat の会話と status を表示し、発言を送るとループを始める', async () => {
+  add(STATUS, 'aiview', '朝の秘書業務｜status\n- 次の行動: 主催者に確認');
   add(CHAT, 'chat', 'TASK:Seeds｜朝の秘書業務\n## 始めて\n(claude) 2026-11-22 10:30\n会議の時刻が食い違っています。',
     { harnessChat: { projectId: PROJECT } });
   add(PROJECT, 'project', `朝の秘書業務\n=\n# 状態\n待機\n# 規約\n報告は冒頭に結論\n# status\n[aiwork:${STATUS}]\n# AI議論\n[chat:${CHAT}]`);

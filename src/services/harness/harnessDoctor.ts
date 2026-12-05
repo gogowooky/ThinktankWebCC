@@ -116,7 +116,7 @@ export async function collectDoctorFindings(vault: TTVault, env: DoctorEnv = {})
     const status = statusId ? vault.GetThink(statusId) : undefined;
     if (state === '進行中' && status?.ContentType === 'aiview') {
       const days = daysSince(status.UpdatedAt, now);
-      if (days !== null && days >= STATUS_STALE_DAYS) add('WARN', '鮮度', `${name} は進行中ですが、# 現在の状況 が ${days} 日更新されていません。現在地を更新するか、終わっていれば状態を完了にしてください。`);
+      if (days !== null && days >= STATUS_STALE_DAYS) add('WARN', '鮮度', `${name} は進行中ですが、status が ${days} 日更新されていません。現在地を更新するか、終わっていれば状態を完了にしてください。`);
     }
 
     const lock = p.Metadata?.[HARNESS_LOCK_KEY] as { at?: unknown } | undefined;

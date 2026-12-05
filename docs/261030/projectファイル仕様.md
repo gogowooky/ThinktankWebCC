@@ -40,7 +40,7 @@ AI: claude
 |---|---|
 | 1行目 | タイトル（読み取り時は先頭の `>` / `>>` を除く） |
 | 2行目 | `=` を30個（`PROJECT_TITLE_RULE`。Linkファイルと同じ）。`=` だけの行なら個数は問わずに読む |
-| `# 見通し` | 見通しの値だけを1行。作成時は `未設定` |
+| `# 見通し` | 見通しの値だけを1行（§2 の6候補）。作成時は候補を並べた入力ガイド（`PROJECT_OUTLOOK_PLACEHOLDER`）を入れ、書き換えるまでは `未設定` として読む |
 | `# 状態` | 状態の値だけを1行（`状態値：` は付けない）。作成時は `未着手` |
 | `# 対象` | 各種タグ・URL・パスを1行に1件 |
 | `# 現状把握用プロンプト` / `# 進捗把握用プロンプト` / `# 実績把握用プロンプト` | AIへの指示を自由記述（`PROJECT_PROMPT_HEADINGS`） |
@@ -60,7 +60,7 @@ AI: claude
 
 | 見出し | 候補（定数） | 作成時 |
 |---|---|---|
-| `# 見通し` | `ビジョン`・`エリア`・`テーマ`・`タスク`・`アクション`・`未設定`（`PROJECT_OUTLOOKS`） | `未設定` |
+| `# 見通し` | `ビジョン`・`エリア`・`テーマ`・`タスク`・`アクション`・`未設定`（`PROJECT_OUTLOOKS`） | 候補を並べた入力ガイド（`未設定` として読む） |
 | `# 状態` | `未着手`・`進行中`・`待機`・`保留`・`完了`・`中止`・`不明`・`ツール`（`PROJECT_STATES`） | `未着手` |
 
 - `# 状態` に以前の `状態値：…` 形式（2026-10-30 まで）は使わない。`# 見通し` の自由記述も同日で廃止。
@@ -207,7 +207,7 @@ projectファイルに組み込まれた Think の metadata に、親となる p
 |---|---|---|
 | `# 規約` | 自由記述 | このprojectと配下に適用する働き方（親から子の順に連結して使う） |
 | `# log` | 1 | 経緯（何をした・何を決めた・なぜ） |
-| `# 現在の状況` | 1 | 現在地（フェーズ・直近の成果・未了・次の行動・期限）。旧名 `# status` も読む |
+| `# status` | 1 | 現在地（フェーズ・直近の成果・未了・次の行動・期限）。一時期の名前 `# 現在の状況` も読む |
 | `# decision` | 1 | 現在有効な決定の一覧。載っていない決定は未決 |
 | `# board` | 1 | 共有ボード（担当別の進捗・報告・検証状態） |
 | `# PROFILE` / `# INDEX` | 1 | 利用者の好み／文脈の索引（主に root に置く） |
@@ -239,14 +239,14 @@ projectファイルに組み込まれた Think の metadata に、親となる p
   今の実行が終わったところで止まる。実行中は project の metadata に `harnessLock`（画面ごとのID・時刻）を付け、
   ほかの画面・PCでの二重起動を防ぐ（20分より古い印は無視）。
 - 1回の実行（`harnessRun.ts`）:
-  1. log・現在の状況・decision の AIWork と、会話を残す chat（タイトル `projectタイトル｜chat`、`# AIView` と
+  1. log・status・decision の AIWork と、会話を残す chat（タイトル `projectタイトル｜chat`、`# AIView` と
      chat の metadata `taskContext`・`harnessChat` で結ぶ）が無ければ作る。AIWork は書き換え前にスナップショットを残す。
   2. 文脈（`harnessContext.ts`）: root から対象までの `# 規約`（親→子）、最も近い祖先の PROFILE・INDEX、自分の projects・styles、
-     `# 条件`・`# 対象`、現在の状況・decision の全文、log の直近3件、chat の直近10発言を渡す。
-  3. AI CLI へは `harness: { writableIds: [log, 現在の状況, decision] }` を付けて依頼する。MCP は既存 Think の更新をこの3つに限り、
+     `# 条件`・`# 対象`、status・decision の全文、log の直近3件、chat の直近10発言を渡す。
+  3. AI CLI へは `harness: { writableIds: [log, status, decision] }` を付けて依頼する。MCP は既存 Think の更新をこの3つに限り、
      ほかは `PERMISSION_DENIED` で拒否する（`electron/mcpBridge.cjs` の `RecordingMcpHost`）。作成・更新・拒否した Think は
      応答の `harnessRecord` で返る。
-  4. log に「# [yyyy-MM-dd HH:mm] 実行 {実行ID}」の記録が無い、または 現在の状況 が空なら、一度だけ追加で依頼する。
+  4. log に「# [yyyy-MM-dd HH:mm] 実行 {実行ID}」の記録が無い、または status が空なら、一度だけ追加で依頼する。
      それでも log が無ければアプリが回答を log に残し、chat に「記録が不完全」と書く。
   5. log の今回の記録の末尾に、アプリが「関連chat・変更したThink・作成したThink・拒否したThink」を加える。
   6. 今回作られた Think のうち成果物（AIWork・chat・project 以外）を `# 対象` に必ず載せる（`addProjectTargets`。
@@ -282,9 +282,9 @@ projectファイルに組み込まれた Think の metadata に、親となる p
 | 区分 | 検査 | 段階 |
 |---|---|---|
 | 参照 | 項目の ID が Vault に無い・AIWork（aiview）でない | NG |
-| 参照 | 1件だけの項目（log・現在の状況 等）に複数の ID | WARN |
+| 参照 | 1件だけの項目（log・status 等）に複数の ID | WARN |
 | 字数 | PROFILE・INDEX 3,000字、projects 5,000字、styles・knowledge 3,000字を超えた | WARN |
-| 鮮度 | 状態が進行中で 現在の状況 が7日以上未更新／projects が30日以上未更新 | WARN |
+| 鮮度 | 状態が進行中で status が7日以上未更新／projects が30日以上未更新 | WARN |
 | 実行 | 実行中の印（`harnessLock`）が20分以上残っている | WARN |
 | 定刻 | `# setting` にある `定刻:` / `スケジュール:` 行が解釈できない書式 | WARN |
 | 原本 | `# AIView` の chat が無い・別の project のハーネスの chat／ハーネスの chat が持ち主の `# AIView` に載っていない（両方向） | WARN |
@@ -365,8 +365,8 @@ projectファイルに組み込まれた Think の metadata に、親となる p
 - `done`（完了の確認）では、アプリが選択肢の先頭に「完了にする」を足す。
 - AIChat は最後の返答に選択肢があればボタンにする（実行中・完了の project では出さない）。押すとその文を発言として送る。
   「完了にする」は AI を呼ばずに `# 状態` を「完了」にし、chat に残す（`HarnessLoop.complete`。projectファイルが編集中なら完了にしない）。
-- AIView サブパネルは、ハーネスの project では `# 現在の状況` の AIWork を既定で表示し、リボンのボタンで要約（現状要約など）へ切り替えられる。
-  利用者が見るものを「AIView の現在の状況」と「AIChat の受け取り」の2つに絞るため。
+- AIView サブパネルは、ハーネスの project では `# status`（現在地）の AIWork を既定で表示し、リボンのボタンで要約（現状要約など）へ切り替えられる。
+  利用者が見るものを「AIView の現在地（status）」と「AIChat の受け取り」の2つに絞るため。
 
 ## 7. 廃止した項目と互換
 
@@ -384,5 +384,7 @@ projectファイルに組み込まれた Think の metadata に、親となる p
   - 同日、見出しをさらに改名した: `# 設定` → `# setting`、`# status` → `# 現在の状況`、`# 役割` → `# role`（`PROJECT_LEGACY_HEADINGS`）。
     新名の見出しが無ければ旧名の見出しを同じ項目として読み、AIWork の参照を書き込むときに見出しを新名へ直す（`setProjectHarnessId`）。
     役割の AIWork のタイトル「役割 | 名前」は変えない。
+  - 同日、`# 現在の状況` は `# status` に戻した。`# 現在の状況` と書かれたファイルも同じ項目として読み、書き込むときに `# status` へ直す。
+  - 同日、新規作成時の `# 見通し` に、6候補を並べた入力ガイドを入れるようにした（書き換えるまでは `未設定` として読む）。
   - 同日、新規作成時の2行目を `=` 1個から30個にした。`=` 1個の既存ファイルもそのまま読む（`isProjectTitleRule`）。
   - 同日、`# ノートブック名` を廃止した（新規作成時に書かない）。既存ファイルに残る見出しは読まず、消しもしない。

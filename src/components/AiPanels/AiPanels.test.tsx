@@ -138,11 +138,11 @@ it('作成中はリボンの下に段階と経過秒数を出し、サブパネ�
   expect(host.querySelector('.ai-view__status--done')).not.toBeNull();
 });
 
-it('ハーネスの project では # 現在の状況 を既定で表示し、要約へ切り替えられる（旧名 # status も読む）', async () => {
+it('ハーネスの project では # status を既定で表示し、要約へ切り替えられる（一時期の名前 # 現在の状況 も読む）', async () => {
   const STATUS = '2026-10-31-000004';
-  add(STATUS, 'aiview', '計画｜現在の状況\n- 次の行動: 主催者に確認');
+  add(STATUS, 'aiview', '計画｜status\n- 次の行動: 主催者に確認');
   add(AIVIEW, 'aiview', '計画\n# [2026-10-31] 現状要約\n要約本文');
-  add(PROJECT, 'project', `計画\n=\n# 規約\n報告を出す\n# status\n[aiwork:${STATUS}]\n# AIまとめ\n[aiwork:${AIVIEW}]`);
+  add(PROJECT, 'project', `計画\n=\n# 規約\n報告を出す\n# 現在の状況\n[aiwork:${STATUS}]\n# AIまとめ\n[aiwork:${AIVIEW}]`);
   TTApplication.Instance.SeedsPanel.OpenProject(PROJECT);
   await show('seeds');
   expect(ribbonTips().slice(0, 4)).toEqual(['現状要約', 'menu-ribbon__btn ai-view__tab ai-view__tab--active', 'menu-ribbon__btn ai-view__tab', 'menu-ribbon__spacer']);
@@ -150,16 +150,16 @@ it('ハーネスの project では # 現在の状況 を既定で表示し、要
   expect(editor()?.getAttribute('data-id')).toBe(STATUS);
 
   const tabs = () => [...host.querySelectorAll<HTMLButtonElement>('.ai-view__tab')];
-  expect(tabs().map(t => [t.textContent, t.getAttribute('aria-pressed')])).toEqual([['現在の状況', 'true'], ['現状要約', 'false']]);
+  expect(tabs().map(t => [t.textContent, t.getAttribute('aria-pressed')])).toEqual([['現在地（status）', 'true'], ['現状要約', 'false']]);
   await act(async () => { tabs()[1].click(); });
   expect(editor()?.getAttribute('data-id')).toBe(AIVIEW);
   await act(async () => { tabs()[0].click(); });
   expect(editor()?.getAttribute('data-id')).toBe(STATUS);
 });
 
-it('ハーネスの project で現在の状況がまだ無ければ、AIChat で依頼するよう案内する', async () => {
+it('ハーネスの project で status がまだ無ければ、AIChat で依頼するよう案内する', async () => {
   add(PROJECT, 'project', '計画\n=\n# 規約\n報告を出す');
   TTApplication.Instance.SeedsPanel.OpenProject(PROJECT);
   await show('seeds');
-  expect(host.textContent).toContain('現在の状況はまだありません。AIChat で依頼すると、AI が書きます。');
+  expect(host.textContent).toContain('現在地（status）はまだありません。AIChat で依頼すると、AI が書きます。');
 });

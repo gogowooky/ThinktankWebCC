@@ -38,7 +38,7 @@ describe('AIハーネスの項目', () => {
   it('項目ごとの AIWork を読み、CSV と旧名のタグも読む', () => {
     expect(firstHarnessId(base, 'log')).toBe('2026-01-02-030410');
     expect(projectHarnessIds(base, 'styles')).toEqual(['2026-01-02-030411', '2026-01-02-030412', '2026-01-02-030413']);
-    expect(firstHarnessId(base, '現在の状況')).toBeNull();
+    expect(firstHarnessId(base, 'status')).toBeNull();
     expect(allProjectHarnessIds(base)).toEqual(['2026-01-02-030410', '2026-01-02-030411', '2026-01-02-030412', '2026-01-02-030413']);
   });
 
@@ -60,27 +60,27 @@ describe('AIハーネスの項目', () => {
   });
 
   it('見出しが無ければ # AIまとめ の前に加える', () => {
-    expect(setProjectHarnessId(base, '現在の状況', '2026-01-02-030420'))
-      .toContain('[aiwork:2026-01-02-030413]\n# 現在の状況\n[aiwork:2026-01-02-030420]\n# AIまとめ');
+    expect(setProjectHarnessId(base, 'status', '2026-01-02-030420'))
+      .toContain('[aiwork:2026-01-02-030413]\n# status\n[aiwork:2026-01-02-030420]\n# AIまとめ');
     expect(setProjectHarnessId('P\n=\n# 条件\n\n# AI議論', 'board', '2026-01-02-030420'))
       .toBe('P\n=\n# 条件\n# board\n[aiwork:2026-01-02-030420]\n# AI議論');
     expect(setProjectHarnessId('P\n=\n# 条件', 'PROFILE', '2026-01-02-030420'))
       .toBe('P\n=\n# 条件\n# PROFILE\n[aiwork:2026-01-02-030420]');
   });
 
-  it('改名前の見出し（# status・# 役割・# 設定）も同じ項目として読み、書くときに新名へ直す', () => {
+  it('改名前の見出し（# 現在の状況・# 役割・# 設定）も同じ項目として読み、書くときに新名へ直す', () => {
     const legacy = [
-      'P', '=', '# 設定', 'AI: claude', '# status', '[aiwork:2026-01-02-030410]',
+      'P', '=', '# 設定', 'AI: claude', '# 現在の状況', '[aiwork:2026-01-02-030410]',
       '# 役割', '[aiwork:2026-01-02-030411]', '# AIView',
     ].join('\n');
-    expect(firstHarnessId(legacy, '現在の状況')).toBe('2026-01-02-030410');
+    expect(firstHarnessId(legacy, 'status')).toBe('2026-01-02-030410');
     expect(projectHarnessIds(legacy, 'role')).toEqual(['2026-01-02-030411']);
     expect(readProjectSettingsText(legacy)).toBe('AI: claude');
-    expect(isHarnessProject('P\n=\n# status\n[aiwork:2026-01-02-030410]')).toBe(true);
+    expect(isHarnessProject('P\n=\n# 現在の状況\n[aiwork:2026-01-02-030410]')).toBe(true);
     expect(parseProject(legacy).ids).toEqual(['2026-01-02-030410', '2026-01-02-030411']);
-    const replaced = setProjectHarnessId(legacy, '現在の状況', '2026-01-02-030420');
-    expect(replaced).toContain('# 現在の状況\n[aiwork:2026-01-02-030420]\n# 役割');
-    expect(replaced).not.toContain('# status');
+    const replaced = setProjectHarnessId(legacy, 'status', '2026-01-02-030420');
+    expect(replaced).toContain('# status\n[aiwork:2026-01-02-030420]\n# 役割');
+    expect(replaced).not.toContain('# 現在の状況');
     const added = setProjectHarnessId(legacy, 'role', '2026-01-02-030411');
     expect(added).toContain('# role\n[aiwork:2026-01-02-030411]');
   });
@@ -160,7 +160,7 @@ describe('project 形式の往復', () => {
       '束',
       '='.repeat(30),
       '# 見通し',
-      '未設定',
+      '（ビジョン／エリア／テーマ／タスク／アクション／未設定 から1つを書いてください）',
       '# 状態',
       '未着手',
       '# 対象',
@@ -174,6 +174,8 @@ describe('project 形式の往復', () => {
       '（AI CLI・モデル・定刻を書いてください。例: AI: claude ／ モデル: 名前 ／ 定刻: 毎日 08:00）',
       '# AIView',
     ].join('\n'));
+    // 見通しの入力ガイドは候補に無い値なので「未設定」として読む
+    expect(readProjectStatus(serialized).outlook).toBe('未設定');
     const parsed = parseProject(serialized);
     expect(parsed.title).toBe('束');
     expect(parsed.ids).toEqual(ids);

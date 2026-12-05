@@ -34,7 +34,7 @@ async function healthy() {
   const project = await vault.CreateProjectFromIds([]);
   project.Content = project.Content.replace(/^[^\n]*/, '朝の秘書業務').replace('# 状態\n未着手', '# 状態\n進行中').replace('# 条件', '# 規約\n朝の報告を作る\n# 条件');
   await project.SaveContent();
-  const status = await ensureHarnessAiWork(vault, project, '現在の状況');
+  const status = await ensureHarnessAiWork(vault, project, 'status');
   status.UpdatedAt = NOW.toISOString();
   await ensureHarnessChat(vault, project);
   await ensureRootHarness(vault);
@@ -52,11 +52,11 @@ it('参照切れ・AIWork でない参照を NG、1件の項目に複数あれ�
   const { project } = await healthy();
   const memo = await vault.CreateBlankThink('memo', 'メモ');
   project.Content = project.Content.replace('# 規約', `# decision\n[aiwork:2020-01-01-000000]\n# board\n[aiwork:${memo.ID}]\n# 規約`);
-  project.Content = project.Content.replace(/# 現在の状況\n\[aiwork:([^\]]+)\]/, `# 現在の状況\n[aiwork:$1],[aiwork:$1]`);
+  project.Content = project.Content.replace(/# status\n\[aiwork:([^\]]+)\]/, `# status\n[aiwork:$1],[aiwork:$1]`);
   await project.SaveContent();
   const found = await collectDoctorFindings(vault, env());
   expect(found.filter(f => f.level === 'NG').map(f => f.message).join('\n')).toMatch(/# decision が指す 2020-01-01-000000[\s\S]*# board が指す .* は AIWork ではありません/);
-  expect(found.some(f => f.level === 'WARN' && f.message.includes('# 現在の状況 に AIWork が 2 件'))).toBe(true);
+  expect(found.some(f => f.level === 'WARN' && f.message.includes('# status に AIWork が 2 件'))).toBe(true);
   expect(found[0].level).toBe('NG');
 });
 
