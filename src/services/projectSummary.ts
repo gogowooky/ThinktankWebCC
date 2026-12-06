@@ -17,11 +17,13 @@ import { DomainProfileManager } from '../platform/DomainProfileManager';
 import { FirestoreRelayClient } from '../platform/web/FirestoreRelayClient';
 import { invokeIpc } from '../utils/ipcError';
 import {
-  addAiViewIdToHead, firstAiViewId, parseProject, readProjectConditionsText, readProjectSectionText, readProjectStatus, targetsAllThinks,
+  addAiViewIdToHead, firstAiViewId, parseProject, readProjectConditionsText, readProjectSectionText, readProjectSettingsText,
+  readProjectStatus, targetsAllThinks,
 } from '../utils/thinkFormat';
 import { aiViewEntryHeading, formatLocalDate, prependAiViewEntry } from '../utils/aiViewFormat';
 import { diffLines } from '../utils/lineDiff';
 import { snapshotBeforeWrite } from './harness/aiWorkVersions';
+import { resolveProjectAi, type HarnessCliName } from './harness/harnessRoles';
 
 export type ProjectSummaryKind = 'current' | 'progress' | 'result';
 
@@ -301,6 +303,8 @@ export interface GenerateProjectSummaryOptions {
   panelKey: SummaryPanelKey;
   vault: TTVault;
   projectId: string;
+  /** パネルの Default AI。projectファイルの # setting の「AI:」「モデル:」があればそちらを使う（ハーネスと同じ決め方） */
+  panelAi?: { cliName?: HarnessCliName; model?: string };
   /** テスト用。省略時は PC版 IPC か PC連携の中継で AI CLI に依頼する */
   requestReply?: (payload: Record<string, unknown>) => Promise<AiReply>;
   now?: Date;
@@ -319,7 +323,7 @@ export interface ProjectSummaryResult {
 /** 要約を AIViewファイルの先頭へ追記させ、その AIViewファイルを返す */
 export async function generateProjectSummary(options: GenerateProjectSummaryOptions): Promise<ProjectSummaryResult> {
   const {
-    kind, panelKey, vault, projectId, requestReply = requestAiReply, now = new Date(),
+    kind, panelKey, vault, projectId, panelAi, requestReply = requestAiReply, now = new Date(),
     aiWriteWaitMs = AI_WRITE_WAIT_MS, onProgress = () => {},
   } = options;
   const spec = PROJECT_SUMMARIES[kind];
@@ -349,9 +353,12 @@ export async function generateProjectSummary(options: GenerateProjectSummaryOpti
   await snapshotBeforeWrite(aiView);
   const before = aiView.Content;
   onProgress({ stage: 'ai', targetCount: targets.length });
+  const { cliName, model } = resolveProjectAi(readProjectSettingsText(project.Content), panelAi);
   const { reply, modelLabel } = await requestReply({
     profileId: DomainProfileManager.activeProfile.id,
     panelRole: PANEL_ROLE[panelKey],
+    ...(cliName ? { cliName } : {}),
+    ...(model ? { model } : {}),
     bundleId: project.ID,
     projectId: project.ID,
     bundleTitle: title,

@@ -189,11 +189,15 @@ a {
   text-decoration: none;
 }
 
-/* スクロールバー */
+/* スクロールバー
+   溝（track）と角（corner）は透明にして、そのパネルの地色を見せる。地色はパネルごとに違い
+   （明るいコンテンツ地色・暗いテーマ色）、溝に色を置くと帯だけ色が違って見えるため。
+   つまみは明るい地色でも暗い地色でも見える半透明の灰色にする。 */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: var(--bg-secondary); }
-::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.45); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(128, 128, 128, 0.7); }
 
 /* ── カスタムツールチップ ─────────────────────────────────── */
 /* [data-tip] を持つ要素に対して暗い色のツールチップを表示する */

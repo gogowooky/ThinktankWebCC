@@ -30,7 +30,7 @@ import {
 import { HARNESS_STATUS_FIELD, addProjectTargets, projectHarnessIds, projectTargetIds } from '../../utils/thinkFormat';
 import type { PanelRoleKey } from '../../../shared/domainProfile';
 import { NO_MODEL, selectionFor, type AiChatProviderName } from '../aiChatModelStatus';
-import { ensureRoleWorks, parseAiConditions, type HarnessCliName } from './harnessRoles';
+import { ensureRoleWorks, resolveProjectAi, type HarnessCliName } from './harnessRoles';
 import { collectReviewMaterial, isReviewProject } from './harnessReview';
 import { MAX_RECEIPT_CHOICES, formatHarnessReceipt } from './harnessReceipt';
 import type { HostTiming } from '../../../shared/harnessTiming';
@@ -283,11 +283,7 @@ export async function runHarnessTurn(options: RunHarnessTurnOptions): Promise<Ha
   const dateTime = formatLocalDateTime(now());
   const statusBefore = status.Content;
   const writableIds = [log.ID, status.ID, decision.ID];
-  const condAi = parseAiConditions(ctx.settings);
-  const cliName = condAi.cli ?? options.cliName;
-  // パネルのモデルはパネルの CLI 用。# setting で別の CLI を指定したときに渡すと、
-  // 例えば claude に gemini のモデル名を渡してしまう（harnessTeam の役割と同じ扱い）
-  const requestedModel = condAi.model ?? (condAi.cli && condAi.cli !== options.cliName ? undefined : options.model);
+  const { cliName, model: requestedModel } = resolveProjectAi(ctx.settings, options);
   const panelRole = options.panelRole ?? 'Seeds';
   const payload = (message: string, requestId: string) => ({
     requestId,

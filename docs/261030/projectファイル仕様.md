@@ -149,6 +149,9 @@ projectファイルに組み込まれた Think の metadata に、親となる p
   snapshot が無いファイルは「比較できない」と添えて現在の内容を渡す。差分の無いファイルは名前だけを渡す。
 - AI に渡す文字数は1ファイル 6,000 字・全体 200,000 字まで。超えた分は省略したと書いて渡す。
 - AI は既存の AI CLI 呼び出し（PC版は IPC、Web版は PC連携の中継の `ai.conversation`）。
+- 使う AI CLI とモデルはハーネスと同じ決め方（`resolveProjectAi`）。`# setting` の「AI:」「モデル:」を優先し、
+  無ければそのパネルの Default AI（AIChat のフッターで選んだもの）を使う。`# setting` で別の CLI を指定したときは
+  パネルのモデルを渡さない。パネルの AI がハーネスで使えない（GNB・Local）ときは指定せず、PC 側の既定の AI CLI に任せる。
 
 ### 書き込み先と書き込み方
 

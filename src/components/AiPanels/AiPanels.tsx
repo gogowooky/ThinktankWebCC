@@ -19,6 +19,8 @@ import {
   PROJECT_SUMMARIES, SUMMARY_KIND_OF_PANEL, findSummaryAiView, generateProjectSummary,
   type ProjectSummaryProgress, type SummaryPanelKey,
 } from '../../services/projectSummary';
+import { resolveHarnessCliFromProvider } from '../../services/harness/harnessRun';
+import { providerNameOfPanel } from './HarnessAiLabel';
 import { aiWorkVersionsAvailable } from '../../services/harness/aiWorkVersions';
 import { AiWorkVersionsDialog } from './AiWorkVersionsDialog';
 import { findHarnessAiWork } from '../../services/harness/harnessAiWork';
@@ -76,6 +78,15 @@ function progressText(label: string, progress: ProjectSummaryProgress | null): s
   return `${label}: AIViewファイルへの書き込みを確かめています…`;
 }
 
+/**
+ * 要約に使うパネルの Default AI。ハーネスで使えない AI（GNB・Local）のときは指定せず、
+ * # setting に「AI:」が無ければ PC 側の既定の AI CLI に任せる
+ */
+function summaryPanelAi(app: TTApplication, panelKey: SummaryPanelKey) {
+  try { return resolveHarnessCliFromProvider(providerNameOfPanel(app, panelKey)); }
+  catch { return undefined; }
+}
+
 async function runSummaryJob(panelKey: SummaryPanelKey, projectId: string) {
   const app = TTApplication.Instance;
   const kind = SUMMARY_KIND_OF_PANEL[panelKey];
@@ -86,7 +97,7 @@ async function runSummaryJob(panelKey: SummaryPanelKey, projectId: string) {
   const seconds = () => Math.round((Date.now() - job.startedAt) / 1000);
   try {
     const result = await generateProjectSummary({
-      kind, panelKey, vault: app.Models.Vault, projectId,
+      kind, panelKey, vault: app.Models.Vault, projectId, panelAi: summaryPanelAi(app, panelKey),
       onProgress: progress => { job.progress = progress; notifyJobs(); },
     });
     job.outcome = result.writtenBy === 'ai'

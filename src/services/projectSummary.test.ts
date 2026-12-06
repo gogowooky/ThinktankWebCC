@@ -184,3 +184,32 @@ it('依頼文: 全体で 200,000 字を超える分は省略したと書く', ()
   expect(message).toMatch(/（文字数の上限のため \d+ 件は省略しました）/);
   expect(message.length).toBeLessThan(210_000);
 });
+
+it('AI は # setting の「AI:」「モデル:」を使い、無ければパネルの Default AI を使う（ハーネスと同じ決め方）', async () => {
+  const { project } = await setupProject();
+  const payloadOf = (fn: ReturnType<typeof vi.fn>, n: number) => (fn.mock.calls[n] as unknown as [Record<string, unknown>])[0];
+  const requestReply = vi.fn(async () => ({ reply: '- 要約' }));
+  const run = (panelAi?: { cliName?: 'claude' | 'codex' | 'antigravity'; model?: string }) => generateProjectSummary({
+    kind: 'current', panelKey: 'seeds', vault, projectId: project.ID, requestReply, now: OCT31, aiWriteWaitMs: 0,
+    ...(panelAi ? { panelAi } : {}),
+  });
+
+  await run({ cliName: 'claude', model: 'claude-opus-5-5' });
+  expect(payloadOf(requestReply, 0)).toMatchObject({ cliName: 'claude', model: 'claude-opus-5-5' });
+
+  project.Content = project.Content.replace(/# setting\n[^\n]*/, '# setting\nAI: gemini\nモデル: gemini-2.5-pro');
+  await run({ cliName: 'claude', model: 'claude-opus-5-5' });
+  expect(payloadOf(requestReply, 1)).toMatchObject({ cliName: 'antigravity', model: 'gemini-2.5-pro' });
+
+  // 別の CLI を指定したときは、パネルのモデル（パネルの CLI 用）を渡さない
+  project.Content = project.Content.replace(/# setting\nAI: gemini\nモデル: gemini-2.5-pro/, '# setting\nAI: gemini');
+  await run({ cliName: 'claude', model: 'claude-opus-5-5' });
+  expect(payloadOf(requestReply, 2).cliName).toBe('antigravity');
+  expect(payloadOf(requestReply, 2)).not.toHaveProperty('model');
+
+  // どちらも無ければ指定せず、PC 側の既定の AI CLI に任せる
+  project.Content = project.Content.replace(/# setting\nAI: gemini/, '# setting\n');
+  await run();
+  expect(payloadOf(requestReply, 3)).not.toHaveProperty('cliName');
+  expect(payloadOf(requestReply, 3)).not.toHaveProperty('model');
+});

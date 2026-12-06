@@ -68,6 +68,19 @@ export function parseAiConditions(text: string): { cli?: HarnessCliName; model?:
   return { ...(cli ? { cli } : {}), ...(model ? { model } : {}) };
 }
 
+/**
+ * projectファイルの # setting とパネルの Default AI から、AI CLI に渡す cliName・model を決める。
+ * # setting の「AI:」「モデル:」を優先する。パネルのモデルはパネルの CLI 用なので、
+ * # setting で別の CLI を指定したときは渡さない（例えば claude に gemini のモデル名を渡してしまう）
+ */
+export function resolveProjectAi(settingsText: string, panel: { cliName?: HarnessCliName; model?: string } = {})
+  : { cliName?: HarnessCliName; model?: string } {
+  const cond = parseAiConditions(settingsText);
+  const cliName = cond.cli ?? panel.cliName;
+  const model = cond.model ?? (cond.cli && cond.cli !== panel.cliName ? undefined : panel.model);
+  return { ...(cliName ? { cliName } : {}), ...(model ? { model } : {}) };
+}
+
 /** 役割の AIWork を読む。役割でなければ null */
 export function readRole(think: TTThink): HarnessRole | null {
   const name = think.ContentType === 'aiview' ? roleNameOf(think.Name) : null;

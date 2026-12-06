@@ -113,6 +113,20 @@ it('ボタンで要約を作り、AIViewファイルを表示する。アプリ�
   expect(host.querySelector('[role="alert"]')?.textContent).toBe('実績要約を作成できませんでした: AI CLI が見つかりません');
 });
 
+it('要約にはパネルの Default AI を渡す。ハーネスで使えない AI のときは指定しない', async () => {
+  add(PROJECT, 'project', '計画\n=\n# AIまとめ');
+  TTApplication.Instance.SeedsPanel.OpenProject(PROJECT);
+  generate.mockImplementation(async () => { throw new Error('stop'); });
+  TTUIStateManager.instance.applyProperty('SeedsPanel.AIChat.ModelName', 'Gemini');
+  await show('seeds');
+  await act(async () => { host.querySelector<HTMLButtonElement>('[data-tip="現状要約"]')!.click(); });
+  expect(generate).toHaveBeenLastCalledWith(expect.objectContaining({ panelAi: expect.objectContaining({ cliName: 'antigravity' }) }));
+
+  TTUIStateManager.instance.applyProperty('SeedsPanel.AIChat.ModelName', 'GNB');
+  await act(async () => { host.querySelector<HTMLButtonElement>('[data-tip="現状要約"]')!.click(); });
+  expect(generate).toHaveBeenLastCalledWith(expect.objectContaining({ panelAi: undefined }));
+});
+
 it('作成中はリボンの下に段階と経過秒数を出し、サブパネルを切り替えて戻っても続きを表示する', async () => {
   add(PROJECT, 'project', '計画\n=\n# AIまとめ');
   TTApplication.Instance.ThinktankPanel.OpenProject(PROJECT);
