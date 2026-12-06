@@ -403,6 +403,13 @@ projectファイルに組み込まれた Think の metadata に、親となる p
     `harnessIntake.state` は `created`）。
   - 作った project を Seeds（Thinktank の AIChat から始めたときは Thinktank）にロードし、`firstRequest`（無ければ「「{名前}」を始めてください。」）を
     最初の発言としてハーネスを始める（chat の発言として始めるので `# 状態` は「進行中」になる）。
+- 相談への入口（`AiChatPanel.tsx`）:
+  - ハーネスの project でない project（`# 規約` が無い）をロードした AIChat は、「AI と相談して、新しい project を作る」ボタンを出す。
+    押すとそのパネルの project を外し、AIChat が相談になる（続いている相談があればその続き）。
+    その project のまま任せたいときは `# 規約`（目的・完了条件）を書く、と添える。
+  - ハーネスの project の AIChat のリボンにも「新しい相談」を置き、同じく project を外して相談にする。
+- 確かめ方: 実機は `docs/261206/ハーネス動作チェック手順（小）.md`、自動テストは `e2e/intake.spec.ts`
+  （AI CLI の代わりにメインプロセスの `ai:conversation` を差し替え、相談 → 選択肢 → 案のカード → 作成 → 最初の実行までを見る）。
 
 ### 6.9 走り出したあとの project の変更も会話で（2026-12-06）
 

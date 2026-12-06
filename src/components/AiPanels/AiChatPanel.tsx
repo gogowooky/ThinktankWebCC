@@ -229,11 +229,20 @@ export function AiChatPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
   // project が無ければ相談から始める（AI が project の案を作る）
   if (!isProject) return <IntakeChatPanel panelKey={panelKey} />;
   if (!ready) return <div className="ai-panel">読み込み中…</div>;
+  // project の外し方は Thinktank と Seeds で違い、Working・Harvest は Seeds のものを使う
+  const startConsult = () => {
+    if (panelKey === 'thinktank') app.ThinktankPanel.ClearProject();
+    else app.SeedsPanel.ClearProject();
+  };
+
   if (!harness) {
     return (
-      <div className="ai-panel">
-        この projectファイルは AIハーネスを使っていません。projectファイルに「# 規約」（目的・ゴール・完了条件）を書くと、
-        ここから AI に仕事を任せられます。
+      <div className="ai-panel ai-chat__not-harness">
+        <p>この project は、まだ AI に任せる形になっていません。</p>
+        <button type="button" className="ai-chat__consult" onClick={startConsult}>AI と相談して、新しい project を作る</button>
+        <p className="ai-chat__not-harness-note">
+          この project のまま任せるときは、projectファイルに「# 規約」（目的・完了条件）を書きます。
+        </p>
       </div>
     );
   }
@@ -284,6 +293,8 @@ export function AiChatPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
         <span className="ai-chat__title" data-tip={title}>{title}</span>
         <span className="ai-chat__state">［{state}］</span>
         <div className="menu-ribbon__spacer" />
+        <button type="button" className="menu-ribbon__btn" onClick={startConsult}
+          data-tip="この project を閉じて、別の仕事を AI に相談する（相談から新しい project を作る）" data-tip-side="left">新しい相談</button>
         {running && (
           <button className="menu-ribbon__btn menu-ribbon__btn--icon" onClick={stop}
             data-tip="今の実行が終わったら止める（状態を保留にする）" data-tip-side="left" aria-label="止める">

@@ -257,3 +257,32 @@
 .ai-chat *::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.22); border-radius: 4px; }
 .ai-chat::-webkit-scrollbar-thumb:hover,
 .ai-chat *::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,0.38); }
+
+/* ハーネスを使っていない project のときの案内。相談から始める導線を目立たせる */
+.ai-chat__not-harness {
+  opacity: 1;
+  user-select: text;
+}
+
+.ai-chat__not-harness p {
+  margin: 0;
+  opacity: 0.7;
+}
+
+.ai-chat__consult {
+  cursor: pointer;
+  padding: 5px 14px;
+  border: 1px solid rgb(46 125 50 / 0.6);
+  border-radius: 12px;
+  background: rgb(46 125 50 / 0.15);
+  color: inherit;
+  font-weight: 600;
+}
+
+.ai-chat__consult:hover {
+  background: rgb(46 125 50 / 0.25);
+}
+
+.ai-chat__not-harness-note {
+  font-size: 0.9em;
+}

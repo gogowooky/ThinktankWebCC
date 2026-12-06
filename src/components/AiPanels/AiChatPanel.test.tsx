@@ -63,12 +63,26 @@ it('開き直したprojectの直近の計測を秒で表示し、JSON保存を�
   } finally { localStorage.removeItem(key); }
 });
 
-it('ハーネスを使っていない project では、# 規約 を書く案内だけを出す', async () => {
+it('ハーネスを使っていない project では相談から始める導線を出し、押すと project を外して相談になる', async () => {
   add(PROJECT, 'project', '計画\n=\n# 状態\n未着手');
   TTApplication.Instance.SeedsPanel.OpenProject(PROJECT);
   await show();
   expect(host.textContent).toContain('「# 規約」');
   expect(host.querySelector('textarea')).toBeNull();
+  await act(async () => { host.querySelector<HTMLButtonElement>('.ai-chat__consult')!.click(); });
+  expect(TTApplication.Instance.SeedsPanel.ProjectID).toBe('');
+  expect(host.textContent).toContain('新しい相談');
+  expect(host.querySelector('textarea')).not.toBeNull();
+});
+
+it('ハーネスの project でも、リボンの「新しい相談」で project を外して相談を始められる', async () => {
+  add(PROJECT, 'project', '計画\n=\n# 状態\n待機\n# 規約\n目的: x');
+  TTApplication.Instance.SeedsPanel.OpenProject(PROJECT);
+  await show();
+  const button = [...host.querySelectorAll<HTMLButtonElement>('.ai-view__ribbon button')].find(b => b.textContent === '新しい相談')!;
+  await act(async () => { button.click(); });
+  expect(TTApplication.Instance.SeedsPanel.ProjectID).toBe('');
+  expect(host.textContent).toContain('AI に任せたいことを、ふだんの言葉で書いてください。');
 });
 
 it('chat の会話と status を表示し、発言を送るとループを始める', async () => {
