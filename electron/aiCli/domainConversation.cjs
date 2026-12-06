@@ -80,7 +80,7 @@ async function executeDomainConversation(params, timing) {
     ? params.harness.writableIds.filter((id) => shared.isSafeThinkId(String(id)))
     : null;
   const harnessHost = baseMcpHost && harnessWritableIds
-    ? new RecordingMcpHost(baseMcpHost, { writableIds: harnessWritableIds })
+    ? new RecordingMcpHost(baseMcpHost, { writableIds: harnessWritableIds, allowCreate: params.harness.allowCreate !== false })
     : null;
   const activeMcpHost = harnessHost || baseMcpHost;
   const promptText = shared.buildConversationPrompt({

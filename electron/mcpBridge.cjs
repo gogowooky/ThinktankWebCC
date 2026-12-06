@@ -392,9 +392,10 @@ class ThinktankMcpHost {
 class RecordingMcpHost extends ThinktankMcpHost {
   /**
    * @param {ThinktankMcpHost} base
-   * @param {{ writableIds?: string[] }} [options]
+   * @param {{ writableIds?: string[], allowCreate?: boolean }} [options]
    *   writableIds を渡すと、既存 Think の更新はその ID だけに限る（AIハーネスで記録を書く AIWork）。
    *   規約上の約束ではなく仕組みで守るため、AI がほかの Think を書き換えようとしても拒否する。
+   *   allowCreate: false で新規作成も拒否する（project を作る前の相談は、読むだけにするため）。
    */
   constructor(base, options = {}) {
     super({
@@ -403,6 +404,7 @@ class RecordingMcpHost extends ThinktankMcpHost {
       onRecordMutated: base.onRecordMutated,
     });
     this.writableIds = Array.isArray(options.writableIds) ? new Set(options.writableIds.map(String)) : null;
+    this.allowCreate = options.allowCreate !== false;
     this.recorded = {
       createdThinkIds: [],
       updatedThinkIds: [],
@@ -435,6 +437,9 @@ class RecordingMcpHost extends ThinktankMcpHost {
   }
 
   async createThink(params) {
+    if (!this.allowCreate) {
+      throw createCodedError('PERMISSION_DENIED', 'この依頼では Think を作れません（読むだけの依頼です）。');
+    }
     const meta = await super.createThink(params);
     this._pushUnique(this.recorded.createdThinkIds, meta.thinkid);
     return meta;

@@ -57,3 +57,16 @@ it('writableIds を渡さなければ従来どおり制限しない', async () =
   const res = await update(host, 3, PROFILE, '更新');
   expect(res.result.isError).toBeUndefined();
 });
+
+it('allowCreate: false では新規作成も PERMISSION_DENIED で拒否する（相談は読むだけ）', async () => {
+  const host = new RecordingMcpHost(new ThinktankMcpHost({ vaultEngine }), { writableIds: [], allowCreate: false });
+  const before = vaultEngine.listMeta().length;
+  const res = await handleMcpJsonRpcMessage({
+    jsonrpc: '2.0', id: 4, method: 'tools/call',
+    params: { name: 'thinktank_create_think', arguments: { title: 'メモ', body: '本文' } },
+  }, host);
+  expect(res.result.isError).toBe(true);
+  expect(res.result.content[0].text).toContain('PERMISSION_DENIED');
+  expect(vaultEngine.listMeta().length).toBe(before);
+  expect(host.recorded.createdThinkIds).toEqual([]);
+});

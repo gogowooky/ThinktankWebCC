@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.23 feat: 相談から project を作るエンジンを追加（聞き取り・案の確認・project の作成）
+
+- 日付: 2026-12-06
+
+- 相談の1往復（harnessIntake）: AI が聞き取り役になり、応答の JSON で聞きたいこと（intake）と project の案（projectDraft）を返す。会話は「新しい相談｜chat」に残し、案は chat の metadata に置く。
+- 案の確認と作成（harnessIntakeCreate）: 無い材料・使えない種別・読めない定刻・候補に無い見通しを外し、root の下に projectファイルを作って # 規約・# 条件・# 対象・# setting へ書き分ける。相談の chat をその project の chat として引き継ぐ。
+- MCP の RecordingMcpHost に allowCreate: false を足し、相談中は既存 Think の更新も新規作成も拒否する（読むだけ）。
+- 計画書（docs/261206/相談からproject作成_計画.md）とテストを追加。
+
 ### v2.7.22 feat: AI が html の Think を作れるようにし、ハーネスに # 対象 の書き換えを許す
 
 - 日付: 2026-12-06
