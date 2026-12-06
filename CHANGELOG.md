@@ -5,6 +5,10 @@
 ### v2.7.26 feat: ハーネスでない project の AIChat から相談へ入れるようにし、相談の e2e と手順を整える
 
 - 日付: 2026-12-06
+- デプロイ日: 2026-12-06（JST）
+- デプロイ対象コミット: 31ba9d0
+- 公開先: [Firebase Hosting / thinktankweb-483408](https://thinktankweb-483408.web.app)
+- デプロイ結果: 公開 URL の HTTP 200 と配信 JavaScript の SHA-256 がビルド成果物と一致することを確認。Windows 用 `Thinktank Setup 2.7.26.exe`（約100MB）を作成し、配布メタデータの SHA-512 と照合した。
 
 - ハーネスでない project の AIChat に「AI と相談して、新しい project を作る」ボタンを出し、押すと project を外して相談にする。ハーネスの AIChat のリボンにも「新しい相談」を置く。
 - e2e/intake.spec.ts を追加。ai:conversation を差し替え、相談 → 選択肢 → 案のカード → 作成 → 最初の実行までを確かめる。
