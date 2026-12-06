@@ -20,7 +20,7 @@ const VALID_PROMOTION_TYPES: ReadonlySet<PromotionTargetType> = new Set([
   'learning',
 ]);
 
-export type CreateCategory = 'memo' | 'aiview' | 'task' | 'links' | 'table';
+export type CreateCategory = 'memo' | 'aiview' | 'task' | 'links' | 'table' | 'html';
 
 export const VALID_CREATE_CATEGORIES: ReadonlySet<CreateCategory> = new Set([
   'memo',
@@ -28,6 +28,7 @@ export const VALID_CREATE_CATEGORIES: ReadonlySet<CreateCategory> = new Set([
   'task',
   'links',
   'table',
+  'html',
 ]);
 
 export function clampLimit(raw: unknown, defaultLimit = 50, maxLimit = 200): number {

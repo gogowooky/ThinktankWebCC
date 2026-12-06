@@ -219,6 +219,19 @@ describe('MCP interface for kinako (spec chapters 7, 8, 10)', () => {
       const bad = await callTool(host, 'thinktank_create_think', { title: 'x', projectIds: [PROJECT_A, '../x'] });
       expect(bad.payload.error.code).toBe('INVALID_ID');
     });
+
+    it('creates an HTML Think and lists it in the project as [html:ID]', async () => {
+      const host = new ThinktankMcpHost({ vaultEngine });
+      const html = '<!doctype html>\n<html><body><h1>今日のタスク</h1></body></html>';
+      const res = await callTool(host, 'thinktank_create_think', {
+        title: 'タスクトラッカー', body: html, category: 'html', projectId: PROJECT_A,
+      });
+      const id = res.payload.created.thinkid as string;
+      const rec = vaultEngine.getRecord(id);
+      expect(rec.meta.category).toBe('html');
+      expect(rec.body).toBe(html);
+      expect(vaultEngine.getRecord(PROJECT_A).body).toContain(`[html:${id}]`);
+    });
   });
 
   describe('HTTP transport (3.3)', () => {

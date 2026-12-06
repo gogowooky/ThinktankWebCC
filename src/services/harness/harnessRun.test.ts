@@ -71,7 +71,7 @@ it('harness.state を読む（無い・不正なら null）', () => {
   expect(readHarnessDirective(undefined)).toBeNull();
 });
 
-it('1回の実行: AIWork と chat を用意し、書き込みを3つの AIWork に限って依頼し、会話と関連情報を残す', async () => {
+it('1回の実行: AIWork と chat を用意し、書き込みを3つの AIWork と # 対象 に限って依頼し、会話と関連情報を残す', async () => {
   const project = await setupProject();
   const requestReply = aiWrites(project, { question: '主催者に確認してよいですか' });
   const result = await runHarnessTurn({ vault, projectId: project.ID, userMessage: '始めて', requestReply, now: NOW, aiWriteWaitMs: 0 });
@@ -79,7 +79,8 @@ it('1回の実行: AIWork と chat を用意し、書き込みを3つの AIWork 
   const ids = ['log', 'status', 'decision'].map(f => firstHarnessId(project.Content, f as 'log'));
   expect(ids.every(Boolean)).toBe(true);
   const payload = (requestReply.mock.calls[0] as unknown as [Record<string, unknown>])[0];
-  expect(payload.harness).toEqual({ writableIds: ids });
+  const memoId = parseProject(project.Content).ids.find(id => vault.GetThink(id)?.ContentType === 'memo');
+  expect(payload.harness).toEqual({ writableIds: [...ids, memoId] });
   expect(payload.projectId).toBe(project.ID);
   const message = String(payload.userMessage);
   expect(message).toContain('決まったことは冒頭に書く');
@@ -295,4 +296,34 @@ it('# setting が AI だけを指定してパネルと別の CLI なら、パネ
   });
   const payload2 = (req2.mock.calls[0] as unknown as [Record<string, unknown>])[0];
   expect(payload2.model).toBe('sonnet');
+});
+
+it('# 対象 の書き換え: project・chat は書かせず、書かせるものは依頼文で示し、書き換えの前にスナップショットを残す', async () => {
+  const project = await setupProject();
+  const memoId = parseProject(project.Content).ids.find(id => vault.GetThink(id)?.ContentType === 'memo')!;
+  const child = await vault.CreateProjectFromIds([]);
+  const talk = await vault.CreateBlankThink('chat', '別の会話');
+  talk.Content = '別の会話\n本文'; await talk.SaveContent();
+  project.Content = project.Content.replace('# 対象\n', `# 対象\n[project:${child.ID}]: 子\n[chat:${talk.ID}]: 別の会話\n`);
+  await project.SaveContent();
+
+  const snapshots = { getSnapshot: vi.fn(async () => null), createSnapshot: vi.fn(async () => undefined) };
+  Object.assign(storage, { supportsSnapshots: true, ...snapshots });
+  try {
+    const requestReply = aiWrites(project);
+    await runHarnessTurn({ vault, projectId: project.ID, userMessage: '始めて', requestReply, now: NOW, aiWriteWaitMs: 0 });
+    const payload = (requestReply.mock.calls[0] as unknown as [Record<string, unknown>])[0];
+    const writable = (payload.harness as { writableIds: string[] }).writableIds;
+    expect(writable).toContain(memoId);
+    expect(writable).not.toContain(child.ID);
+    expect(writable).not.toContain(talk.ID);
+    const message = String(payload.userMessage);
+    expect(message).toContain(`[memo:${memoId}] 会議メモ（書き換え可）`);
+    expect(message).toContain(`[chat:${talk.ID}] 別の会話\n`);
+    expect(message).toContain('「（書き換え可）」と付いた Think');
+    expect(snapshots.createSnapshot).toHaveBeenCalledWith(memoId);
+    expect(snapshots.createSnapshot).not.toHaveBeenCalledWith(talk.ID);
+  } finally {
+    Object.assign(storage, { supportsSnapshots: false });
+  }
 });

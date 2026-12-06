@@ -282,7 +282,13 @@ export async function runHarnessTurn(options: RunHarnessTurnOptions): Promise<Ha
   const runId = newRunId();
   const dateTime = formatLocalDateTime(now());
   const statusBefore = status.Content;
-  const writableIds = [log.ID, status.ID, decision.ID];
+  // # 対象 の書き換え可の Think も書かせる。前の版へ戻せるよう、書き換えの前にスナップショットを残す
+  const writableTargets = ctx.targets.filter(t => t.writable && ![log.ID, status.ID, decision.ID].includes(t.id));
+  await Promise.all(writableTargets.map(t => {
+    const think = vault.GetThink(t.id);
+    return think ? snapshotBeforeWrite(think) : false;
+  }));
+  const writableIds = [log.ID, status.ID, decision.ID, ...writableTargets.map(t => t.id)];
   const { cliName, model: requestedModel } = resolveProjectAi(ctx.settings, options);
   const panelRole = options.panelRole ?? 'Seeds';
   const payload = (message: string, requestId: string) => ({

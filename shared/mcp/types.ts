@@ -7,6 +7,7 @@
 import type { VaultThinkMeta } from '../vaultFormat';
 import type { DomainProfile, PromotionTargetType } from '../domainProfile';
 import type { CitationRef, PromotionCandidate, PromotedRecord, GateRecord } from '../operations';
+import type { CreateCategory } from './toolArgs';
 
 export const MCP_PROTOCOL_VERSION = '2024-11-05';
 export const MCP_SERVER_INFO = {
@@ -79,7 +80,7 @@ export interface McpProjectContextResult {
 export interface McpCreateThinkParams {
   title: string;
   body?: string;
-  category?: 'memo' | 'aiview' | 'task' | 'links' | 'table';
+  category?: CreateCategory;
   keywords?: string;
   relatedIds?: string;
   /** 後方互換用。projectIds と併用した場合は両方に登録する。 */

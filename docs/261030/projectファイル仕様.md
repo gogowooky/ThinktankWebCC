@@ -249,9 +249,13 @@ projectファイルに組み込まれた Think の metadata に、親となる p
   3. AI CLI は `# setting` の `AI:`・`モデル:` を優先し、無ければパネルの Default AI と AIモデル欄の先頭を使う。
      `AI:` だけを書いてパネルと別の CLI を指定したときは、パネルのモデルを渡さず CLI の既定モデルで動かす（2026-12-05）。
      AIChat の入力欄の最下行に使う AI を出し、`# setting` に無ければ押して Panel の AI を選び直せる（Pane の AIChat と同じ）。
-     AI CLI へは `harness: { writableIds: [log, status, decision] }` を付けて依頼する。MCP は既存 Think の更新をこの3つに限り、
-     ほかは `PERMISSION_DENIED` で拒否する（`electron/mcpBridge.cjs` の `RecordingMcpHost`）。作成・更新・拒否した Think は
-     応答の `harnessRecord` で返る。
+     AI CLI へは `harness: { writableIds: [log, status, decision, …# 対象の書き換え可の Think] }` を付けて依頼する。
+     MCP は既存 Think の更新をこれらに限り、ほかは `PERMISSION_DENIED` で拒否する（`electron/mcpBridge.cjs` の `RecordingMcpHost`）。
+     `# 対象` に直接載った Think のうち project・chat 以外が書き換え可（`isHarnessWritableTarget`。2026-12-06）。
+     依頼文の対象の一覧で「（書き換え可）」と示し、書き換える前にアプリがスナップショットを残す（前の版へ戻せる）。
+     `# 対象` が `*` のときも、書き換え可は名指しされた Think だけ。画面で未保存の編集中の Think は MCP が更新を拒否する。
+     作成・更新・拒否した Think は応答の `harnessRecord` で返る。
+     AI が作れる Think の種別は memo・table・links・task・aiview・html（html は2026-12-06。表示は閲覧専用で script・フォーム部品は除く）。
   4. log に「# [yyyy-MM-dd HH:mm] 実行 {実行ID}」の記録が無い、または status が空なら、一度だけ追加で依頼する。
      それでも log が無ければアプリが回答を log に残し、chat に「記録が不完全」と書く。
   5. log の今回の記録の末尾に、アプリが「関連chat・変更したThink・作成したThink・拒否したThink」を加える。

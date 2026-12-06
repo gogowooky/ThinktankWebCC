@@ -105,8 +105,8 @@ export interface HarnessContext {
   conditions: string;
   /** # setting（AI CLI・モデル・定刻）。AI には渡さず、アプリが使う */
   settings: string;
-  /** # 対象 の Think（本文は AI が MCP で読む） */
-  targets: Array<{ id: string; title: string; contentType: string }>;
+  /** # 対象 の Think（本文は AI が MCP で読む）。writable はハーネスが書き換えてよいもの */
+  targets: Array<{ id: string; title: string; contentType: string; writable: boolean }>;
   otherTargets: string[];
   profile: HarnessDocument | null;
   index: HarnessDocument | null;
@@ -143,6 +143,14 @@ export interface CollectHarnessContextInput {
   reviewMaterial?: string;
 }
 
+/**
+ * # 対象 に載った Think のうち、ハーネスが書き換えてよい種別か。
+ * project（構成が崩れる）と chat（会話の原本）は書き換えさせない
+ */
+export function isHarnessWritableTarget(contentType: string): boolean {
+  return !['project', 'bundle', 'chat'].includes(contentType);
+}
+
 export async function collectHarnessContext(input: CollectHarnessContextInput): Promise<HarnessContext> {
   const { vault, project, log, status, decision } = input;
   const lineage = await projectLineage(vault, project);
@@ -152,7 +160,7 @@ export async function collectHarnessContext(input: CollectHarnessContextInput): 
   });
   const targets = projectTargetIds(project.Content).flatMap(id => {
     const think = vault.GetThink(id);
-    return think ? [{ id, title: think.Name, contentType: think.ContentType }] : [];
+    return think ? [{ id, title: think.Name, contentType: think.ContentType, writable: isHarnessWritableTarget(think.ContentType) }] : [];
   });
   const targetText = readProjectSectionText(project.Content, '対象');
   const otherTargets = targetText.split(/\r?\n/).map(l => l.trim())
@@ -232,7 +240,7 @@ export function buildHarnessMessage(ctx: HarnessContext, opts: HarnessMessageOpt
   lines.push(`- 状態: ${ctx.state}`);
   if (ctx.conditions) lines.push(`- 条件:\n${ctx.conditions}`);
   lines.push(`- 対象（本文は thinktank_get_record で読む）: ${ctx.targets.length ? '' : 'なし'}`);
-  for (const t of ctx.targets) lines.push(`  - [${t.contentType}:${t.id}] ${t.title}`);
+  for (const t of ctx.targets) lines.push(`  - [${t.contentType}:${t.id}] ${t.title}${t.writable ? '（書き換え可）' : ''}`);
   for (const o of ctx.otherTargets) lines.push(`  - ${o}`);
   lines.push('');
   section(lines, `status（現在地） thinkid="${ctx.status.id}"`, ctx.status.body);
@@ -251,7 +259,9 @@ export function buildHarnessMessage(ctx: HarnessContext, opts: HarnessMessageOpt
   lines.push('');
 
   lines.push('# 記録の書き方（必ず守る）');
-  lines.push('書き換えてよいのは次の3つの AIWork だけです。ほかの Think を書き換えようとすると拒否されます。新しい成果物は thinktank_create_think で projectId を指定して作ってかまいません。');
+  lines.push('記録として書くのは次の3つの AIWork です。ほかに書き換えてよいのは、上の対象で「（書き換え可）」と付いた Think だけです（それ以外を書き換えようとすると拒否されます）。'
+    + '対象を書き換えるときは thinktank_get_record で本文と updatedAt を読み、thinktank_update_think（expectedVersion=updatedAt）で、変えない部分も含めた本文全体を渡し、何を変えたかを log に書く。'
+    + '新しい成果物は thinktank_create_think で projectId を指定して作ってかまいません。');
   lines.push(`1. log（thinkid="${ctx.log.id}"）: thinktank_get_record で本文と updatedAt を読み、thinktank_update_think（expectedVersion=updatedAt）で、タイトル行の直後に次の記録を加え、既存の記録はそのまま後ろに続ける。`);
   lines.push('```', `# [${opts.dateTime}] 実行 ${opts.runId}`, '（観点・判断と理由・エラーと対処。見出しは ## 以下）', '```');
   lines.push(`2. status（thinkid="${ctx.status.id}"）: フェーズ・直近の成果・未了・次の行動・期限を、今の状態に書き直す（1画面に収める）。`);
