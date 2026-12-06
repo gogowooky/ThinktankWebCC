@@ -5,6 +5,7 @@
  * docs/261122/AIハーネス実装計画.md §3.2
  */
 
+import { projectEditPromptLines } from './harnessProjectEdits';
 import type { TTVault } from '../../models/TTVault';
 import type { TTThink } from '../../models/TTThink';
 import {
@@ -282,6 +283,8 @@ export function buildHarnessMessage(ctx: HarnessContext, opts: HarnessMessageOpt
     lines.push('userQuote には今回の利用者の発言から、根拠になる部分をそのまま写す（言い換えない）。「今回だけ」「今日は」の指示は提案にしない。');
   }
   lines.push('');
+
+  lines.push(...projectEditPromptLines());
 
   lines.push('# チームで進める（あなたはまとめ役）');
   lines.push('観点が3つ以上、または対象が10件以上あるなど、分けたほうが確かな作業は、担当に任せてよい。担当は並行して動き、結果と根拠を返す（記録は書かない）。');

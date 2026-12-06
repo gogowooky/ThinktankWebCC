@@ -30,6 +30,7 @@ import { ChatComposer } from '../ThoughtSupport/ChatComposer';
 import { HarnessAiLabel, providerNameOfPanel } from './HarnessAiLabel';
 import { HarnessChatMessage, renderThinkReferences } from './HarnessChatMessage';
 import { IntakeChatPanel } from './IntakeChatPanel';
+import { ProjectEditProposals } from './ProjectEditProposals';
 import './AiChatPanel.css';
 import { lastHarnessTiming } from '../../services/harness/harnessTiming';
 import { formatHarnessTiming, type HarnessTimingReport } from '../../../shared/harnessTiming';
@@ -334,6 +335,7 @@ export function AiChatPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
           {decisionError && <div className="ai-chat__correction-error" role="alert">{decisionError}</div>}
         </div>
       )}
+      <ProjectEditProposals project={project} chat={chat} disabled={running} />
       <div className="ai-chat__messages" ref={listRef}>
         {messages.length === 0 && (
           <div className="ai-chat__empty">「始めて」と送るか、状態を「進行中」にして保存すると、AI が作業を始めます。</div>

@@ -404,6 +404,30 @@ projectファイルに組み込まれた Think の metadata に、親となる p
   - 作った project を Seeds（Thinktank の AIChat から始めたときは Thinktank）にロードし、`firstRequest`（無ければ「「{名前}」を始めてください。」）を
     最初の発言としてハーネスを始める（chat の発言として始めるので `# 状態` は「進行中」になる）。
 
+### 6.9 走り出したあとの project の変更も会話で（2026-12-06）
+
+利用者が projectファイルを開かなくても途中で方針を変えられるよう、AI が project の変更を提案し、承認したものだけをアプリが書く
+（`src/services/harness/harnessProjectEdits.ts`・`harnessProjectEditApply.ts`・`src/utils/projectEditFormat.ts`・
+`src/components/AiPanels/ProjectEditProposals.tsx`）。
+
+- AI は projectファイルを書き換えず、応答の JSON の `"projectEdits": [{ kind, value, userQuote, reason }]` で提案する（最大5件）。
+  依頼文に書き方を示す。「今後は」の働き方は従来の訂正の提案（`rules`）、この project そのものの中身の変更はこちら。
+
+  | kind | 画面の名前 | value | 書き先 |
+  |---|---|---|---|
+  | `title` | 名前 | 文字列 | 1行目 |
+  | `purpose` / `doneCriteria` / `approach` | やりたいこと / できあがりの目安 / 進め方 | 文字列 | `# 規約` の「目的:」「完了条件:」「進め方:」の行（無ければ末尾に加える。ほかの行は残す） |
+  | `conditions` | 守ること | 新しい一覧全体（配列） | `# 条件` を箇条書きで置き換える |
+  | `targetsAdd` / `targetsRemove` | 材料を足す / 外す | thinkid の配列 | `# 対象`（URL・パスの行と `*` は残す） |
+  | `schedule` | 定期実行 | 「毎日 08:00」など。空文字でやめる | `# setting` の「定刻:」の行（AI・モデルの行は残す） |
+
+- 採るのは、本人の発言の引用（`userQuote`）が今回の発言に含まれるものだけ。利用者の発言が無い回（自動で続けた回）は採らない。
+- 未決の提案は chat の metadata `harnessProjectEdits` に置き、受け取りの後ろに「project の変更の提案」として一覧を残す。
+  AIChat は提案を「承認」「見送る」のボタンで出す（訂正の提案と同じ並び）。
+- 承認すると projectファイルを書き換え、decision に「［project の変更］…（日付、根拠:「…」）」を加え、chat に結果を残す。
+  材料を足したときは配下の親子関係（metadata）もそろえる。projectファイルが編集中（未保存）のとき、定刻が読めないとき、
+  材料が Vault に無い・材料にできない種別のときは承認せず、提案は未決のまま残す。
+
 ## 7. 廃止した項目と互換
 
 - 廃止: `# ノートブック名`（2026-12-05）、`# 見通し` の自由記述、`# 状態` の `状態値：` 表記と `最終評価日：`、`# 出力先`、`# 評価内容`、`# 評価日時`、`[links:ID]` タグ、`# プロンプト`（2026-10-31 に現状把握用・進捗把握用・実績把握用の3つへ分割）。

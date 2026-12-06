@@ -24,6 +24,7 @@ import {
 import { snapshotBeforeWrite } from './aiWorkVersions';
 import { ensureRootHarness } from './harnessRoot';
 import { formatCorrectionsForChat, readCorrectionCandidates, stageCorrections } from './harnessCorrections';
+import { formatProjectEditsForChat, readProjectEditCandidates, stageProjectEdits } from './harnessProjectEdits';
 import {
   applyVerify, readBoard, readTeamDirective, readVerifyItems, writeBoard, type TeamDirective, type VerifyItem,
 } from './harnessBoard';
@@ -200,6 +201,8 @@ export interface HarnessTurnResult {
   chatId: string;
   /** 今回の訂正の提案（未承認） */
   correctionIds: string[];
+  /** 今回の project の変更の提案（未承認） */
+  projectEditIds: string[];
   /** delegate のときの分担（担当を動かすのはループ） */
   team: TeamDirective | null;
   /** 今回の成果物（# 対象 に載っているもの） */
@@ -358,10 +361,12 @@ export async function runHarnessTurn(options: RunHarnessTurnOptions): Promise<Ha
   const directive = readHarnessDirective(first.rawText);
   const candidates = readCorrectionCandidates(first.rawText, userMessage, review ? { evidenceIds: review.evidenceIds } : undefined);
   const corrections = stageCorrections(chat, project.ID, runId, candidates, now());
+  const projectEdits = stageProjectEdits(chat, project.ID, runId, readProjectEditCandidates(first.rawText, userMessage), now());
   const team = directive?.state === 'delegate' ? readTeamDirective(first.rawText) : null;
   const verified = await applyVerifyToBoard(vault, project, readVerifyItems(first.rawText));
   const deliverableIds = await keepDeliverables(vault, project, record.createdThinkIds);
-  const proposals = corrections.length ? `\n\n${formatCorrectionsForChat(corrections)}` : '';
+  const proposals = [formatCorrectionsForChat(corrections), formatProjectEditsForChat(vault, projectEdits)]
+    .filter(Boolean).map(text => `\n\n${text}`).join('');
   const verifiedNote = verified.length ? `\n\n共有ボードの検証: ${verified.map(v => `${v.id} → ${v.result}`).join('、')}` : '';
   const teamNote = team?.assignments.length ? `\n\n担当に任せます: ${team.assignments.map(a => `${a.role}（${a.task.slice(0, 40)}）`).join('、')}` : '';
   const incomplete = missing.length > 0 ? `\n\n（記録が不完全です: ${missing.join('・')} が書かれませんでした）` : '';
@@ -384,6 +389,7 @@ export async function runHarnessTurn(options: RunHarnessTurnOptions): Promise<Ha
   return {
     runId, directive, reply, model, recordComplete: missing.length === 0, logWrittenBy, record, chatId: chat.ID,
     correctionIds: corrections.map(c => c.id),
+    projectEditIds: projectEdits.map(e => e.id),
     team,
     deliverableIds,
   };

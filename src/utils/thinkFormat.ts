@@ -211,7 +211,7 @@ export function formatProjectTargetLine(item: ProjectTargetItem): string {
 }
 
 /** 行に書かれた Think 参照のタグ名とID。Think参照でなければ null */
-function projectThinkRef(line: string): { tag: string; id: string } | null {
+export function projectThinkRef(line: string): { tag: string; id: string } | null {
   const s = line.trim();
   const tagMatch = s.match(PROJECT_THINK_TAG_RE);
   if (tagMatch) return THINK_ID_RE.test(tagMatch[2]) ? { tag: tagMatch[1] ?? '', id: tagMatch[2] } : null;
@@ -227,7 +227,7 @@ function projectThinkRef(line: string): { tag: string; id: string } | null {
  * 空行は現在の項目値だけを終了し、その後の見出しは別項目として引き続き解析する。
  * 改名した見出しは、新名が無ければ旧名（PROJECT_LEGACY_HEADINGS）の見出しを使う。
  */
-function projectSectionRange(lines: string[], name: string): { start: number; end: number } | null {
+export function projectSectionRange(lines: string[], name: string): { start: number; end: number } | null {
   const legacy = PROJECT_LEGACY_HEADINGS[name];
   return headingRange(lines, name) ?? (legacy ? headingRange(lines, legacy) : null);
 }
