@@ -380,6 +380,30 @@ projectファイルに組み込まれた Think の metadata に、親となる p
 - AIView サブパネルは、ハーネスの project では `# status`（現在地）の AIWork を既定で表示し、リボンのボタンで要約（現状要約など）へ切り替えられる。
   利用者が見るものを「AIView の現在地（status）」と「AIChat の受け取り」の2つに絞るため。
 
+### 6.8 相談から project を作る（2026-12-06）
+
+利用者が見出しの書き分けを知らなくても頼めるよう、project をロードしていない AIChat は「相談」になる
+（`src/components/AiPanels/IntakeChatPanel.tsx`・`src/services/harness/harnessIntake.ts`・`harnessIntakeCreate.ts`。
+計画は `docs/261206/相談からproject作成_計画.md`）。
+
+- 相談の会話は chat ファイル（タイトル「新しい相談｜chat」、metadata `harnessIntake: { state: 'open' }`）に残す。続いている相談は、
+  `state` が `open` の chat のうち最も新しいもの。リボンの「相談をやめる」で `closed` にし、次は新しい chat で始める。
+- 発言1回につき AI を1回呼ぶ。AI は聞き取り役で、目的・できあがりの目安・成果物の形・材料・守ること・定期実行を聞く。
+  一度に聞くのは1〜2個で、選べるなら選択肢（`"intake": { question, choices }`）を付ける。選択肢は受け取りの形と同じ書き方で chat に残し、ボタンにする。
+- AI に渡すのは root の PROFILE、既にある project の一覧（新しい順に最大80件。似た project があれば勧めさせる）、直近の会話、前回の案。
+- 相談の依頼は `harness: { writableIds: [], allowCreate: false }` で、MCP が既存 Think の更新も新規作成も拒否する（読むだけ）。
+- AI は案を `"projectDraft": { title, outlook, purpose, doneCriteria, approach, conditions, targets, schedule, firstRequest }` で返す。
+  題名・目的・完了条件がそろったものだけを案とし、chat の metadata（`harnessIntake.draft`）に残す。
+- AIChat は案をカードで見せる（見出し名ではなく「やりたいこと」「できあがりの目安」「材料」などの言葉）。
+  アプリが案を確かめ、Vault に無い材料・project や chat の材料・読めない定刻・候補に無い見通しは外して、カードで知らせる（`checkProjectDraft`）。
+- 「この内容で始める」で、アプリが projectファイルを root の下に作る（`createProjectFromDraft`。AI は呼ばない）。
+  - `# 規約` に「目的:」「完了条件:」「進め方:」、`# 条件` に守ること（箇条書き）、`# 対象` に材料、`# setting` に「定刻:」を書く。
+    AI と モデルは書かない（パネルの Default AI を使う）。`# 状態` は「未着手」。
+  - 相談の chat を、タイトルを「{project名}｜chat」に直してその project の chat にする（`# AIView` と metadata `harnessChat`・`taskContext`。
+    `harnessIntake.state` は `created`）。
+  - 作った project を Seeds（Thinktank の AIChat から始めたときは Thinktank）にロードし、`firstRequest`（無ければ「「{名前}」を始めてください。」）を
+    最初の発言としてハーネスを始める（chat の発言として始めるので `# 状態` は「進行中」になる）。
+
 ## 7. 廃止した項目と互換
 
 - 廃止: `# ノートブック名`（2026-12-05）、`# 見通し` の自由記述、`# 状態` の `状態値：` 表記と `最終評価日：`、`# 出力先`、`# 評価内容`、`# 評価日時`、`[links:ID]` タグ、`# プロンプト`（2026-10-31 に現状把握用・進捗把握用・実績把握用の3つへ分割）。

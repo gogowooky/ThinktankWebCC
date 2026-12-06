@@ -3,6 +3,7 @@
  * AIChat サブパネル。ロード中の projectファイル（AIハーネス）の chat で、AI と対話し、作業の様子を見る。
  * 発言を送ると状態を「進行中」にしてループを始める（「始めて」もこの発言の一つ）。
  * AI が判断を求めると状態が「待機」になり、ここに質問が出るので返事を送る。
+ * project をロードしていなければ、相談（IntakeChatPanel）から project を作って始める。
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -28,6 +29,7 @@ import type { SummaryPanelKey } from '../../services/projectSummary';
 import { ChatComposer } from '../ThoughtSupport/ChatComposer';
 import { HarnessAiLabel, providerNameOfPanel } from './HarnessAiLabel';
 import { HarnessChatMessage, renderThinkReferences } from './HarnessChatMessage';
+import { IntakeChatPanel } from './IntakeChatPanel';
 import './AiChatPanel.css';
 import { lastHarnessTiming } from '../../services/harness/harnessTiming';
 import { formatHarnessTiming, type HarnessTimingReport } from '../../../shared/harnessTiming';
@@ -223,7 +225,8 @@ export function AiChatPanel({ panelKey }: { panelKey: SummaryPanelKey }) {
     }
   };
 
-  if (!isProject) return <div className="ai-panel">projectファイルがロードされていません。</div>;
+  // project が無ければ相談から始める（AI が project の案を作る）
+  if (!isProject) return <IntakeChatPanel panelKey={panelKey} />;
   if (!ready) return <div className="ai-panel">読み込み中…</div>;
   if (!harness) {
     return (

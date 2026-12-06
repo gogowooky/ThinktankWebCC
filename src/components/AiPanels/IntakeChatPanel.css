@@ -1,0 +1,77 @@
+/* 相談で AI が出した project の案。見出し名ではなく中身の言葉で見せる */
+.intake__card {
+  margin: 6px 0 8px;
+  padding: 8px 10px;
+  border: 1px solid rgb(46 125 50 / 0.45);
+  border-radius: 6px;
+  background: rgb(46 125 50 / 0.07);
+  font-size: calc(12px * var(--tt-font-scale, 1));
+}
+
+.intake__card-title {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.intake__rows {
+  margin: 0;
+}
+
+.intake__row {
+  display: grid;
+  grid-template-columns: 8.5em 1fr;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.intake__row dt {
+  opacity: 0.75;
+}
+
+.intake__row dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.intake__row ul,
+.intake__notices {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.intake__notices {
+  margin-top: 6px;
+  color: rgb(183 28 28);
+}
+
+.intake__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.intake__start {
+  cursor: pointer;
+  padding: 4px 14px;
+  border: 1px solid rgb(46 125 50 / 0.6);
+  border-radius: 12px;
+  background: rgb(46 125 50 / 0.15);
+  color: inherit;
+  font-weight: 600;
+}
+
+.intake__start:hover:not(:disabled) {
+  background: rgb(46 125 50 / 0.25);
+}
+
+.intake__start:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.intake__hint {
+  opacity: 0.75;
+}
