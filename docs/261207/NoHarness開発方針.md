@@ -19,9 +19,11 @@
 | D10 | 対象の制限は依頼文のお願いではなく仕組みで守る。MCP で読める範囲を絞る（今は書き換えと新規作成しか絞れない） | 2026-12-07 |
 | D11 | Seeds は project の Start（始める）、Harvest は Goal（終える）の操作を持つ。Seeds と Harvest は同じ project を扱う | 2026-12-07 |
 | D12 | Seeds は project の外を探さない。足りない情報を示唆するだけにし、ファイルの追加は人が行う（Thinktank Panel で検索したファイルの D&D、Web の link ファイルの追加など） | 2026-12-07 |
-| D13 | 各 AIChat で、AI は新しいファイルの作成も、対象のファイルの修正もしてよい（修正の書き方は §7 で決める） | 2026-12-07 |
+| D13 | 各 AIChat で、AI は新しいファイルの作成も、対象のファイルの修正もしてよい（履歴は D16） | 2026-12-07 |
 | D14 | 「project の材料」は、project の `# 対象` に載っているファイルとする | 2026-12-07 |
 | D15 | AIChat が新しく作ったファイルは、その会話の chat が所属する project の `# 対象` に自動で加える。どの project にも所属しない chat から作ったファイルは、どの project にも加えない | 2026-12-07 |
+| D16 | AI による修正の履歴は、本文に印を付けず、書き換え前のスナップショットに残す | 2026-12-07 |
+| D17 | ファイル（chat も、それ以外も）を開くとき、そのファイルが所属する project を確かめる | 2026-12-07 |
 
 ## 2. ファイルの表現の分担（D4）
 
@@ -82,14 +84,25 @@
 - 案: AIChat の依頼の仕方を変えたいときに、AIWork の設定で上書きできる余地を残す（初めからは作らない。D5 のとおり分け方の中心は対象と操作）。
 - 版の比較と戻し（`aiWorkVersions.ts`・`AiWorkVersionsDialog`）は設定の履歴としてそのまま使える。
 
-## 7. 決めること
+## 7. 修正の履歴（D16）
 
-1. 修正の書き方。利用者の案: ①行単位 ②元の行は消さず行頭に「（削除）」を付ける ③直した行をその次に書く。検討中の変更点:
-   - table は `; （削除）元の行` のコメント行にする（`tableFormat.ts` のコメント行。データ行として残さない）
-   - html は行の印を使わず、書き換え前の版で守る
-   - 足した行にも印（「（追加）」）を付け、受け入れる・戻すの操作で片付ける
-   - 印は AI に付けさせず、`RecordingMcpHost` が書き換えの前後を比べて付ける
-2. chat が複数の project の `# AIView` に載っているとき、作ったファイルをどの project に加えるか（まれなので、全部に加えるか、chat の metadata `taskContext.bundleId` の project に限るか）。
+- AI は対象のファイルを普通に書き換える。本文に「（削除）」などの印は付けない。
+- 書き換えの前に、アプリが必ずスナップショットを取る。今は AIWork とハーネスの書き換えのときだけ取っている（`src/services/harness/aiWorkVersions.ts` の `snapshotBeforeWrite`）。
+  AI の書き込みは MCP（`electron/mcpBridge.cjs` の `RecordingMcpHost`）を必ず通るので、そこで memo・table・html のどれでも取るようにする。
+- 版の比較と戻しの画面（`AiWorkVersionsDialog`）を、AIWork 以外のファイルにも使えるようにする。
+- 注意: ローカル運用モードのスナップショットは、Think ごとに1件しか残らない（`electron/vault/trashAndSnapshots.cjs` が毎回 `current.json` を上書きする）。
+  Firestore は取るたびに新しい文書を作るので履歴が残る。履歴をスナップショットに任せるなら、ローカル運用モードでも複数の版を残すように直す必要がある。
+
+## 8. ファイルの所属（D15・D17）
+
+- chat の所属: project ファイルの `# AIView` に載っている project。それ以外のファイルの所属: `# 対象` に載っている project。
+- 1つのファイルが複数の project に載っていることがある。開くときに所属を確かめる（D17）。
+- 今ある `metadata.parentProjectid`（`TTVaultProjects.ts` の `SyncParentProjectIds`）は「最初に組み込んだ project」を1つだけ記録するもので、複数の所属は表せない。
+
+## 9. 決めること
+
+1. 開いたファイルが複数の project に所属しているとき、どうするか（開くときに選ばせる・Seeds でロード中の project を優先する など）。
+2. 確かめた所属を何に使うか。chat なら、作ったファイルを加える先（D15）。chat 以外では、Working の AIChat の前提にする project（今の案は Seeds でロード中の project）をファイルの所属に合わせるか。
 3. AIView に複数のファイルがあるとき、どれを出すか（最新を出す・一覧から選ぶなど）。
 4. AIWork の設定ファイルの書式（D9 のとおり数は少ない見込み）。
 5. ハーネスのコード（`src/services/harness/`、`AiChatPanel.tsx` のハーネス表示、`harnessWatcher.ts` の `# 状態` との結びつきなど）を外す順番。
