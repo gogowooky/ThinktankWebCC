@@ -9,7 +9,8 @@ import type { ContentType } from '../types';
 import { StorageManager } from '../services/storage/StorageManager';
 import { PROJECT_TITLE_PLACEHOLDER, parseProject, projectTargetIds, serializeProject, updateProjectTargets } from '../utils/thinkFormat';
 import { fetchLinkTitle } from '../services/linkTitleService';
-import { createLinkFile, linkTargetKey, parseLinkFile, serializeLinkFile, type LinkSource } from '../utils/linkFormat';
+import { createLinkFile, linkTargetKey, serializeLinkFile, type LinkSource } from '../utils/linkFormat';
+import { linkTargetOfLinkContent } from '../../shared/linkTarget';
 import { emptyThinkValues, readThinkSupport, type ThinkSupportRecord } from '../../shared/contracts/thinkSupportRecord';
 import type { TaskSeed } from '../services/taskSeed';
 import { readTaskRelation, type TaskRelation } from '../services/taskRelation';
@@ -260,38 +261,64 @@ export abstract class TTVaultCreation extends TTVaultProjects {
     catch (error) { bundle.Content = previousContent; throw error; }
   }
 
-  /** 同じリンク先の linkファイルを探す。本文未読込のものは Metadata.linkTarget が無ければ読んで確かめる */
+  /**
+   * 同じリンク先（# Link の値）の linkファイルを、Vault の全 linkファイルから探す。
+   * 本文を読んであるものは本文で比べる。未読込のものは Metadata.linkTarget（リンク先の控え）で候補を絞り、
+   * 本文を読んで確かめる（控えが古いものを取り違えない）。控えの無い旧ファイルは本文を読んで確かめる。
+   */
   public async FindLinksThink(target: string): Promise<TTThink | undefined> {
     const key = linkTargetKey(target);
     if (!key) return undefined;
     const links = this.GetThinks().filter(t => t.ContentType === 'links');
-    const matches = (t: TTThink): boolean => {
-      if (!t.IsMetaOnly) {
-        const file = parseLinkFile(t.Content);
-        return !!file && linkTargetKey(file.link) === key;
-      }
-      const recorded = t.Metadata?.linkTarget;
-      return typeof recorded === 'string' && linkTargetKey(recorded) === key;
-    };
-    const found = links.find(matches);
-    if (found) return found;
+    const bodyMatches = (t: TTThink): boolean => linkTargetKey(linkTargetOfLinkContent(t.Content)) === key;
+    const loaded = links.find(t => !t.IsMetaOnly && bodyMatches(t));
+    if (loaded) return loaded;
+    const recorded = links.filter(t => t.IsMetaOnly && typeof t.Metadata?.linkTarget === 'string'
+      && linkTargetKey(t.Metadata.linkTarget) === key);
+    for (const t of recorded) {
+      await t.LoadContent().catch(() => undefined);
+      // 本文が読めなければ控えを信じる（重複を作るよりよい）
+      if (t.IsMetaOnly || bodyMatches(t)) return t;
+    }
     const unknown = links.filter(t => t.IsMetaOnly && typeof t.Metadata?.linkTarget !== 'string');
     // 一度に大量の本文取得を投げないよう、少しずつ読む
     const BATCH = 20;
     for (let i = 0; i < unknown.length; i += BATCH) {
       const batch = unknown.slice(i, i + BATCH);
       await Promise.all(batch.map(t => t.LoadContent().catch(() => undefined)));
-      const hit = batch.find(t => !t.IsMetaOnly && matches(t));
+      const hit = batch.find(t => !t.IsMetaOnly && bodyMatches(t));
       if (hit) return hit;
     }
     return undefined;
   }
 
+  /** リンク先ごとの、探してから作り終えるまでの処理。同じリンク先を続けて渡されても1件だけ作る */
+  private readonly _linkThinkRequests = new Map<string, Promise<{ think: TTThink; created: boolean }>>();
+
   /**
    * 1件の URL/パスをまとめた linkファイルを用意する（書式は utils/linkFormat.ts）。
    * 同じリンク先の linkファイルがあれば新しく作らずそれを返す（1リンク=1ファイル）。
+   * 探してから作り終えるまで（GAS へのタイトル問い合わせを含む）に同じリンク先が来ても、先の結果を使う。
    */
-  public async GetOrCreateLinksThink(source: LinkSource, pcName: string = '', bundleId?: string): Promise<{ think: TTThink; created: boolean }> {
+  public GetOrCreateLinksThink(source: LinkSource, pcName: string = '', bundleId?: string): Promise<{ think: TTThink; created: boolean }> {
+    const key = linkTargetKey(source.target);
+    const pending = key ? this._linkThinkRequests.get(key) : undefined;
+    if (pending) {
+      return pending.then(async ({ think }) => {
+        if (bundleId) await this._linkThinkToProject(bundleId, think.ID);
+        return { think, created: false };
+      });
+    }
+    const run = this._getOrCreateLinksThink(source, pcName, bundleId);
+    if (key) {
+      this._linkThinkRequests.set(key, run);
+      const release = () => { if (this._linkThinkRequests.get(key) === run) this._linkThinkRequests.delete(key); };
+      run.then(release, release);
+    }
+    return run;
+  }
+
+  private async _getOrCreateLinksThink(source: LinkSource, pcName: string, bundleId?: string): Promise<{ think: TTThink; created: boolean }> {
     const existing = await this.FindLinksThink(source.target);
     if (existing) {
       if (bundleId) await this._linkThinkToProject(bundleId, existing.ID);

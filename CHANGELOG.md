@@ -2,6 +2,33 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.29 fix: 初めての週次の見直しは、最も古いハーネス記録から7日以上たってから始める
+
+- 日付: 2026-12-07
+
+- 初めての週次の見直し（`maybeRunWeeklyReview`）は、ハーネスの最も古い記録（`firstActivityDate`）から7日以上たってから始めるように変更（使い始めの最初の project 直後に見直しの AI が動き出さないようにした）。
+- `harnessReview.test.ts` に使い始めからの経過日数の境界テストを追加し、相談から project を作る E2E（`e2e/intake.spec.ts`）でも週次の改善が始まらないことを確認。
+- `docs/261030/projectファイル仕様.md` の週次の見直しの起動条件を更新。
+
+### v2.7.28 feat: linkタグを作るとき、# Link が同じ既存の linkファイルを必ず使う
+
+- 日付: 2026-12-07
+
+- 未読込の linkファイルは控え（linkTarget）で候補を絞って本文の # Link で確かめ、控えが古いものを取り違えないようにした。
+- # Link を書き換えて保存したとき（画面・AI の更新とも）、控えも合わせて保存する。
+- 同じリンク先が続けて来ても（GAS へのタイトル問い合わせの待ち中でも）、linkファイルは1件だけ作る。
+- AI（MCP）の thinktank_create_think（category=links）も、同じ # Link があれば作らず既存を返す（reused: true）。
+- リンク先の読み方と比べ方を shared/linkTarget.ts にまとめ、画面と AI で同じものを使う。テストを追加。
+
+### v2.7.27 feat: AIセッションタグ [gemini:xxx] [claude:xxx] [chatgpt:xxx] [gnb:xxx] を追加
+
+- 日付: 2026-12-07
+
+- 値が名前なら Dictionary（ai_settings.<AI>.sessionid、GNB は notebookid）で ID を引き、そのセッション／Notebook を開く。ID の形式ならそのまま開く。URL・それ以外はトップページを開く。
+- [gemini:>] [gnb:>] は効かない ?q= をやめ、質問をクリップボードに入れてからトップを開く（入力欄に Ctrl+V で貼り付ける）。
+- 値が ThinkID でない [gnb:語] を、Web検索ではなく AIタグとして扱う。
+- 解析と開き先の決定を src/utils/aiTag.ts に分け、仕様を docs/261207/AIセッションタグ仕様.md に書く。テストを追加。
+
 ### v2.7.26 feat: ハーネスでない project の AIChat から相談へ入れるようにし、相談の e2e と手順を整える
 
 - 日付: 2026-12-06

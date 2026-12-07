@@ -16,3 +16,4 @@ export * from './firebaseAuth';
 export * from './mcpProtocol';
 export * from './kinakoRequest';
 export * from './harnessTiming';
+export * from './linkTarget';

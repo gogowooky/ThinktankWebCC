@@ -91,6 +91,8 @@ export function classifyTagSubTag(text: string): string {
     case 'chatgpt':
     case 'claude':
     case 'gpt':
+    // 値が ThinkID の [gnb:ID] は上の parseLinkTag で Link になる。それ以外は Notebook を開く
+    case 'gnb':
       return 'AI';
     default: return 'WebSearch';
   }

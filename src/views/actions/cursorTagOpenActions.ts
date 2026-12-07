@@ -13,6 +13,7 @@ import { TTUIStateManager } from '../TTUIStateManager';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { UNAVAILABLE_ACTIONS } from '../unavailableActions';
 import { cursorContentHelpers, classifyTagSubTag } from './cursorContentHelpers';
+import { AI_TAG_DICTIONARY_KEYS, AI_TAG_LABELS, parseAiTag, resolveAiTag } from '../../utils/aiTag';
 
 export function registerCursorTagOpenActions(app: TTApplication): void {
   const { getTextOnCursorSafe } = cursorContentHelpers(app);
@@ -51,30 +52,14 @@ export function registerCursorTagOpenActions(app: TTApplication): void {
 
   TTActions.Register({
     ActionID: 'TextEditor.CurrentEditor.DoOnCursorPos:AI:Open',
-    Description: '外部AI（Gemini/Claude/ChatGPT）へ接続します',
-    Completion: (item) => {
+    Description: '外部AI（Gemini/Claude/ChatGPT/GNB）の新規会話、または名前・IDで指定したセッション／Notebookを開きます',
+    Completion: async (item) => {
       try {
         const text = getTextOnCursorSafe();
-        if (!text || !text.startsWith('[') || !text.endsWith(']')) {
+        const tag = text ? parseAiTag(text) : null;
+        if (!tag) {
           item.Result = 'カーソル位置のテキストがAIタグではありません';
           return;
-        }
-        const inner = text.slice(1, -1);
-        const colonIdx = inner.indexOf(':');
-
-        let aiName = '';
-        if (colonIdx >= 0) {
-          const left = inner.slice(0, colonIdx).trim().toLowerCase();
-          const right = inner.slice(colonIdx + 1).trim().toLowerCase();
-          if (left === 'ai') {
-            aiName = right === '>' ? 'gemini' : right;
-          } else if (right === '>') {
-            aiName = left;
-          } else {
-            aiName = left;
-          }
-        } else {
-          aiName = inner.trim().toLowerCase();
         }
 
         // タグ以降の行テキストをsentenceとして取得
@@ -90,19 +75,28 @@ export function registerCursorTagOpenActions(app: TTApplication): void {
           }
         }
 
-        let url: string;
-        const q = sentence ? encodeURIComponent(sentence) : '';
-        if (aiName === 'gemini') {
-          url = q ? `https://gemini.google.com/app?q=${q}` : 'https://gemini.google.com/';
-        } else if (aiName === 'claude') {
-          url = q ? `https://claude.ai/new?q=${q}` : 'https://claude.ai/new';
-        } else if (aiName === 'chatgpt' || aiName === 'gpt') {
-          url = q ? `https://chatgpt.com/?q=${q}` : 'https://chatgpt.com/';
-        } else {
-          url = q ? `https://gemini.google.com/app?q=${q}` : 'https://gemini.google.com/';
+        const target = resolveAiTag(tag, sentence);
+        const label = AI_TAG_LABELS[target.service];
+        // 開いた画面へフォーカスが移ると書き込めないので、クリップボードは開く前に書く
+        let copied = false;
+        if (target.kind === 'query' && target.viaClipboard) {
+          try { await navigator.clipboard.writeText(target.query); copied = true; } catch { copied = false; }
         }
-        window.open(url, '_blank');
-        item.Result = `AI [${aiName || 'default'}] を開きました`;
+        window.open(target.url, '_blank');
+        // 質問文は履歴に残さないよう結果に載せない
+        if (target.kind === 'session') {
+          item.Result = `${label} の「${target.from === 'name' ? tag.value : target.id}」を開きました`;
+        } else if (target.kind === 'top') {
+          item.Result = target.reason === 'url'
+            ? `${label} のトップページを開きました（タグの値に URL は使えません）`
+            : `${label} のトップページを開きました（「${tag.value}」は Dictionary ${AI_TAG_DICTIONARY_KEYS[target.service]} に無く、IDの形式でもありません）`;
+        } else if (target.viaClipboard) {
+          item.Result = copied
+            ? `${label} を開きました。質問をクリップボードに入れたので、入力欄に貼り付けてください（Ctrl+V）`
+            : `${label} を開きました（質問をクリップボードに入れられませんでした）`;
+        } else {
+          item.Result = `${label} を開きました`;
+        }
       } catch (err) {
         item.Result = `[エラー] ${getErrorMessage(err)}`;
       }

@@ -76,19 +76,21 @@ test('project の無い AIChat で相談し、案のカードから project を�
   await card.locator('.intake__start').click();
 
   // 作った project に切り替わり（project の AIChat は Harvest 側に出る）、ハーネスが1回動いて利用者の返事を待つ
-  await expect(seeds.locator('.ai-chat.intake')).toHaveCount(0);
+  await expect(seeds.locator('.ai-chat.intake')).toHaveCount(0, { timeout: 30_000 });
   const harnessChat = t.win.locator('.ai-chat:visible', { has: t.win.locator('.ai-chat__title', { hasText: '防災訓練のお知らせ' }) });
   await expect(harnessChat.locator('.ai-chat__choice')).toHaveText(['延期する', '中止する'], { timeout: 30_000 });
   await expect(harnessChat.getByText('AI があなたの返事を待っています。')).toBeVisible();
   await expect(harnessChat).toContainText('お知らせ文を作ってください。');
 
-  // 聞き取りは2回。作業の最初の依頼は作った project のもの（記録の書き足しの依頼や、週次の見直しが続くことがある）
+  // 聞き取りは2回。作業の最初の依頼は作った project のもの（記録の書き足しの依頼が続くことがある）。
+  // 使い始めたばかりなので、週次の見直しは始まらない
   const mock = await t.app.evaluate(() => {
     const g = globalThis as unknown as MockState;
     return { intakeCalls: g.intakeCalls, harnessMessages: g.harnessMessages };
   });
   expect(mock.intakeCalls).toBe(2);
   expect(mock.harnessMessages[0]).toContain('projectファイル「防災訓練のお知らせ」');
+  expect(mock.harnessMessages.filter(m => m.includes('projectファイル「週次の改善」'))).toEqual([]);
 
   await expect.poll(() => findProjectFile(), { timeout: 10_000 }).toBeTruthy();
   const project = findProjectFile()!;

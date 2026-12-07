@@ -14,6 +14,7 @@ import { StorageConflictError, StorageTimeoutError } from '../services/storage/I
 import type { SavePayload, ThinkMeta } from '../services/storage/IStorageBackend';
 import { reportSaveResult } from '../services/storage/saveStatus';
 import { parseProject, splitContent, extractTitleLine } from '../utils/thinkFormat';
+import { linkTargetOfLinkContent } from '../../shared/linkTarget';
 
 /**
  * projectファイルの保存後に、構成（参照しているThink）の変化を受け取る側。実体は TTVault。
@@ -213,6 +214,7 @@ export class TTThink extends TTObject {
   private async _saveNow(force: boolean): Promise<void> {
     if (!this.IsDirty && !this.IsMetadataDirty && !this._fieldsDirty && !force) return;
     this._cancelRetry();
+    if (this.ContentType === 'links' && !this.IsMetaOnly) this._syncLinkTarget();
     // 本文未取得（IsMetaOnly）の保存済み内容はタイトル行だけで、保存前の構成とは言えない
     const savedMembers = this.ContentType === 'project' && !this.IsMetaOnly
       ? parseProject(this._savedContent).ids : null;
@@ -249,6 +251,22 @@ export class TTThink extends TTObject {
         this._scheduleRetry();
       }
       throw e;
+    }
+  }
+
+  /**
+   * linkファイルのリンク先の控え（Metadata.linkTarget）を本文の # Link に合わせる。
+   * 一覧のメタデータだけで同じリンク先の linkファイルを探す（TTVault.FindLinksThink）ため、
+   * # Link を書き換えたまま古い控えを残さない。リンク先が読めなければ控えを消す（本文で確かめさせる）。
+   */
+  private _syncLinkTarget(): void {
+    const target = linkTargetOfLinkContent(this._content);
+    const recorded = this.Metadata?.linkTarget;
+    if (target && recorded !== target) {
+      this.Metadata = { ...this.Metadata, linkTarget: target };
+    } else if (!target && recorded !== undefined) {
+      const { linkTarget: _removed, ...rest } = this.Metadata;
+      this.Metadata = rest;
     }
   }
 

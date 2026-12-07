@@ -16,6 +16,17 @@
 
 
 ai_settings:
+  # [gemini:名前] [claude:名前] [chatgpt:名前] で開くセッション（名前: ID）。docs/261207/AIセッションタグ仕様.md
+  # gemini:
+  #   sessionid:
+  #     旅行計画: a1b2c3d4e5f60718
+  # claude:
+  #   sessionid:
+  #     設計相談: 0123abcd-4567-89ef-0123-456789abcdef
+  # chatgpt:
+  #   sessionid:
+  #     献立: 0123abcd-4567-89ef-0123-456789abcdef
+  # [gnb:名前] と会話画面の Notebook 選択で使う Notebook（名前: ID）
   gnb:
     notebookid:
       AS:公開情報: 06a7574d-c658-426a-9779-d2674f535411

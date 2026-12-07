@@ -108,7 +108,7 @@ export const THINKTANK_MCP_TOOLS: readonly McpToolDefinition[] = [
         category: {
           type: 'string',
           enum: ['memo', 'aiview', 'task', 'links', 'table', 'html'],
-          description: 'Thinkの種別（既定: memo）。html は本文に <!doctype html> から始まる1つの HTML 文書を書く（表示は閲覧専用で、script・フォーム部品・リンク先・外部の画像や CSS は取り除かれるので、見た目は <style> 要素と表で作る）。aiview はMarkdown形式のAI生成ビューで、アプリ上では読み取り専用。links は1件のURL/パスにつき1ファイルで、本文はタイトル行・「=」30個の行に続けて「# Caption」（参照タグの後ろに添える表示名。GDriveはファイル名/フォルダー名、GMailはメールタイトル、GPhotoは撮影日を「yyyy年MM月dd日撮影」の形で（1行目のタイトルも同じ）、パスは「File:ファイル名」か「Folder:フォルダー名」、その他はリンク先タイトルで不明ならAffiliationの値）「# Link」（URL、または引用符で囲んだパス）「# Affiliation」（URLはサーバーアドレス、パスは引用符で囲んだ「(PC名)親フォルダ」）「# Abstract」（概要）の見出しを置く',
+          description: 'Thinkの種別（既定: memo）。html は本文に <!doctype html> から始まる1つの HTML 文書を書く（表示は閲覧専用で、script・フォーム部品・リンク先・外部の画像や CSS は取り除かれるので、見た目は <style> 要素と表で作る）。aiview はMarkdown形式のAI生成ビューで、アプリ上では読み取り専用。links は1件のURL/パスにつき1ファイルで、本文はタイトル行・「=」30個の行に続けて「# Caption」（参照タグの後ろに添える表示名。GDriveはファイル名/フォルダー名、GMailはメールタイトル、GPhotoは撮影日を「yyyy年MM月dd日撮影」の形で（1行目のタイトルも同じ）、パスは「File:ファイル名」か「Folder:フォルダー名」、その他はリンク先タイトルで不明ならAffiliationの値）「# Link」（URL、または引用符で囲んだパス）「# Affiliation」（URLはサーバーアドレス、パスは引用符で囲んだ「(PC名)親フォルダ」）「# Abstract」（概要）の見出しを置く。同じ「# Link」の links が既にあれば新しく作らずそれを返す（結果の created に reused: true）',
         },
         keywords: {
           type: 'string',
