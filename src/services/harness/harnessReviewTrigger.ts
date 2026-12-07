@@ -11,7 +11,7 @@ import { ensureHarnessAiWork } from './harnessAiWork';
 import { HarnessLoop } from './harnessLoop';
 import { findRootProject } from './harnessRoot';
 import {
-  REVIEW_INTERVAL_DAYS, collectReviewMaterial, ensureReviewProject, isReviewProject, lastReviewDate,
+  REVIEW_INTERVAL_DAYS, collectReviewMaterial, ensureReviewProject, firstActivityDate, isReviewProject, lastReviewDate,
 } from './harnessReview';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -28,6 +28,7 @@ export interface MaybeRunReviewOptions {
 
 /**
  * 前回の見直しから7日以上たち、この1週間にハーネスの記録があれば、週次の改善 project のループを始める。
+ * 初めての見直しは、最も古い記録から7日以上たってから（使い始めの最初の project の直後に、見直しの AI が動き出さないように）。
  * 1日に1回までしか試さない（失敗しても繰り返し起動しないため）。始めたら true
  */
 export async function maybeRunWeeklyReview(vault: TTVault, options: MaybeRunReviewOptions = {}): Promise<boolean> {
@@ -45,6 +46,9 @@ export async function maybeRunWeeklyReview(vault: TTVault, options: MaybeRunRevi
       const last = await lastReviewDate(vault, existing);
       if (last && now.getTime() - last.getTime() < REVIEW_INTERVAL_DAYS * DAY_MS) return false;
       if (HarnessLoop.isRunning(existing.ID)) return false;
+    } else {
+      const first = await firstActivityDate(vault);
+      if (!first || first > formatLocalDate(new Date(now.getTime() - REVIEW_INTERVAL_DAYS * DAY_MS))) return false;
     }
     const material = await collectReviewMaterial(vault, now);
     if (material.entryCount === 0) return false;

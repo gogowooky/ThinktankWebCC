@@ -91,6 +91,12 @@ export async function collectActivity(vault: TTVault, from: string, to: string):
   return out.sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
 }
 
+/** ハーネスの記録の最も古い日付（yyyy-MM-dd）。週次の改善 project 自身は除く。記録が無ければ null */
+export async function firstActivityDate(vault: TTVault): Promise<string | null> {
+  const entries = await collectActivity(vault, '0000-01-01', '9999-12-31');
+  return entries.length ? entries[entries.length - 1].date : null;
+}
+
 /** 日次一覧の行（AIChat や週報の材料に使う） */
 export function formatActivity(entries: ActivityEntry[]): string {
   return entries.map(e => `- ${e.date}${e.time ? ` ${e.time}` : ''} 「${e.projectTitle}」 ${e.heading}${e.firstLine ? `: ${e.firstLine}` : ''}`

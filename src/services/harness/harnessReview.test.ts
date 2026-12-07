@@ -64,13 +64,17 @@ it('期間内のハーネスの log の記録を新しい順に集め、週次�
   expect([a.project.ID, a.log.ID, b.project.ID, b.log.ID].every(id => material.evidenceIds.has(id))).toBe(true);
 });
 
-it('週次の見直しは、7日たち1週間に記録があるときだけ、1日に1回まで始める', async () => {
+it('週次の見直しは、使い始めて7日たってから、前回から7日たち1週間に記録があるときだけ、1日に1回まで始める', async () => {
   const start = vi.fn(async () => true);
   expect(await maybeRunWeeklyReview(vault, { now: NOW, start })).toBe(false); // root が無い
   await ensureRootHarness(vault);
   expect(await maybeRunWeeklyReview(vault, { now: NOW, start })).toBe(false); // 記録が無い
   await projectWithLog('朝の秘書業務', ['# [2026-11-22 09:00] 実行 a1\n朝の報告']);
-  expect(await maybeRunWeeklyReview(vault, { now: NOW, start })).toBe(true);
+  expect(await maybeRunWeeklyReview(vault, { now: NOW, start })).toBe(false); // 使い始めて7日たっていない
+  await projectWithLog('議事録', ['# [2026-11-16 09:00] 実行 b0\n決定事項']);
+  expect(await maybeRunWeeklyReview(vault, { now: NOW, start })).toBe(false); // 最も古い記録から6日
+  await projectWithLog('週報', ['# [2026-11-15 09:00] 実行 c0\n下書き']);
+  expect(await maybeRunWeeklyReview(vault, { now: NOW, start })).toBe(true); // 最も古い記録から7日
   const review = vault.GetProjects().find(p => isReviewProject(p))!;
   expect(review.Name).toBe(REVIEW_TITLE);
   expect(readProjectSectionText(review.Content, '規約')).toContain('evidenceIds');
