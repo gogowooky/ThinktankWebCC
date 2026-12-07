@@ -6,6 +6,7 @@
  * メソッドは electron/vaultEngine.cjs で VaultEngine.prototype に取り込む（this は VaultEngine）。
  */
 
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const shared = require('../shared-dist/index.js');
@@ -76,51 +77,80 @@ class VaultTrashAndSnapshots {
     return { thinkid, status: existing ? 'updated' : 'created', updatedAt: meta.updatedAt };
   }
 
-  // ── スナップショット（ローカル運用。Firestore の snapshots/current と同じ契約） ──
+  // ── スナップショット（ローカル運用。Firestore と同じ契約・同じ残し方。shared/snapshotPolicy.ts） ──
+  // snapshots/<thinkid>/<日時>_<乱数>.json に版ごとに置く。旧形式の current.json も1つの版として読む。
 
-  _snapshotPath(thinkid) {
+  _snapshotDir(thinkid) {
     if (!shared.isSafeThinkId(thinkid)) throw new Error(`不正な thinkid です: ${thinkid}`);
-    return path.join(this.getSnapshotsDir(), thinkid, 'current.json');
+    return path.join(this.getSnapshotsDir(), thinkid);
   }
 
+  /** 古い順の一覧。snapshotId はファイル名（拡張子なし） */
+  _snapshotEntries(thinkid) {
+    const dir = this._snapshotDir(thinkid);
+    if (!fs.existsSync(dir)) return [];
+    const entries = fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith('.json'))
+      .map((f) => ({ file: path.join(dir, f), record: readJsonFile(path.join(dir, f)), snapshotId: f.slice(0, -'.json'.length) }))
+      .filter((e) => e.record && typeof e.record.snapshotAt === 'string')
+      .map((e) => ({ ...e, snapshotAt: e.record.snapshotAt }));
+    return shared.sortSnapshotsAsc(entries);
+  }
+
+  _snapshotRecord(entry) {
+    return { ...entry.record, snapshotId: entry.snapshotId };
+  }
+
+  /** いまの版が最新のスナップショットと同じなら作らずに最新を返す。作ったあと、上限を超えた古い版を消す */
   createSnapshot(thinkid) {
     const record = this.getRecord(thinkid);
     if (!record) throw new Error(`対象の Think「${thinkid}」が見つかりません。`);
+    const current = { title: record.meta.title, body: record.body, metadata: record.meta.metadata ?? {} };
+    const latest = this.getSnapshot(thinkid);
+    if (latest && shared.sameSnapshotContent(latest, current)) return latest;
+    const snapshotAt = new Date().toISOString();
+    const snapshotId = `${fileTimestamp()}_${crypto.randomBytes(4).toString('hex')}`;
     const snapshot = {
       schemaVersion: 1,
       thinkid,
-      title: record.meta.title,
-      body: record.body,
-      metadata: record.meta.metadata ?? {},
+      ...current,
       sourceUpdatedAt: record.meta.updatedAt,
-      snapshotAt: new Date().toISOString(),
+      snapshotAt,
     };
-    this._atomicWrite(this._snapshotPath(thinkid), JSON.stringify(snapshot, null, 2) + '\n');
-    return snapshot;
+    const dir = this._snapshotDir(thinkid);
+    fs.mkdirSync(dir, { recursive: true });
+    this._atomicWrite(path.join(dir, `${snapshotId}.json`), JSON.stringify(snapshot, null, 2) + '\n');
+    this._trimSnapshots(thinkid);
+    return { ...snapshot, snapshotId };
+  }
+
+  /** 上限を超えた古い版は自動で残した控えなので、trash/ へは移さずに消す（ディスクを増やさない） */
+  _trimSnapshots(thinkid) {
+    for (const entry of shared.snapshotsToPrune(this._snapshotEntries(thinkid))) {
+      try {
+        fs.rmSync(entry.file, { force: true });
+      } catch (error) {
+        console.warn(`[VaultEngine] 古いスナップショットを消せませんでした: ${entry.file}`, error);
+      }
+    }
   }
 
   getSnapshot(thinkid) {
-    const filePath = this._snapshotPath(thinkid);
-    return fs.existsSync(filePath) ? readJsonFile(filePath) : null;
+    const entries = this._snapshotEntries(thinkid);
+    return entries.length ? this._snapshotRecord(entries[entries.length - 1]) : null;
   }
 
   listSnapshots(thinkid) {
-    const dir = path.dirname(this._snapshotPath(thinkid));
-    if (!fs.existsSync(dir)) return [];
-    return fs
-      .readdirSync(dir)
-      .filter((f) => f.endsWith('.json'))
-      .map((f) => readJsonFile(path.join(dir, f)))
-      .filter((s) => s && typeof s.snapshotAt === 'string')
-      .sort((x, y) => x.snapshotAt.localeCompare(y.snapshotAt));
+    return this._snapshotEntries(thinkid).map((e) => this._snapshotRecord(e));
   }
 
-  /** 破棄したスナップショットも消さずに trash/ へ移す。 */
+  /** 一回の破棄で消すのは最新の一件。利用者が破棄した版は消さずに trash/ へ移す */
   deleteSnapshot(thinkid) {
-    const filePath = this._snapshotPath(thinkid);
-    if (!fs.existsSync(filePath)) return;
+    const entries = this._snapshotEntries(thinkid);
+    if (!entries.length) return;
     fs.mkdirSync(this.getTrashDir(), { recursive: true });
-    fs.renameSync(filePath, this._trashPath(thinkid, 'snapshot', '.json'));
+    fs.renameSync(entries[entries.length - 1].file, this._trashPath(thinkid, 'snapshot', '.json'));
   }
 }
 

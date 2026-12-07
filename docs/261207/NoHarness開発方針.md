@@ -24,6 +24,8 @@
 | D15 | AIChat が新しく作ったファイルは、その会話の chat が所属する project の `# 対象` に自動で加える。どの project にも所属しない chat から作ったファイルは、どの project にも加えない | 2026-12-07 |
 | D16 | AI による修正の履歴は、本文に印を付けず、書き換え前のスナップショットに残す | 2026-12-07 |
 | D17 | ファイル（chat も、それ以外も）を開くとき、そのファイルが所属する project を確かめる | 2026-12-07 |
+| D18 | スナップショットは版ごとに複数残す（ローカル運用モードも）。DB が大きくなり過ぎないよう、1つの Think に残す数に上限を設ける（§7） | 2026-12-07 |
+| D19 | ファイルが所属する project は1つだけ。ほかの project のファイルを使うときは、project ファイルの `# 参照` に載せる（所属は移らない。§8） | 2026-12-07 |
 
 ## 2. ファイルの表現の分担（D4）
 
@@ -90,18 +92,26 @@
 - 書き換えの前に、アプリが必ずスナップショットを取る。今は AIWork とハーネスの書き換えのときだけ取っている（`src/services/harness/aiWorkVersions.ts` の `snapshotBeforeWrite`）。
   AI の書き込みは MCP（`electron/mcpBridge.cjs` の `RecordingMcpHost`）を必ず通るので、そこで memo・table・html のどれでも取るようにする。
 - 版の比較と戻しの画面（`AiWorkVersionsDialog`）を、AIWork 以外のファイルにも使えるようにする。
-- 注意: ローカル運用モードのスナップショットは、Think ごとに1件しか残らない（`electron/vault/trashAndSnapshots.cjs` が毎回 `current.json` を上書きする）。
-  Firestore は取るたびに新しい文書を作るので履歴が残る。履歴をスナップショットに任せるなら、ローカル運用モードでも複数の版を残すように直す必要がある。
+- 残し方（D18、`shared/snapshotPolicy.ts`。Firestore・ローカル運用モードで同じ）:
+  - いまの版が最新のスナップショットと同じ内容なら、新しく取らずに最新を返す。
+  - 1つの Think に `SNAPSHOT_MAX_PER_THINK`（20件）まで。超えたら古いものから消す。最古の1件は起点として残す。
+  - ローカル運用モードは `snapshots/<thinkid>/<日時>_<乱数>.json` に版ごとに置く（旧形式の `current.json` も1つの版として読む）。
+    上限で消す版は trash/ へ移さずに消す。利用者が破棄した版（`deleteSnapshot`）は今までどおり trash/ へ移す。
+  - 各版は `snapshotId` で見分ける（Firestore は文書名の末尾、ローカルはファイル名）。
+- 未実装: AI の MCP の書き込みの前にスナップショットを取ること、版の比較・戻しの画面を AIWork 以外に広げること。
 
 ## 8. ファイルの所属（D15・D17）
 
-- chat の所属: project ファイルの `# AIView` に載っている project。それ以外のファイルの所属: `# 対象` に載っている project。
-- 1つのファイルが複数の project に載っていることがある。開くときに所属を確かめる（D17）。
-- 今ある `metadata.parentProjectid`（`TTVaultProjects.ts` の `SyncParentProjectIds`）は「最初に組み込んだ project」を1つだけ記録するもので、複数の所属は表せない。
+- 所属は1つだけ（D19）。記録は `metadata.parentProjectid`（最初に組み込んだ project。`TTVault.GetOwnerProjectId` で引く）。
+  chat は project ファイルの `# AIView`、それ以外のファイルは `# 対象` に載せると所属する。
+- ほかの project のファイルを使うときは `# 参照` に載せる（`docs/261030/projectファイル仕様.md` §3.1、`src/utils/projectReferences.ts`）。
+  Seeds へのドロップは、ほかの project に所属するファイルを自動で `# 参照` へ入れる。
+- `# 参照` のファイルも Seeds の Think一覧に並ぶ。D14 の「project の材料」に `# 参照` を含めるかは未決（§9）。
+- 開くときに所属を確かめる（D17）のは、`GetOwnerProjectId` で引けばよい。
 
 ## 9. 決めること
 
-1. 開いたファイルが複数の project に所属しているとき、どうするか（開くときに選ばせる・Seeds でロード中の project を優先する など）。
+1. 「project の材料」（Seeds・Harvest の AIChat が読める範囲、D14）に `# 参照` を含めるか。
 2. 確かめた所属を何に使うか。chat なら、作ったファイルを加える先（D15）。chat 以外では、Working の AIChat の前提にする project（今の案は Seeds でロード中の project）をファイルの所属に合わせるか。
 3. AIView に複数のファイルがあるとき、どれを出すか（最新を出す・一覧から選ぶなど）。
 4. AIWork の設定ファイルの書式（D9 のとおり数は少ない見込み）。

@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
+import { SNAPSHOT_MAX_PER_THINK } from '../../../shared/snapshotPolicy';
 import { FirestoreStorageBackend, firestoreThinkDocumentBytes } from './FirestoreStorageBackend';
 import { StorageConflictError } from '../../services/storage/IStorageBackend';
 
@@ -346,23 +347,9 @@ it('deletes child payloadParts together when soft-deleting an oversized Think', 
   expect(deleteWrites.some((w) => String(w.delete).endsWith('/payloadParts/rev-xyz_1'))).toBe(true);
 });
 
-it('retains legacy and new snapshots, compares against the latest and discards only that version', async () => {
-  const documents = new Map<string, Record<string, unknown>>();
-
-  // 初期ドキュメントの準備
-  const thinkDoc = storedDocument();
-  thinkDoc.fields.title = { stringValue: '初版タイトル' };
-  thinkDoc.fields.body = { stringValue: '初版本文' };
-  (thinkDoc.fields as Record<string, unknown>).metadata = { mapValue: { fields: { step: { integerValue: '1' } } } };
-  documents.set(thinkDoc.name, thinkDoc);
-  const legacyName = thinkDoc.name + '/snapshots/current';
-  documents.set(legacyName, {
-    name: legacyName, updateTime: thinkDoc.updateTime, fields: {
-      ...thinkDoc.fields, title: { stringValue: '旧形式' }, snapshotAt: { timestampValue: thinkDoc.updateTime },
-    },
-  });
-
-  vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
+/** documents を Firestore の文書として扱う fetch。snapshots の一覧は1件ずつのページで返す */
+function snapshotFetch(documents: Map<string, Record<string, unknown>>) {
+  return vi.fn(async (input: string | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.endsWith('/documents:commit')) {
       const body = JSON.parse(String(init?.body || '{}')) as {
@@ -409,7 +396,26 @@ it('retains legacy and new snapshots, compares against the latest and discards o
       }
     }
     return new Response('{}', { status: 404 });
-  }));
+  });
+}
+
+it('retains legacy and new snapshots, compares against the latest and discards only that version', async () => {
+  const documents = new Map<string, Record<string, unknown>>();
+
+  // 初期ドキュメントの準備
+  const thinkDoc = storedDocument();
+  thinkDoc.fields.title = { stringValue: '初版タイトル' };
+  thinkDoc.fields.body = { stringValue: '初版本文' };
+  (thinkDoc.fields as Record<string, unknown>).metadata = { mapValue: { fields: { step: { integerValue: '1' } } } };
+  documents.set(thinkDoc.name, thinkDoc);
+  const legacyName = thinkDoc.name + '/snapshots/current';
+  documents.set(legacyName, {
+    name: legacyName, updateTime: thinkDoc.updateTime, fields: {
+      ...thinkDoc.fields, title: { stringValue: '旧形式' }, snapshotAt: { timestampValue: thinkDoc.updateTime },
+    },
+  });
+
+  vi.stubGlobal('fetch', snapshotFetch(documents));
 
   const backend = new FirestoreStorageBackend();
 
@@ -478,4 +484,32 @@ it('retains legacy and new snapshots, compares against the latest and discards o
   await backend.createSnapshot('a');
   await backend.delete('a');
   expect([...documents.keys()].filter(k => k.includes('/snapshots/'))).toEqual([]);
+});
+
+it('keeps the oldest snapshot and trims the rest down to the limit', async () => {
+  const documents = new Map<string, Record<string, unknown>>();
+  const thinkDoc = storedDocument();
+  documents.set(thinkDoc.name, thinkDoc);
+  vi.stubGlobal('fetch', snapshotFetch(documents));
+  const backend = new FirestoreStorageBackend();
+  const total = SNAPSHOT_MAX_PER_THINK + 3;
+  for (let i = 0; i < total; i++) {
+    // スナップショットの作成で親文書が置き換わるので、毎回取り直す
+    (documents.get(thinkDoc.name)!.fields as Record<string, { stringValue?: string }>).body = { stringValue: `本文${i}` };
+    vi.spyOn(Date.prototype, 'toISOString').mockReturnValue(`2099-01-01T00:00:${String(i).padStart(2, '0')}.000Z`);
+    try {
+      await backend.createSnapshot('a');
+    } finally {
+      vi.restoreAllMocks();
+    }
+  }
+  const bodies = (await backend.listSnapshots('a')).map(s => s.body);
+  expect(bodies).toHaveLength(SNAPSHOT_MAX_PER_THINK);
+  expect(bodies[0]).toBe('本文0');
+  expect(bodies[bodies.length - 1]).toBe(`本文${total - 1}`);
+  expect(bodies).not.toContain('本文1');
+  // 同じ内容は重ねない
+  const latest = await backend.createSnapshot('a');
+  expect(latest.body).toBe(`本文${total - 1}`);
+  expect(await backend.listSnapshots('a')).toHaveLength(SNAPSHOT_MAX_PER_THINK);
 });

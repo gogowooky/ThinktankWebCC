@@ -235,6 +235,7 @@ describe('project 形式の往復', () => {
       ids: ['2026-01-02-030405', '2026-01-02-030407', '2026-01-02-030408'],
       aiSummaryIds: ['2026-01-02-030407'],
       aiDiscussionIds: ['2026-01-02-030408'],
+      referenceIds: [],
     });
     expect(projectTargetIds(serialized)).toEqual(['2026-01-02-030405']);
   });

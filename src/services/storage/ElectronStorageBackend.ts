@@ -132,6 +132,7 @@ export interface ElectronAppModeInfo {
 
 export interface ElectronSnapshotRecord {
   thinkid: string;
+  snapshotId: string;
   title: string;
   body: string;
   metadata: Record<string, unknown>;

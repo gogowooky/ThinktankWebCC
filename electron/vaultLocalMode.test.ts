@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const fs = require('node:fs') as typeof import('node:fs');
 
 interface Meta { thinkid: string; title: string; updatedAt: string; createdAt: string; metadata?: Record<string, unknown> }
-interface Snapshot { thinkid: string; title: string; body: string; snapshotAt: string; sourceUpdatedAt: string }
+interface Snapshot { thinkid: string; snapshotId: string; title: string; body: string; snapshotAt: string; sourceUpdatedAt: string }
 interface Engine {
   saveRecord: (payload: Record<string, unknown>) => Meta;
   deleteRecord: (id: string) => unknown;
@@ -146,13 +146,47 @@ describe('ローカルのスナップショット', () => {
     engine.saveRecord({ thinkid: ID, category: 'memo', fullContent: '題\n本文A', keywords: '', relatedIds: '' });
     const created = engine.createSnapshot(ID);
     expect(created).toMatchObject({ thinkid: ID, title: '題', body: '本文A' });
-    expect(fs.existsSync(join(localRoot, 'snapshots', ID, 'current.json'))).toBe(true);
+    expect(fs.existsSync(join(localRoot, 'snapshots', ID, `${created.snapshotId}.json`))).toBe(true);
     expect(engine.getSnapshot(ID)?.body).toBe('本文A');
     expect(engine.listSnapshots(ID)).toHaveLength(1);
     engine.deleteSnapshot(ID);
     expect(engine.getSnapshot(ID)).toBeNull();
     expect(engine.listSnapshots(ID)).toEqual([]);
     expect(fs.readdirSync(engine.getTrashDir()).some(f => f.startsWith(`${ID}.snapshot-`))).toBe(true);
+  });
+
+  it('版ごとに残し、同じ内容は重ねず、破棄は最新の1件だけ', () => {
+    engine.saveRecord({ thinkid: ID, category: 'memo', fullContent: '題\n本文A', keywords: '', relatedIds: '' });
+    const first = engine.createSnapshot(ID);
+    expect(engine.createSnapshot(ID).snapshotId).toBe(first.snapshotId);
+    engine.saveRecord({ thinkid: ID, category: 'memo', fullContent: '題\n本文B', keywords: '', relatedIds: '' });
+    engine.createSnapshot(ID);
+    expect(engine.listSnapshots(ID).map(s => s.body)).toEqual(['本文A', '本文B']);
+    engine.deleteSnapshot(ID);
+    expect(engine.getSnapshot(ID)?.body).toBe('本文A');
+  });
+
+  it('旧形式の current.json も1つの版として読む', () => {
+    engine.saveRecord({ thinkid: ID, category: 'memo', fullContent: '題\n本文A', keywords: '', relatedIds: '' });
+    fs.mkdirSync(join(localRoot, 'snapshots', ID), { recursive: true });
+    fs.writeFileSync(join(localRoot, 'snapshots', ID, 'current.json'), JSON.stringify({
+      thinkid: ID, title: '題', body: '旧版', metadata: {}, sourceUpdatedAt: '2026-01-01T00:00:00.000Z', snapshotAt: '2026-01-01T00:00:00.000Z',
+    }));
+    engine.createSnapshot(ID);
+    expect(engine.listSnapshots(ID).map(s => [s.snapshotId === 'current', s.body])).toEqual([[true, '旧版'], [false, '本文A']]);
+  });
+
+  it('上限を超えたら最古の1件を残して古い版から消す', () => {
+    const { SNAPSHOT_MAX_PER_THINK } = require('./shared-dist/index.js') as { SNAPSHOT_MAX_PER_THINK: number };
+    for (let i = 0; i < SNAPSHOT_MAX_PER_THINK + 3; i++) {
+      engine.saveRecord({ thinkid: ID, category: 'memo', fullContent: `題\n本文${i}`, keywords: '', relatedIds: '' });
+      engine.createSnapshot(ID);
+    }
+    const bodies = engine.listSnapshots(ID).map(s => s.body);
+    expect(bodies).toHaveLength(SNAPSHOT_MAX_PER_THINK);
+    expect(bodies[0]).toBe('本文0');
+    expect(bodies[bodies.length - 1]).toBe(`本文${SNAPSHOT_MAX_PER_THINK + 2}`);
+    expect(bodies).not.toContain('本文1');
   });
 
   it('無い Think のスナップショットは作れない', () => {

@@ -1,17 +1,21 @@
 /**
  * FirestoreSnapshotStore.ts
- * Think のスナップショット（手動保存の版）と、最新版との差分。
+ * Think のスナップショット（版）と、最新版との差分。残し方は shared/snapshotPolicy.ts（同じ版は重ねない・上限を超えたら古いものから消す）。
  * purgeSnapshots は削除時に FirestoreStorageBackend から呼ぶので protected。
  */
 
 import { isSafeThinkId } from '../../../shared/vaultFormat';
-import { type FirestoreValue, type FirestoreDocument, type FirestoreListResponse, type ThinkSnapshotRecord, type ThinkDiffResult, encodeMetadata, firestoreErrorMessage, isPreconditionFailure, snapshotFromDocument } from './firestoreRest';
+import { sameSnapshotContent, snapshotsToPrune } from '../../../shared/snapshotPolicy';
+import { type FirestoreValue, type FirestoreDocument, type FirestoreListResponse, type ThinkSnapshotRecord, type ThinkDiffResult, encodeMetadata, firestoreErrorMessage, isPreconditionFailure, snapshotFromDocument, timestampOrStringField } from './firestoreRest';
 import { FirestoreDocumentStore } from './FirestoreDocumentStore';
 
 export abstract class FirestoreSnapshotStore extends FirestoreDocumentStore {
   // ── スナップショット機能 ──────────────────────────────────────────
 
-  /** 手動保存ごとに新規文書を作る。過去の snapshots/current も同じ一覧で読める。 */
+  /**
+   * 版ごとに新規文書を作る。過去の snapshots/current も同じ一覧で読める。
+   * いまの版が最新のスナップショットと同じなら作らずに最新を返す。作ったあと、上限を超えた古い版を消す。
+   */
   public async createSnapshot(thinkid: string): Promise<ThinkSnapshotRecord> {
     if (!isSafeThinkId(thinkid)) throw new Error(`不正な thinkid です: ${thinkid}`);
     const ctx = await this.context();
@@ -20,6 +24,8 @@ export abstract class FirestoreSnapshotStore extends FirestoreDocumentStore {
     for (let attempt = 0; ; attempt++) {
       const record = await this.fetchDocument(thinkid);
       if (!record) throw new Error(`対象の Think「${thinkid}」が見つかりません。`);
+      const unchanged = await this.latestIfUnchanged(thinkid, record);
+      if (unchanged) return unchanged;
       const snapshotAt = new Date().toISOString();
       const fields: Record<string, FirestoreValue> = {
         schemaVersion: { integerValue: '1' },
@@ -38,7 +44,8 @@ export abstract class FirestoreSnapshotStore extends FirestoreDocumentStore {
         fields.body = { stringValue: record.body };
         fields.metadata = encodeMetadata(record.meta.metadata);
       }
-      const name = `${parentName}/snapshots/${record.meta.updatedAt}_${snapshotId}`;
+      const docId = `${record.meta.updatedAt}_${snapshotId}`;
+      const name = `${parentName}/snapshots/${docId}`;
       // 同じコミットで親の版を照合する。取得後に削除されたThinkの下に履歴を作らない。
       const response = await fetch(`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(ctx.projectId)}/databases/(default)/documents:commit`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', ...ctx.authHeaders },
@@ -52,12 +59,50 @@ export abstract class FirestoreSnapshotStore extends FirestoreDocumentStore {
       const body = await this.readJson(response);
       if (response.ok) {
         const results = (body as { writeResults?: Array<{ transformResults?: FirestoreValue[] }> } | null)?.writeResults;
-        return { thinkid, title: record.meta.title, body: record.body, metadata: record.meta.metadata ?? {},
+        await this.trimSnapshots(thinkid).catch(error => {
+          console.warn(`[FirestoreSnapshotStore] 古いスナップショットを消せませんでした (${thinkid})`, error);
+        });
+        return { thinkid, snapshotId: docId, title: record.meta.title, body: record.body, metadata: record.meta.metadata ?? {},
           sourceUpdatedAt: record.meta.updatedAt, snapshotAt: results?.[1]?.transformResults?.[0]?.timestampValue ?? snapshotAt };
       }
       if (attempt < 2 && isPreconditionFailure(response.status, body)) continue;
       throw new Error(`スナップショットの保存に失敗しました (${firestoreErrorMessage(response.status, body)})`);
     }
+  }
+
+  /** いまの版が最新のスナップショットと同じ内容なら、その最新を返す。大きな本文は分割データの版で比べる */
+  private async latestIfUnchanged(
+    thinkid: string,
+    record: { meta: { title: string; metadata?: Record<string, unknown> }; body: string; payloadParts?: { revision: string } },
+  ): Promise<ThinkSnapshotRecord | null> {
+    const doc = await this.latestSnapshotDocument(thinkid);
+    if (!doc) return null;
+    const parts = doc.fields?.payloadParts?.mapValue?.fields;
+    if (record.payloadParts || parts) {
+      if (!record.payloadParts || parts?.revision?.stringValue !== record.payloadParts.revision) return null;
+      return this.readSnapshot(thinkid, doc);
+    }
+    const latest = snapshotFromDocument(thinkid, doc);
+    const current = { title: record.meta.title, body: record.body, metadata: record.meta.metadata ?? {} };
+    return sameSnapshotContent(latest, current) ? latest : null;
+  }
+
+  /** 上限（shared/snapshotPolicy.ts）を超えた古い版を消す。最古の1件は残す */
+  private async trimSnapshots(thinkid: string): Promise<void> {
+    const keys: Array<{ doc: FirestoreDocument; snapshotId: string; snapshotAt: string }> = [];
+    const params = new URLSearchParams({ pageSize: '200', 'mask.fieldPaths': 'snapshotAt' });
+    for await (const docs of this.snapshotPages(thinkid, params)) {
+      for (const doc of docs) {
+        keys.push({
+          doc,
+          snapshotId: doc.name?.split('/').pop() ?? '',
+          snapshotAt: timestampOrStringField(doc.fields ?? {}, 'snapshotAt') || doc.updateTime || '',
+        });
+      }
+    }
+    const expired = snapshotsToPrune(keys).map(key => key.doc);
+    // 1回のコミットの書き込み数には上限があるので小分けにする
+    for (let i = 0; i < expired.length; i += 200) await this.removeSnapshotDocs(expired.slice(i, i + 200));
   }
 
   private async *snapshotPages(thinkid: string, params: URLSearchParams): AsyncGenerator<FirestoreDocument[]> {

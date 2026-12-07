@@ -64,6 +64,8 @@ export abstract class TTVaultProjects extends TTVaultStore {
         if (isProjectType(this.GetThink(id)?.ContentType)) await collectParams(id, visited);
         else state.ids.add(id);
       }
+      // # 参照 は所属ではないが project の材料として並べる。参照先の project の中身は展開しない
+      for (const id of parsed.referenceIds) state.ids.add(id);
       activePath.delete(tid);
     };
 
@@ -194,6 +196,11 @@ export abstract class TTVaultProjects extends TTVaultStore {
       if (!after.has(id) && this._parentProjectIdOf(id) === projectId) writes.push(this._writeParentProjectId(id, undefined));
     }
     await this._settleParentWrites(writes);
+  }
+
+  /** そのファイルが所属する project の ID。記録先の project が Vault に無ければ所属なし（所属は1つだけ。projectReferences.ts） */
+  public GetOwnerProjectId(id: string): string | undefined {
+    return this._hasLiveParentProject(id) ? this._parentProjectIdOf(id) : undefined;
   }
 
   /** 記録先の project が Vault から消えていれば、親は無いものとして新しい親を受け入れる */

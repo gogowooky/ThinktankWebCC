@@ -33,6 +33,7 @@ import type { DateFilterState } from '../../utils/sortUtils';
 import type { ColumnConfig, SortConfig } from '../ThinktankPanel/ColumnSortDialog';
 import { CONTENT_TYPES, type ContentType } from '../../types';
 import { projectTargetIds, updateProjectTargets } from '../../utils/thinkFormat';
+import { projectReferenceIds, setProjectReferences } from '../../utils/projectReferences';
 import { TTUIStateManager } from '../../views/TTUIStateManager';
 import { addTitleSearchKeywordToHighlighter } from '../../utils/highlighterKeyword';
 import './SeedsArea.css';
@@ -239,9 +240,16 @@ export function SeedsArea({ app, showSettings, refreshKey }: Props) {
       .filter(id => !panel.CheckedThoughtIDs.includes(id));
     const remainingThinks = remaining.flatMap(id => vault.GetThink(id) ?? []);
 
-    const newContent = updateProjectTargets(
+    const targetsContent = updateProjectTargets(
       bundle.Content,
       remainingThinks.map(t => ({ id: t.ID, contentType: t.ContentType, title: t.Name })),
+    );
+    // # 参照 に載っているものも外す
+    const refs = projectReferenceIds(targetsContent);
+    const keptRefs = refs.filter(id => !panel.CheckedThoughtIDs.includes(id));
+    const newContent = keptRefs.length === refs.length ? targetsContent : setProjectReferences(
+      targetsContent,
+      keptRefs.flatMap(id => vault.GetThink(id) ?? []).map(t => ({ id: t.ID, contentType: t.ContentType, title: t.Name })),
     );
 
     bundle.Content = newContent;

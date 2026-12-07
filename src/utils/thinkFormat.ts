@@ -116,9 +116,13 @@ export interface ProjectContent {
   aiSummaryIds: string[];
   /** # AIView（旧 # AI議論）の [chat:ID] */
   aiDiscussionIds: string[];
+  /** # 参照 の Think 参照。所属にはしないので ids には含めない（src/utils/projectReferences.ts） */
+  referenceIds: string[];
 }
 
 export const PROJECT_AI_SUMMARY_HEADING = 'AIまとめ';
+/** ほかの project に所属するファイルを、所属を移さずに使う一覧。所属は # 対象（src/utils/projectReferences.ts） */
+export const PROJECT_REFERENCE_HEADING = '参照';
 /** chat（会話の原本）を並べる見出し。2026-12-05 に # AI議論 から改名 */
 export const PROJECT_AI_DISCUSSION_HEADING = 'AIView';
 /** 旧名。既存の projectファイルに残るので同じ見出しとして読み、書き足すときに新名へ直す */
@@ -314,6 +318,7 @@ export function parseProject(content: string): ProjectContent {
     ids,
     aiSummaryIds: projectSectionIds(lines, PROJECT_AI_SUMMARY_HEADING),
     aiDiscussionIds: discussionIds(lines),
+    referenceIds: projectSectionIds(lines, PROJECT_REFERENCE_HEADING),
   };
 }
 
@@ -591,7 +596,7 @@ export function updateProjectTargets(content: string, items: ProjectTargetItem[]
   const range = projectSectionRange(lines, '対象');
   if (!range) {
     const insertBefore = new Set<string>([
-      PROJECT_CONDITIONS_HEADING, PROJECT_SETTINGS_HEADING, PROJECT_RULES_HEADING, ...HARNESS_FIELDS,
+      PROJECT_REFERENCE_HEADING, PROJECT_CONDITIONS_HEADING, PROJECT_SETTINGS_HEADING, PROJECT_RULES_HEADING, ...HARNESS_FIELDS,
       ...Object.values(PROJECT_LEGACY_HEADINGS), PROJECT_AI_SUMMARY_HEADING, PROJECT_AI_DISCUSSION_HEADING, PROJECT_AI_DISCUSSION_LEGACY_HEADING,
     ]);
     const at = lines.findIndex((line, idx) => idx > 0 && [...insertBefore].some(name => new RegExp(`^#\\s+${name}\\s*$`).test(line.trim())));

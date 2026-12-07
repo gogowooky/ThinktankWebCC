@@ -17,3 +17,4 @@ export * from './mcpProtocol';
 export * from './kinakoRequest';
 export * from './harnessTiming';
 export * from './linkTarget';
+export * from './snapshotPolicy';

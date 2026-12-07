@@ -13,7 +13,7 @@ import { Splitter } from '../Layout/Splitter';
 import { SeedsTabBar } from './SeedsTabBar';
 import { SeedsArea } from './SeedsArea';
 import { useNativeDragCleanup } from '../WorkingPanel/useNativeDragCleanup';
-import { projectTargetIds, updateProjectTargets } from '../../utils/thinkFormat';
+import { addFilesToProject } from '../../utils/projectReferences';
 import './SeedsPanel.css';
 import { keySubPanels } from '../../utils/keyFocus';
 
@@ -64,14 +64,16 @@ export function SeedsPanel({ app, width, onResize }: Props) {
 
           if (targetBundle.IsMetaOnly) await targetBundle.LoadContent();
 
-          const existingIds = projectTargetIds(targetBundle.Content);
-          const newIds = Array.from(new Set([...existingIds, ...droppedIds]));
-
-          const targetItems = newIds.map(tid => {
-            const t = vault.GetThink(tid);
-            return { id: tid, contentType: t?.ContentType ?? 'memo', title: t?.Name };
+          // ほかの project に所属するファイルは所属を移さず # 参照 へ（所属は1つだけ）
+          const nextContent = addFilesToProject(targetBundle.Content, targetBundle.ID, droppedIds, {
+            itemOf: tid => {
+              const t = vault.GetThink(tid);
+              return { id: tid, contentType: t?.ContentType ?? 'memo', title: t?.Name };
+            },
+            ownerOf: tid => vault.GetOwnerProjectId(tid),
           });
-          targetBundle.Content = updateProjectTargets(targetBundle.Content, targetItems);
+          if (nextContent === targetBundle.Content) return;
+          targetBundle.Content = nextContent;
 
           await targetBundle.SaveContent();
 

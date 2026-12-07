@@ -203,6 +203,11 @@ export class StorageManager {
   }
 
   // ── スナップショット機能 ──────────────────────────────────────────
+  // Firestore・ローカル運用モードで同じ契約（残し方は shared/snapshotPolicy.ts）:
+  //   createSnapshot  いまの版を残す。最新と同じ内容なら作らずに最新を返す。上限（SNAPSHOT_MAX_PER_THINK）を超えた古い版は消す（最古の1件は残す）
+  //   getSnapshot     最新の版
+  //   listSnapshots   すべての版を古い順に
+  //   deleteSnapshot  最新の版を1件だけ破棄する
 
   /** スナップショットを作成・一覧できるか（Firestore、またはローカル運用モードのPC版） */
   public get supportsSnapshots(): boolean {

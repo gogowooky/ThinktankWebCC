@@ -73,6 +73,8 @@ export interface FirestoreThinkRecord {
 
 export interface ThinkSnapshotRecord {
   thinkid: string;
+  /** 同じ Think の中で版を見分ける ID（shared/snapshotPolicy.ts） */
+  snapshotId: string;
   title: string;
   body: string;
   metadata: Record<string, unknown>;
@@ -247,6 +249,7 @@ export function snapshotFromDocument(thinkid: string, doc: FirestoreDocument): T
     : parseMetadata(stringField(fields, 'metadataJson'));
   return {
     thinkid,
+    snapshotId: doc.name?.split('/').pop() ?? '',
     title: stringField(fields, 'title'),
     body: stringField(fields, 'body'),
     metadata,

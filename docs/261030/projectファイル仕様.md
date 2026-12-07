@@ -42,7 +42,8 @@ AI: claude
 | 2行目 | `=` を30個（`PROJECT_TITLE_RULE`。Linkファイルと同じ）。`=` だけの行なら個数は問わずに読む |
 | `# 見通し` | 見通しの値だけを1行（§2 の6候補）。作成時は候補を並べた入力ガイド（`PROJECT_OUTLOOK_PLACEHOLDER`）を入れ、書き換えるまでは `未設定` として読む |
 | `# 状態` | 状態の値だけを1行（`状態値：` は付けない）。作成時は `未着手` |
-| `# 対象` | 各種タグ・URL・パスを1行に1件 |
+| `# 対象` | 各種タグ・URL・パスを1行に1件。ここに載せた Think はこの project に**所属**する（§3） |
+| `# 参照` | ほかの project に所属する Think を、所属を移さずに使う一覧。書き方は `# 対象` と同じ（§3.1） |
 | `# 現状把握用プロンプト` / `# 進捗把握用プロンプト` / `# 実績把握用プロンプト` | AIへの指示を自由記述（`PROJECT_PROMPT_HEADINGS`） |
 | `# 条件` | このprojectの条件を自由記述。AI に前提として渡す |
 | `# setting` | AI CLI・モデル・定刻（`AI: `・`モデル: `・`定刻: ` の行）。アプリが使い、AI には渡さない（§6.1・§6.6）。旧名 `# 設定` も読む（§7） |
@@ -96,9 +97,21 @@ AI: claude
   子projectファイル自身は表示するが、その子projectの `# 対象` は再帰展開しない。`# AIまとめ` / `# AIView` の参照も表示対象に含めない。
 - Workingで新しいThinkファイルを作成したときは、Seedsに設定中の projectファイルの `# 対象` へそのThink参照を追加する。Seedsのprojectが未設定の場合は追加しない。
 
+### 3.1 `# 参照`（2026-12-07）
+
+- 1つの Think が所属する project は1つだけ。所属は `# 対象` に載せた project で、記録は `metadata.parentProjectid`（§4）。
+- ほかの project に所属する Think を使いたいときは `# 参照` に載せる。所属は移らない。
+  `parseProject().ids` には含めず（`referenceIds` で読む）、親 project の記録の対象にしない（`src/utils/projectReferences.ts`）。
+- Seeds へのドロップでは、ほかの project に所属している Think を `# 参照` へ、所属の無い Think を `# 対象` へ載せる（`addFilesToProject`）。
+  `# 参照` にあった Think の所属が無くなっていれば、ドロップし直すと `# 対象` へ移る。
+- 見出しが無ければ `# 対象` の値の直後に作り、載せるものが無くなったら見出しごと消す。Think 参照でない行（URL など）と詳しい Link タグは残す。
+- Seeds>Think一覧は `# 参照` の Think も並べる（参照先が project なら、その project ファイル自身だけ。中身は展開しない）。
+  Seeds の「除外」は `# 対象` と `# 参照` の両方から外す。
+- 手で `# 対象` に、ほかの project に所属する Think を書いた場合、所属は変わらない（記録済みの親を置き換えない、§4）。
+
 ## 4. 参照の読み取り
 
-- `parseProject().ids` は各Project項目の値範囲に書かれたThink参照すべて（Projectへの所属判定に使う）。
+- `parseProject().ids` は各Project項目の値範囲に書かれたThink参照すべて（Projectへの所属判定に使う）。`# 参照` は含めない（§3.1）。
   `aiSummaryIds` / `aiDiscussionIds` は `# AIまとめ` / `# AIView` の参照だけ。
 - 本文中の `[aiview:ID]` と、値がThinkIDの `[chat:ID]` は、DoOnCursorPos でそのThinkを開く。
   値がIDでない `[chat:語]` は従来どおりchat検索。
@@ -113,6 +126,7 @@ Thinktank パネルにだけ設定でき、Seeds には設定しない（Think�
 projectファイルに組み込まれた Think の metadata に、親となる projectファイルの ID を `parentProjectid`（string）として記録する
 （`src/models/TTVault.ts` の `SyncParentProjectIds`）。組み込み＝各Project項目の値範囲で参照されること（`parseProject().ids`）。
 
+- 所属は1つだけ（§3.1）。所属先は `TTVault.GetOwnerProjectId` で引く（記録先の project が Vault に無ければ所属なし）。
 - 最初に組み込んだ projectファイルを親として保つ。参照している Think のうち、親の記録が無いもの
   （記録先の projectファイルが Vault に無くなったものを含む）にだけ、その projectファイルの ID を記録する。
   別の projectファイルに組み込んでも、記録済みの親は置き換えない。
