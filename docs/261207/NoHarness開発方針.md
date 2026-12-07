@@ -11,11 +11,14 @@
 | D2 | `# status`・`# board`・`# decision` はハーネスのための仕組みなので使わない | 2026-12-07 |
 | D3 | AIWork（ContentType `aiview`）は、Skill のような AI 機能の設定ファイルの置き場にする。画面での読み取り専用は外す方向 | 2026-12-07 |
 | D4 | memo・table・html は、それぞれ **意味**・**対応構造**・**視覚** を表すファイルとして、特徴を活かす | 2026-12-07 |
-| D5 | Pane 内の AIChat と、各 Panel の AIChat は役割を分ける。Panel の AIChat も Panel ごとに違う役割を持てる | 2026-12-07 |
+| D5 | AIChat は「役割」ではなく **対象とするファイル** と **アプリが持つ操作** で分ける（§3）。Pane 内の AIChat と Panel の AIChat も同じ考えで分ける | 2026-12-07 |
 | D6 | 各 Panel の project・AIView・Chat・Think一覧 のサブパネルが連携する構造は今のまま残す | 2026-12-07 |
 | D7 | Harvest Panel は、振り返りに加えて **project の意思決定**（継続・完了・中止など）を行う場所にする | 2026-12-07 |
 | D8 | AIView サブパネルは、project に伴う AIWork に加え、project に伴う memo・table・html が作られたときに表示する場所にする | 2026-12-07 |
 | D9 | ハーネスのような機能は AI 側に任せるので、AIWork はあまり作られない見込み。AIWork を主役にした設計にはしない | 2026-12-07 |
+| D10 | 対象の制限は依頼文のお願いではなく仕組みで守る。MCP で読める範囲を絞る（今は書き換えと新規作成しか絞れない） | 2026-12-07 |
+| D11 | Seeds は project の Start（始める）、Harvest は Goal（終える）の操作を持つ。Seeds と Harvest は同じ project を扱う | 2026-12-07 |
+| D12 | Seeds は project の外を探さない。足りない情報を示唆するだけにし、ファイルの追加は人が行う（Thinktank Panel で検索したファイルの D&D、Web の link ファイルの追加など） | 2026-12-07 |
 
 ## 2. ファイルの表現の分担（D4）
 
@@ -28,38 +31,35 @@
 - 案: AI に成果物を頼むとき、内容に合ったファイルを選ばせる規則を AIWork の設定に書く（§4）。
 - 案: 3つは互いに参照タグでつなぐ（table の行から memo、html の要素から table や memo）。
 
-## 3. AIChat の役割（D5）
+## 3. AIChat の分け方（D5・D10〜D12）
 
-今の実装:
-
-| 場所 | 部品 | 会話の置き場 | いまの性格 |
+| AIChat | 対象（読める範囲） | 前提として渡すもの | アプリが持つ操作 |
 |---|---|---|---|
-| Pane 内の AIChat | `src/components/WorkingPanel/media/ChatMedia.tsx`（中身は `ThoughtSupport/SupportChat`） | その chat ファイル自身 | 1つの chat ファイルでの対話。AI の種類（GNB の Notebook など）を chat ごとに選べる |
-| Panel の AIChat | `src/components/AiPanels/AiChatPanel.tsx`・`IntakeChatPanel.tsx` | ロード中の project の chat | ハーネスの対話と相談（D1 で役割が空く） |
+| Thinktank Panel | Vault 全体 | 全体を運用する project（Thinktank Panel が持つ project） | ─ |
+| Seeds Panel | project の材料（AIWork・chat・project は除く） | project | Start: 足りない情報の示唆（D12）、project の相談 |
+| Working Panel | Pane で開いているファイルだけ | project | ─ |
+| Harvest Panel | Seeds と同じ ＋ project の chat（読むだけ） | project | Goal: 継続・完了・中止の判断材料のまとめ、状態変更のボタン（§4） |
+| Pane 内の AIChat | なし | ─ | ─ |
 
-案（役割の分け方）:
+- 「対象」は議論し、読んでよいファイル。「前提」は議論の向きを決めるために読ませるが、議論の対象にはしないファイル（project の目的・完了の目安など）。
+- Working・Seeds・Harvest は、Seeds Panel がロードしている project に従う（今の `AiPanels.tsx` の `loadedProjectId` と同じ）。
+- Pane 内の AIChat（`ChatMedia.tsx`）は Web の AI（GNB の Notebook など）も選べ、それらは元々 Vault を読めない。対象なしはこの実態とも合う。
+- Seeds の Start は、project の外を検索しない。足りない材料は「こういう情報が足りない」と示し、人が Thinktank Panel の検索結果を D&D したり、Web の link ファイルを足したりする。
+  今の相談（`harnessIntake.ts`）は Vault 全体を検索しているので、この方針に合わせて変える。
 
-| 場所 | 役割の軸 | 例 |
-|---|---|---|
-| Pane 内の AIChat | **そのファイルの話題** を深める。会話そのものが Think として残る | 1つのテーマについて調べる・考える・壁打ちする |
-| Panel の AIChat | **その Panel の立場** で、ロード中の project を扱う | 下の表 |
+### 3.1 読める範囲を仕組みで守る（D10）
 
-Panel ごとの役割（叩き台。今の AIView の要約の種類 `SUMMARY_KIND_OF_PANEL` と、Panel の性格から置いた）:
-
-| Panel | Panel の性格（`claude.md`） | 今の AIView の要約 | AIChat の役割（案） |
-|---|---|---|---|
-| Thinktank | Vault の閲覧・検索・フィルタ | 現状要約 | 探す・集める（Vault を横断して関連する Think を見つける） |
-| Seeds | 設定・統計・全体ビュー | 現状要約 | 構想する（project を立てる・方針を相談する） |
-| Working | 編集・AI 対話・メディア表示 | 進捗要約 | 作る（memo・table・html の成果物を作る・直す） |
-| Harvest | AI 主導の再思考 | 実績要約 | 振り返り、**project の継続・完了・中止を決める**（D7） |
-
-- 案: Panel の AIChat の役割（依頼文・使う AI・出力するファイルの種類）は、AIWork の設定ファイルに書く（D3 とつなぐ）。
+- `electron/mcpBridge.cjs` の `RecordingMcpHost` は、今は書き換え（`writableIds`）と新規作成（`allowCreate`）しか絞れない。
+  `thinktank_search`・`thinktank_get_record`・`thinktank_list_meta` で Vault のどこでも読める。
+- 読める範囲（ID の一覧）を渡せるようにし、取得を拒否し、検索と一覧の結果もその範囲に絞る。
+- 注意: AI CLI 自身のファイル操作の道具で、PC にある `.md` のバックアップを読める可能性がある。実行の場所と許可の設定も確かめる。
 
 ## 4. Harvest での意思決定（D7）
 
 - 決める内容は、project の `# 状態` の候補（`PROJECT_STATES`: 未着手・進行中・待機・保留・完了・中止・不明・ツール）にすでにある。
   Harvest はこの値を変える場所になる。
-- 案: Harvest の AIChat が、project に伴う成果物（memo・table・html）と経緯を読んで「継続・完了・中止」の判断材料をまとめ、人が選ぶ。
+- Harvest の AIChat は、project の材料（成果物）と chat（経緯）を読んで「継続・完了・中止」の判断材料をまとめ、人が選ぶ。
+  完了は成果物と完了の目安で、継続・中止の理由は chat から判断できるように、chat も読ませる。
   選んだ結果はアプリが `# 状態` に書く（AI には書かせない）。
 - 注意: 今は `# 状態` を「進行中」にするとハーネスが動き出す（`harnessWatcher.ts`）。ハーネスを外すときに、この結びつきも外す。
 
@@ -75,13 +75,13 @@ Panel ごとの役割（叩き台。今の AIView の要約の種類 `SUMMARY_KI
 ## 6. AIWork を設定ファイルにする（D3）
 
 - 案: 1つの AIWork ＝ 1つの AI 機能の設定（役割・依頼の仕方・使う AI・出力の形・参照してよい範囲）。
-- 案: Panel の AIChat は、自分の役割の AIWork を読んで動く。人がその AIWork を書き換えれば、AIChat の振る舞いが変わる。
+- 案: AIChat の依頼の仕方を変えたいときに、AIWork の設定で上書きできる余地を残す（初めからは作らない。D5 のとおり分け方の中心は対象と操作）。
 - 版の比較と戻し（`aiWorkVersions.ts`・`AiWorkVersionsDialog`）は設定の履歴としてそのまま使える。
 
 ## 7. 決めること
 
-1. Thinktank・Seeds・Working の AIChat の役割（§3 の叩き台でよいか）。Harvest は D7 で決定。
-2. 「project に伴う」ファイルの見分け方（§5 の2通りのどちらか、または両方）。
+1. 各 AIChat で AI が書いてよいもの（新しく作るだけか、対象のファイルを直してもよいか）。
+2. 「project に伴う」ファイルの見分け方（§5 の2通りのどちらか、または両方）。Seeds・Harvest の「project の材料」の範囲もこれで決まる。
 3. AIView に複数のファイルがあるとき、どれを出すか（最新を出す・一覧から選ぶなど）。
 4. AIWork の設定ファイルの書式（D9 のとおり数は少ない見込み）。
 5. ハーネスのコード（`src/services/harness/`、`AiChatPanel.tsx` のハーネス表示、`harnessWatcher.ts` の `# 状態` との結びつきなど）を外す順番。
