@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.27 feat: AIセッションタグ [gemini:xxx] [claude:xxx] [chatgpt:xxx] [gnb:xxx] を追加
+
+- 日付: 2026-12-07
+
+- 値が名前なら Dictionary（ai_settings.<AI>.sessionid、GNB は notebookid）で ID を引き、そのセッション／Notebook を開く。ID の形式ならそのまま開く。URL・それ以外はトップページを開く。
+- [gemini:>] [gnb:>] は効かない ?q= をやめ、質問をクリップボードに入れてからトップを開く（入力欄に Ctrl+V で貼り付ける）。
+- 値が ThinkID でない [gnb:語] を、Web検索ではなく AIタグとして扱う。
+- 解析と開き先の決定を src/utils/aiTag.ts に分け、仕様を docs/261207/AIセッションタグ仕様.md に書く。テストを追加。
+
 ### v2.7.26 feat: ハーネスでない project の AIChat から相談へ入れるようにし、相談の e2e と手順を整える
 
 - 日付: 2026-12-06
