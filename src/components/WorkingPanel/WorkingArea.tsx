@@ -21,8 +21,8 @@ import { getPcName } from '../../utils/pcName';
 import { readColHeader, tableContentWithBodyHeader } from '../../utils/tableFormat';
 import { reportSaveError } from '../../utils/saveError';
 import { StorageManager } from '../../services/storage/StorageManager';
-import { aiWorkVersionsAvailable } from '../../services/harness/aiWorkVersions';
-import { AiWorkVersionsDialog } from '../AiPanels/AiWorkVersionsDialog';
+import { thinkVersionsAvailable } from '../../services/thinkVersions';
+import { ThinkVersionsDialog } from '../AiPanels/AiWorkVersionsDialog';
 import type { TextEditorMediaRef } from './media/TextEditorMedia';
 import { MarkdownMedia }   from './media/MarkdownMedia';
 import type { MarkdownMediaRef }   from './media/MarkdownMedia';
@@ -350,9 +350,9 @@ export function WorkingArea({
       <WorkingMenuRibbon
         area={area}
         contentType={think?.ContentType}
-        onSaveSnapshot={contentReady && think && StorageManager.instance.storageMode === 'firestore'
+        onSaveSnapshot={contentReady && think && thinkVersionsAvailable()
           ? () => StorageManager.instance.createSnapshot(think.ID) : undefined}
-        onShowVersions={contentReady && think?.ContentType === 'aiview' && aiWorkVersionsAvailable()
+        onShowVersions={contentReady && think && thinkVersionsAvailable()
           ? () => setShowVersions(true) : undefined}
         isFocused={isFocused}
         isDirty={isDirty}
@@ -397,7 +397,7 @@ export function WorkingArea({
       </div>
 
       {showVersions && think && (
-        <AiWorkVersionsDialog aiWork={think} vault={vault} onClose={() => setShowVersions(false)} />
+        <ThinkVersionsDialog think={think} vault={vault} onClose={() => setShowVersions(false)} />
       )}
     </div>
   );

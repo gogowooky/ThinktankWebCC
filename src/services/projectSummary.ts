@@ -183,10 +183,13 @@ async function projectTree(vault: TTVault, rootId: string): Promise<{ named: Set
     if (!project || project.ContentType !== 'project') continue;
     if (project.IsMetaOnly) await project.LoadContent();
     if (targetsAllThinks(project.Content)) targetsAll = true;
-    for (const ref of parseProject(project.Content).ids) {
+    const parsed = parseProject(project.Content);
+    for (const ref of parsed.ids) {
       named.add(ref);
       if (vault.GetThink(ref)?.ContentType === 'project') queue.push(ref);
     }
+    // # 参照 も project の材料（共通辞書のように使う）。参照先の project の中身は展開しない
+    for (const ref of parsed.referenceIds) named.add(ref);
   }
   return { named, targetsAll };
 }

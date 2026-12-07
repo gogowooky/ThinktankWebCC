@@ -304,7 +304,7 @@ interface Props {
   onResourceDrop:    (thinkId: string, e: React.DragEvent) => void;
   onUrlDrop?:        (link: LinkDrop) => void;
   onSaveSnapshot?:   () => Promise<unknown>;
-  /** AIWork の版の比較を開く */
+  /** Think の版の比較を開く（スナップショットに対応した環境だけ） */
   onShowVersions?:   () => void;
 }
 

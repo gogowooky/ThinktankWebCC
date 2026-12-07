@@ -1,6 +1,7 @@
 /**
  * AiWorkVersionsDialog.tsx
- * AIWork の版（スナップショットと現在の内容）から2つを選んで差分を表示し、選んだ版へ戻す。
+ * Think の版（スナップショットと現在の内容）から2つを選んで差分を表示し、選んだ版へ戻す。
+ * AIWork のほか、Working で開いた memo・table・html などにも使う（ThinkVersionsDialog）。
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -8,7 +9,7 @@ import { X } from 'lucide-react';
 import type { TTThink } from '../../models/TTThink';
 import type { TTVault } from '../../models/TTVault';
 import type { ThinkSnapshotRecord } from '../../services/storage/StorageManager';
-import { listAiWorkVersions, restoreAiWorkVersion, snapshotContent } from '../../services/harness/aiWorkVersions';
+import { listThinkVersions, restoreThinkVersion, snapshotContent, versionCompareText } from '../../services/thinkVersions';
 import { diffLines } from '../../utils/lineDiff';
 import './AiWorkVersionsDialog.css';
 
@@ -22,12 +23,12 @@ function formatAt(iso: string): string {
 }
 
 interface Props {
-  aiWork: TTThink;
+  think: TTThink;
   vault: TTVault;
   onClose: () => void;
 }
 
-export function AiWorkVersionsDialog({ aiWork, vault, onClose }: Props) {
+export function ThinkVersionsDialog({ think, vault, onClose }: Props) {
   const [versions, setVersions] = useState<ThinkSnapshotRecord[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [from, setFrom] = useState<string>('');
@@ -40,8 +41,8 @@ export function AiWorkVersionsDialog({ aiWork, vault, onClose }: Props) {
     setError(null);
     void (async () => {
       try {
-        if (aiWork.IsMetaOnly) await aiWork.LoadContent();
-        const list = await listAiWorkVersions(aiWork);
+        if (think.IsMetaOnly) await think.LoadContent();
+        const list = await listThinkVersions(think);
         if (cancelled) return;
         setVersions(list);
         setFrom(list.length ? String(list.length - 1) : CURRENT);
@@ -50,12 +51,12 @@ export function AiWorkVersionsDialog({ aiWork, vault, onClose }: Props) {
       }
     })();
     return () => { cancelled = true; };
-  }, [aiWork, reloadKey]);
+  }, [think, reloadKey]);
 
   const contentOf = (key: string): string | null => {
-    if (key === CURRENT) return aiWork.Content;
+    if (key === CURRENT) return versionCompareText(think.ContentType, think.Content, think.Metadata);
     const version = versions?.[Number(key)];
-    return version ? snapshotContent(version) : null;
+    return version ? versionCompareText(think.ContentType, snapshotContent(version), version.metadata) : null;
   };
   const fromContent = contentOf(from);
   const toContent = contentOf(to);
@@ -72,10 +73,10 @@ export function AiWorkVersionsDialog({ aiWork, vault, onClose }: Props) {
   const handleRestore = async () => {
     const version = from === CURRENT ? null : versions?.[Number(from)];
     if (!version || restoring) return;
-    if (!window.confirm(`「${aiWork.Name}」を ${formatAt(version.snapshotAt)} の版に戻します。現在の内容は版として残ります。`)) return;
+    if (!window.confirm(`「${think.Name}」を ${formatAt(version.snapshotAt)} の版に戻します。現在の内容は版として残ります。`)) return;
     setRestoring(true);
     try {
-      await restoreAiWorkVersion(vault, aiWork, version);
+      await restoreThinkVersion(vault, think, version);
       setTo(CURRENT);
       setReloadKey(n => n + 1);
     } catch (e) {
@@ -88,7 +89,7 @@ export function AiWorkVersionsDialog({ aiWork, vault, onClose }: Props) {
   let body: React.ReactNode;
   if (error) body = <div className="aiwork-versions__message aiwork-versions__message--error" role="alert">{error}</div>;
   else if (!versions) body = <div className="aiwork-versions__message">読み込み中…</div>;
-  else if (versions.length === 0) body = <div className="aiwork-versions__message">保存された版はまだありません。AI が書き換える直前に自動で残ります。</div>;
+  else if (versions.length === 0) body = <div className="aiwork-versions__message">保存された版はまだありません。「スナップショットを保存」を押したとき、AI が書き換える直前に残ります。</div>;
   else if (!diff || !diff.changed) body = <div className="aiwork-versions__message">差分はありません。</div>;
   else {
     body = (
@@ -104,7 +105,7 @@ export function AiWorkVersionsDialog({ aiWork, vault, onClose }: Props) {
     <div className="aiwork-versions__backdrop" onClick={onClose}>
       <div className="aiwork-versions" role="dialog" aria-label="版の比較" onClick={e => e.stopPropagation()}>
         <div className="aiwork-versions__header">
-          <span className="aiwork-versions__title">版の比較: {aiWork.Name}</span>
+          <span className="aiwork-versions__title">版の比較: {think.Name}</span>
           <button type="button" className="aiwork-versions__close" aria-label="閉じる" onClick={onClose}><X size={12} /></button>
         </div>
         <div className="aiwork-versions__controls">
@@ -130,4 +131,9 @@ export function AiWorkVersionsDialog({ aiWork, vault, onClose }: Props) {
       </div>
     </div>
   );
+}
+
+/** 旧名。AIView サブパネルの呼び出し側を変えないため */
+export function AiWorkVersionsDialog({ aiWork, vault, onClose }: { aiWork: TTThink; vault: TTVault; onClose: () => void }) {
+  return <ThinkVersionsDialog think={aiWork} vault={vault} onClose={onClose} />;
 }

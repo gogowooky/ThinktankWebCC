@@ -8,6 +8,21 @@ import type { TTVault } from '../models/TTVault';
 import type { TTThink } from '../models/TTThink';
 import { StorageManager } from './storage/StorageManager';
 import type { ThinkSnapshotRecord } from './storage/StorageManager';
+import { readColHeader } from '../utils/tableFormat';
+
+type VersionContent = Pick<ThinkSnapshotRecord, 'title' | 'body'> & { metadata?: Record<string, unknown> };
+
+/**
+ * 版を比べるときの文字列。table は列ヘッダーを metadata（colheader）に持つので、2行目に「列: …」として加える。
+ * 列の変更も差分に出すため。
+ */
+export function versionCompareText(contentType: string, content: string, metadata: unknown): string {
+  if (contentType !== 'table') return content;
+  const header = readColHeader(metadata);
+  if (header === undefined) return content;
+  const [title, ...rest] = content.split('\n');
+  return [title, `列: ${header}`, ...rest].join('\n');
+}
 
 export function snapshotContent(snapshot: Pick<ThinkSnapshotRecord, 'title' | 'body'>): string {
   return snapshot.body ? `${snapshot.title}\n${snapshot.body}` : snapshot.title;
@@ -52,15 +67,24 @@ export async function listThinkVersions(think: TTThink): Promise<ThinkSnapshotRe
   return storage.listSnapshots(think.ID);
 }
 
-/** Think を指定の版の内容に戻す。戻す前の内容もスナップショットに残す */
-export async function restoreThinkVersion(vault: TTVault, think: TTThink, version: Pick<ThinkSnapshotRecord, 'title' | 'body'>): Promise<void> {
+/**
+ * Think を指定の版の内容に戻す。戻す前の内容もスナップショットに残す。
+ * 戻すのはタイトルと本文。table は列ヘッダー（metadata の colheader）も戻す。ほかの metadata（所属など）は今のまま。
+ * 画面で保存していない編集があるときは、その編集を失わないよう戻さない。
+ */
+export async function restoreThinkVersion(vault: TTVault, think: TTThink, version: VersionContent): Promise<void> {
+  if (think.IsDirty) throw new Error('保存していない編集があります。保存してから戻してください。');
   const restored = snapshotContent(version);
   if (think.IsMetaOnly) await think.LoadContent();
-  if (sameContent(restored, think.Content)) return;
+  const versionHeader = think.ContentType === 'table' ? readColHeader(version.metadata) : undefined;
+  const headerChanged = versionHeader !== undefined && versionHeader !== readColHeader(think.Metadata);
+  if (sameContent(restored, think.Content) && !headerChanged) return;
   await snapshotBeforeWrite(think);
   const previous = think.Content;
+  const previousMetadata = think.Metadata;
+  if (headerChanged) think.Metadata = { ...think.Metadata, colheader: versionHeader };
   think.Content = restored;
   try { await think.SaveContent(); }
-  catch (error) { think.Content = previous; throw error; }
+  catch (error) { think.Content = previous; think.Metadata = previousMetadata; throw error; }
   vault.NotifyUpdated(false);
 }
