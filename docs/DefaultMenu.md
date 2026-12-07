@@ -103,7 +103,7 @@
 "Chat > D)タグを除く",                        TextEditor.CurrentEditor.DoOnCursorPos:DeTag
 "Chat > R)タグを選びなおす",                  TextEditor.CurrentEditor.DoOnCursorPos:ReTag
 
-"AI > O)外部AIへ接続",                            TextEditor.CurrentEditor.DoOnCursorPos:AI:Open
+"AI > O)外部AI・セッションを開く",                  TextEditor.CurrentEditor.DoOnCursorPos:AI:Open
 "AI > D)タグを除く",                        TextEditor.CurrentEditor.DoOnCursorPos:DeTag
 "AI > R)タグを選びなおす",                  TextEditor.CurrentEditor.DoOnCursorPos:ReTag
 

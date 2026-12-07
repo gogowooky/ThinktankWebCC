@@ -54,6 +54,9 @@ ChatContents,   Chat全文検索,       NoURL
 ;                      値が ThinkID のときだけ Link タグとして扱う（docs/261030/linkファイル仕様.md）
 ; Tag.AIView          Projectの # AIまとめ に並ぶ、Thinkを開くタグ                     例：[aiview:id]
 ;                      Projectの # AIView（旧 # AI議論）に並ぶ [chat:id] も、値が ThinkID ならそのchatを開く（docs/261030/projectファイル仕様.md）
+; Tag.AISession       各AIの新規会話・セッション・Notebookを開くタグ                    例：[gemini:>] 質問  [claude:名前]  [chatgpt:ID]  [gnb:Notebook名]
+;                      値は > で新規会話（Gemini・GNBは質問をクリップボードへ）、名前は Dictionary ai_settings.<AI>.sessionid（GNBは notebookid）で ID を引く、
+;                      ID の形式ならそのまま開く。URL・それ以外はトップページ（docs/261207/AIセッションタグ仕様.md）
 ; Tag.ChatTitle        6.1 Thinktank>Think一覧でタイトル絞込みでkeywords検索するタグ(chatフィルター付)   例：[CHAT:keywords]
 ; Tag.ChatContents     6.2 Thinktank>Think一覧のコンテンツ絞込みでkeywords検索するタグ(chatフィルター付)   例：[CHAT:>keywords]
 

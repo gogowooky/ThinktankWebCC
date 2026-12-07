@@ -13,6 +13,7 @@ import type { TTThink } from '../models/TTThink';
 import type { AiModelSelection, AiProvider } from './aiModels';
 import { NO_MODEL, providerNameOf, selectionFor, type AiChatProviderName } from './aiChatModelStatus';
 import { lookupDictionary } from '../utils/defaultDictionary';
+import { geminiNotebookUrl } from '../utils/aiTag';
 import { StorageManager } from './storage/StorageManager';
 
 export const CHAT_AI_PROVIDER_KEY = 'provider';
@@ -33,11 +34,7 @@ export function aiProviderLabel(provider: AiProvider): string {
   return PROVIDER_LABELS[providerNameOf(provider)];
 }
 
-/** GNB（Gemini Notebook）の Notebook のページ。ID が無ければトップ */
-export function geminiNotebookUrl(notebookId: string): string {
-  const id = notebookId.trim();
-  return id ? `https://notebook.google.com/notebook/${encodeURIComponent(id)}` : 'https://notebook.google.com/';
-}
+export { geminiNotebookUrl };
 
 const PROVIDER_SITES: Partial<Record<AiProvider, string>> = {
   openai: 'https://chatgpt.com/',

@@ -4,6 +4,7 @@ import type { TTApplication } from '../TTApplication';
 import { TTActions } from '../TTActions';
 import { TTShortcutManager } from '../TTShortcutManager';
 import { registerTextEditorCursorContentActions } from './textEditorCursorContentActions';
+import { applyDictionaryOverride, resetDictionaryOverride } from '../../utils/defaultDictionary';
 
 const menuMocks = vi.hoisted(() => ({ showDefaultMenu: vi.fn() }));
 vi.mock('../../utils/defaultMenu', () => ({ showDefaultMenu: menuMocks.showDefaultMenu }));
@@ -262,5 +263,57 @@ describe('Projectの AIまとめ・AI議論 のタグ', () => {
     const { openThink } = setup('[chat:設計]', 2, undefined);
     await run('TextEditor.CurrentEditor.DoOnCursorPos');
     expect(openThink).not.toHaveBeenCalled();
+  });
+});
+
+describe('AIタグ（[gemini:xxx] [claude:xxx] [chatgpt:xxx] [gnb:xxx]）', () => {
+  const UUID = '0123abcd-4567-89ef-0123-456789abcdef';
+  let writeText: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    writeText = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+  });
+  afterEach(() => { resetDictionaryOverride(); });
+
+  it('[gemini:>] 質問 は Gemini を開き、質問をクリップボードに入れる', async () => {
+    setup('[gemini:>] 今日の天気は？', 2, undefined);
+    const result = await run('TextEditor.CurrentEditor.DoOnCursorPos');
+    expect(writeText).toHaveBeenCalledWith('今日の天気は？');
+    expect(windowOpen).toHaveBeenCalledWith('https://gemini.google.com/app', '_blank');
+    expect(writeText.mock.invocationCallOrder[0]).toBeLessThan(windowOpen.mock.invocationCallOrder[0]);
+    expect(result).toContain('貼り付けて');
+    expect(result).not.toContain('今日の天気は？');
+  });
+
+  it('[claude:>] 質問 は従来どおり URL で質問を渡し、クリップボードは使わない', async () => {
+    setup('[claude:>] hello', 2, undefined);
+    await run('TextEditor.CurrentEditor.DoOnCursorPos');
+    expect(windowOpen).toHaveBeenCalledWith('https://claude.ai/new?q=hello', '_blank');
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it('名前は Dictionary から ID を引いてそのセッションを開く', async () => {
+    applyDictionaryOverride({ ai_settings: { chatgpt: { sessionid: { 献立: UUID } } } });
+    setup('[chatgpt:献立]', 2, undefined);
+    const result = await run('TextEditor.CurrentEditor.DoOnCursorPos');
+    expect(windowOpen).toHaveBeenCalledWith(`https://chatgpt.com/c/${UUID}`, '_blank');
+    expect(result).toContain('献立');
+  });
+
+  it('[gnb:名前] は Notebook を開く', async () => {
+    applyDictionaryOverride({ ai_settings: { gnb: { notebookid: { 'AS:公開情報': UUID } } } });
+    setup('[gnb:AS:公開情報]', 2, undefined);
+    await run('TextEditor.CurrentEditor.DoOnCursorPos');
+    expect(windowOpen).toHaveBeenCalledWith(`https://notebook.google.com/notebook/${UUID}`, '_blank');
+  });
+
+  it('当たらない名前・URL はトップページ', async () => {
+    setup('[claude:未登録]', 2, undefined);
+    await run('TextEditor.CurrentEditor.DoOnCursorPos');
+    expect(windowOpen).toHaveBeenLastCalledWith('https://claude.ai/new', '_blank');
+    setup('[gnb:https://notebook.google.com/notebook/x]', 2, undefined);
+    const result = await run('TextEditor.CurrentEditor.DoOnCursorPos');
+    expect(windowOpen).toHaveBeenLastCalledWith('https://notebook.google.com/', '_blank');
+    expect(result).toContain('URL は使えません');
   });
 });
