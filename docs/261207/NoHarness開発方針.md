@@ -21,6 +21,7 @@
 | D12 | Seeds は project の外を探さない。足りない情報を示唆するだけにし、ファイルの追加は人が行う（Thinktank Panel で検索したファイルの D&D、Web の link ファイルの追加など） | 2026-12-07 |
 | D13 | 各 AIChat で、AI は新しいファイルの作成も、対象のファイルの修正もしてよい（修正の書き方は §7 で決める） | 2026-12-07 |
 | D14 | 「project の材料」は、project の `# 対象` に載っているファイルとする | 2026-12-07 |
+| D15 | AIChat が新しく作ったファイルは、その会話の chat が所属する project の `# 対象` に自動で加える。どの project にも所属しない chat から作ったファイルは、どの project にも加えない | 2026-12-07 |
 
 ## 2. ファイルの表現の分担（D4）
 
@@ -71,6 +72,9 @@
 - これからは、project に伴うファイルが作られたらそれを表示する。種類に合わせて表示を切り替える必要がある
   （memo は TextEditor、table は DataGrid、html は HtmlMedia。今の AIView は TextEditor だけ）。
 - 「project に伴う」ファイルは、project の `# 対象` に載っているもの（D14）。
+- chat が所属する project は、今の仕組みどおり、project ファイルの `# AIView` 見出しにその `[chat:ID]` が載っている project（`docs/261030/projectファイル仕様.md`）。
+  Panel の AIChat の会話は project の chat に残るので、必ず所属がある。Pane で開いた所属の無い chat から作ったファイルは所属なし（D15）。
+- 注意: project ファイルの見出し `# AIView`（chat の一覧）と、AIView サブパネルは名前が同じだが別のもの。
 
 ## 6. AIWork を設定ファイルにする（D3）
 
@@ -85,7 +89,7 @@
    - html は行の印を使わず、書き換え前の版で守る
    - 足した行にも印（「（追加）」）を付け、受け入れる・戻すの操作で片付ける
    - 印は AI に付けさせず、`RecordingMcpHost` が書き換えの前後を比べて付ける
-2. AIChat が新しく作ったファイルを、`# 対象` に自動で加えるか。
+2. chat が複数の project の `# AIView` に載っているとき、作ったファイルをどの project に加えるか（まれなので、全部に加えるか、chat の metadata `taskContext.bundleId` の project に限るか）。
 3. AIView に複数のファイルがあるとき、どれを出すか（最新を出す・一覧から選ぶなど）。
 4. AIWork の設定ファイルの書式（D9 のとおり数は少ない見込み）。
 5. ハーネスのコード（`src/services/harness/`、`AiChatPanel.tsx` のハーネス表示、`harnessWatcher.ts` の `# 状態` との結びつきなど）を外す順番。
