@@ -199,8 +199,12 @@ class ThinktankMcpHost {
     projectId,
     projectIds,
   }) {
-    const existingIds = new Set(this.vaultEngine.listMeta().map((m) => m.thinkid));
-    const thinkid = generateUniqueThinkId(existingIds);
+    // linkファイルは1リンク1ファイル。同じ # Link の linkファイルがあれば作らずそれを使う
+    const isLinks = shared.normalizeCategory(String(category || 'memo')) === 'links';
+    const linkTarget = isLinks ? shared.linkTargetOfLinkContent(`${title}\n${body}`) : '';
+    const reused = linkTarget ? this.findLinkRecord(linkTarget) : null;
+    const existingIds = reused ? null : new Set(this.vaultEngine.listMeta().map((m) => m.thinkid));
+    const thinkid = reused ? reused.meta.thinkid : generateUniqueThinkId(existingIds);
 
     // projectId（後方互換）と projectIds をまとめ、順序を保ったまま重複を除く。先頭が親（ホーム）Project。
     const targetProjectIds = [];
@@ -216,14 +220,21 @@ class ThinktankMcpHost {
     );
     for (const id of targetProjectIds) relSet.add(id);
 
-    const savedMeta = this.vaultEngine.saveRecord({
-      thinkid,
-      title,
-      body,
-      category,
-      keywords,
-      relatedIds: Array.from(relSet).join(','),
-    });
+    const savedMeta = reused
+      ? reused.meta
+      : this.vaultEngine.saveRecord({
+          thinkid,
+          title,
+          body,
+          category,
+          keywords,
+          relatedIds: Array.from(relSet).join(','),
+          // 一覧のメタデータだけで重複を判定できるよう、リンク先を控えておく（画面の CreateLinksThink と同じ）
+          ...(linkTarget ? { metadata: { linkTarget } } : {}),
+        });
+    const projectItem = reused
+      ? { thinkid, category: reused.meta.category, title: reused.meta.title }
+      : { thinkid, category, title };
 
     // 画面で編集中の Project は保護して書き込まない（Think 側の relatedIds では紐づく）。
     const updatedProjectIds = [];
@@ -232,17 +243,15 @@ class ThinktankMcpHost {
       if (!projectRec) continue;
       const projectDirty = this.isThinkDirty ? await this.isThinkDirty(targetId) : false;
       if (projectDirty) continue;
-      const nextProjectBody = appendThinkToProjectBody(projectRec.body, {
-        thinkid,
-        category,
-        title,
-      });
+      const nextProjectBody = appendThinkToProjectBody(projectRec.body, projectItem);
       const projectRelSet = new Set(
         String(projectRec.meta.relatedIds || '')
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean),
       );
+      // 既存の linkファイルを使うときは、すでに載っている Project を書き直さない
+      if (reused && nextProjectBody === projectRec.body && projectRelSet.has(thinkid)) continue;
       projectRelSet.add(thinkid);
       this.vaultEngine.saveRecord({
         thinkid: targetId,
@@ -256,14 +265,50 @@ class ThinktankMcpHost {
     }
 
     if (this.onRecordMutated) {
-      await this.onRecordMutated({ action: 'create', thinkid, projectId: targetProjectIds[0] });
-      // 画面側は create イベントの projectRecord（先頭 Project）しか反映しないため、他の Project は個別に通知する。
-      for (const extraId of updatedProjectIds) {
-        if (extraId === targetProjectIds[0]) continue;
-        await this.onRecordMutated({ action: 'update', thinkid: extraId });
+      if (reused) {
+        for (const id of updatedProjectIds) await this.onRecordMutated({ action: 'update', thinkid: id });
+      } else {
+        await this.onRecordMutated({ action: 'create', thinkid, projectId: targetProjectIds[0] });
+        // 画面側は create イベントの projectRecord（先頭 Project）しか反映しないため、他の Project は個別に通知する。
+        for (const extraId of updatedProjectIds) {
+          if (extraId === targetProjectIds[0]) continue;
+          await this.onRecordMutated({ action: 'update', thinkid: extraId });
+        }
       }
     }
-    return savedMeta;
+    // reused: 新しく作らず、同じリンク先の既存 linkファイルを返した
+    return reused ? { ...savedMeta, reused: true } : savedMeta;
+  }
+
+  /**
+   * 同じリンク先（# Link の値）の linkファイルを Vault の全 linkファイルから探す。
+   * メタデータの控え（linkTarget）が合うものは本文で確かめ、控えの無い旧ファイルは本文を読んで比べる。
+   * @returns {{ meta: object, body: string } | null}
+   */
+  findLinkRecord(target) {
+    const key = shared.linkTargetKey(target);
+    if (!key) return null;
+    const links = this.vaultEngine
+      .listMeta()
+      .filter((m) => !m.isDeleted && shared.normalizeCategory(String(m.category || '')) === 'links');
+    const recordedOf = (m) => (m.metadata && typeof m.metadata.linkTarget === 'string' ? m.metadata.linkTarget : null);
+    const bodyMatches = (m) => {
+      const rec = this.vaultEngine.getRecord(m.thinkid);
+      if (!rec) return null;
+      return shared.linkTargetKey(shared.linkTargetOfLinkContent(`${rec.meta.title}\n${rec.body}`)) === key ? rec : null;
+    };
+    for (const m of links) {
+      const recorded = recordedOf(m);
+      if (recorded === null || shared.linkTargetKey(recorded) !== key) continue;
+      const rec = bodyMatches(m);
+      if (rec) return rec;
+    }
+    for (const m of links) {
+      if (recordedOf(m) !== null) continue;
+      const rec = bodyMatches(m);
+      if (rec) return rec;
+    }
+    return null;
   }
 
   async updateThink({ thinkid, expectedVersion, title, body, appendBody, keywords, relatedIds }) {
@@ -286,14 +331,24 @@ class ThinktankMcpHost {
       nextBody = existing.body ? `${existing.body}\n${appendBody}` : appendBody;
     }
 
+    const nextTitle = title !== undefined ? title : existing.meta.title;
+    // linkファイルの # Link を書き換えたら、リンク先の控え（linkTarget）も合わせる（重複判定が古い控えを見ないように）
+    let metadata;
+    if (shared.normalizeCategory(String(existing.meta.category || '')) === 'links') {
+      const linkTarget = shared.linkTargetOfLinkContent(`${nextTitle}\n${nextBody}`);
+      const support = existing.support && typeof existing.support === 'object' ? existing.support : {};
+      if (linkTarget && support.linkTarget !== linkTarget) metadata = { ...support, linkTarget };
+    }
+
     const savedMeta = this.vaultEngine.saveRecord({
       thinkid,
       expectedVersion,
-      title: title !== undefined ? title : existing.meta.title,
+      title: nextTitle,
       body: nextBody,
       category: existing.meta.category,
       keywords: keywords !== undefined ? keywords : existing.meta.keywords,
       relatedIds: relatedIds !== undefined ? relatedIds : existing.meta.relatedIds,
+      ...(metadata ? { metadata } : {}),
     });
 
     if (this.onRecordMutated) {
@@ -441,7 +496,8 @@ class RecordingMcpHost extends ThinktankMcpHost {
       throw createCodedError('PERMISSION_DENIED', 'この依頼では Think を作れません（読むだけの依頼です）。');
     }
     const meta = await super.createThink(params);
-    this._pushUnique(this.recorded.createdThinkIds, meta.thinkid);
+    // 同じリンク先の既存 linkファイルを使ったときは、作ったのではなく使った材料として記録する
+    this._pushUnique(meta.reused ? this.recorded.usedSourceIds : this.recorded.createdThinkIds, meta.thinkid);
     return meta;
   }
 

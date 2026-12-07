@@ -125,3 +125,48 @@ it('finds a link file whose body is not loaded yet by reading it', async () => {
   expect(await vault.FindLinksThink('https://example.com/a')).toBe(meta);
   expect(await vault.FindLinksThink('https://example.com/b')).toBeUndefined();
 });
+
+function metaOnlyLink(id: string, recorded: string | undefined, body: string): TTThink {
+  const think = new TTThink();
+  think.ID = id;
+  think.ContentType = 'links';
+  think.IsMetaOnly = true;
+  if (recorded !== undefined) think.Metadata = { linkTarget: recorded };
+  think.LoadContent = vi.fn(async () => { think.setContentSilent(body); think.IsMetaOnly = false; });
+  return think;
+}
+
+it('控え（linkTarget）が古い linkファイルは、本文の # Link で比べて取り違えない', async () => {
+  const vault = new TTVault('test');
+  // 控えは a のままだが、本文の # Link は b に書き換えられている
+  const stale = metaOnlyLink('2026-11-08-100001', 'https://example.com/a', 'X\n=\n# Link\nhttps://example.com/b');
+  const actual = metaOnlyLink('2026-11-08-100002', undefined, 'A\n=\n# Link\nhttps://example.com/a');
+  vault.AddThink(stale);
+  vault.AddThink(actual);
+  expect(await vault.FindLinksThink('https://example.com/a')).toBe(actual);
+  expect(await vault.FindLinksThink('https://example.com/b')).toBe(stale);
+});
+
+it('同じリンク先を続けて渡しても（タイトル問い合わせの待ち中でも）linkファイルは1件だけ作る', async () => {
+  const vault = new TTVault('test');
+  const [first, second] = await Promise.all([
+    vault.GetOrCreateLinksThink({ target: 'https://example.com/x', title: 'x' }),
+    vault.GetOrCreateLinksThink({ target: ' https://example.com/x', title: 'x2' }),
+  ]);
+  expect(first.created).toBe(true);
+  expect(second).toEqual({ think: first.think, created: false });
+  expect(vault.Count).toBe(1);
+  // 作り終えた後も既存を使う
+  expect(await vault.GetOrCreateLinksThink({ target: 'https://example.com/x', title: 'x3' })).toEqual({ think: first.think, created: false });
+});
+
+it('linkファイルの # Link を書き換えて保存すると、控え（linkTarget）も合わせて保存する', async () => {
+  const vault = new TTVault('test');
+  const { think } = await vault.GetOrCreateLinksThink({ target: 'https://example.com/old', title: '旧' });
+  expect(think.Metadata.linkTarget).toBe('https://example.com/old');
+  think.Content = think.Content.replace('https://example.com/old', 'https://example.com/new');
+  await think.SaveContent();
+  expect(think.Metadata.linkTarget).toBe('https://example.com/new');
+  expect(backend.save.mock.calls.at(-1)![0].metadata).toMatchObject({ linkTarget: 'https://example.com/new' });
+  expect(await vault.GetOrCreateLinksThink({ target: 'https://example.com/new', title: '新' })).toEqual({ think, created: false });
+});

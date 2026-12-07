@@ -11,6 +11,10 @@
  */
 
 import { THINK_ID_RE } from './thinkFormat';
+import { isLocalPathTarget, linkTargetKey, linkTargetOfLinkContent, unquoteLinkValue } from '../../shared/linkTarget';
+
+// リンク先の読み取りと比べ方は Electron の MCP ホストと共有する（shared/linkTarget.ts）
+export { isLocalPathTarget, linkTargetKey };
 
 export type LinkTagName = 'gmail' | 'gdrive' | 'gphoto' | 'gnb' | 'file' | 'dir' | 'link';
 
@@ -34,16 +38,7 @@ const HOST_TAGS: ReadonlyArray<{ tag: LinkKind; hosts: readonly string[] }> = [
 
 const WINDOWS_DRIVE_RE = /^[a-zA-Z]:[\\/]/;
 const UNC_RE = /^\\\\[^\\]+\\[^\\]+/;
-const URL_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 
-/** ローカルのファイルパスか。ブラウザ版のファイルD&Dではファイル名しか取れないため、スキーム無しも含める。 */
-export function isLocalPathTarget(target: string): boolean {
-  const s = target.trim();
-  if (!s) return false;
-  if (WINDOWS_DRIVE_RE.test(s) || s.startsWith('\\\\') || s.startsWith('/')) return true;
-  if (/^file:/i.test(s)) return true;
-  return !URL_SCHEME_RE.test(s);
-}
 
 function parseUrl(target: string): URL | null {
   try { return new URL(target.trim()); } catch { return null; }
@@ -214,13 +209,7 @@ function quoteValue(value: string): string {
   return `"${value.replace(/"/g, '""')}"`;
 }
 
-function unquoteValue(value: string): string {
-  const trimmed = value.trim();
-  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
-    return trimmed.slice(1, -1).replace(/""/g, '"');
-  }
-  return trimmed;
-}
+const unquoteValue = unquoteLinkValue;
 
 /** 新規作成時の2行目（タイトルの下線） */
 export const LINK_TITLE_RULE = '='.repeat(30);
@@ -260,17 +249,6 @@ export function createLinkFile(source: LinkSource, pcName: string): LinkFile {
 export function captionOfLinkFile(file: LinkFile): string {
   if (file.caption.trim()) return file.caption.trim();
   return linkCaptionOf({ target: file.link, title: file.title, pageTitle: file.title }, file.affiliation);
-}
-
-/** 同じリンク先かを比べるためのキー。Windowsのパスは区切り・大文字小文字を問わない */
-export function linkTargetKey(target: string): string {
-  const s = target.trim();
-  if (!isLocalPathTarget(s)) return s;
-  const unquoted = s.length >= 2 && s.startsWith('"') && s.endsWith('"') ? s.slice(1, -1) : s;
-  if (WINDOWS_DRIVE_RE.test(unquoted) || unquoted.startsWith('\\\\')) {
-    return unquoted.replace(/\//g, '\\').replace(/(?<!^[a-zA-Z]:)\\+$/, '').toLowerCase();
-  }
-  return unquoted.length > 1 ? unquoted.replace(/\/+$/, '') : unquoted;
 }
 
 /**
@@ -315,19 +293,17 @@ export function parseLinkFile(content: string): LinkFile | null {
     }
     if (current) sections[current].push(line);
   }
-  const serializedLink = sections.Link.map(l => l.trim()).find(Boolean);
-  const link = serializedLink ? unquoteValue(serializedLink) : '';
-  if (link) {
-    return {
-      title,
-      caption: sections.Caption.map(l => l.trim()).filter(Boolean).join(' '),
-      link,
-      affiliation: unquoteValue(sections.Affiliation.join('\n')),
-      abstract: sections.Abstract.join('\n').trim(),
-    };
-  }
-  const legacy = parseLegacyLinks(content)[0];
-  return legacy ? { title, caption: '', link: legacy.url, affiliation: '', abstract: '' } : null;
+  // リンク先の読み方は重複判定（shared/linkTarget.ts）と同じものを使う
+  const link = linkTargetOfLinkContent(content);
+  if (!link) return null;
+  if (!sections.Link.some(l => l.trim())) return { title, caption: '', link, affiliation: '', abstract: '' };
+  return {
+    title,
+    caption: sections.Caption.map(l => l.trim()).filter(Boolean).join(' '),
+    link,
+    affiliation: unquoteValue(sections.Affiliation.join('\n')),
+    abstract: sections.Abstract.join('\n').trim(),
+  };
 }
 
 export interface LegacyLinkItem {

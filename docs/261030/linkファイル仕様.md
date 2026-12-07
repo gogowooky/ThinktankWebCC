@@ -111,10 +111,16 @@ example.com
 - Working のタイトル（リボン）とPane の外への URL/パスのドロップでは、新しい linkファイルを作成して表示する
   （`TTVault.GetOrCreateLinksThink`）。TextEditor本文へのドロップでは「そのまま挿入」または
   「linkファイルを作成して参照タグを挿入」をメニューで選ぶ（`TextEditor.CurrentEditor.DDInsert:*`）。
-- 作成前に同じリンク先の linkファイルを探し、あれば新しく作らずそれを開く／そのタグを挿入する
-  （`TTVault.FindLinksThink`）。Windowsのパスは区切り・大文字小文字・末尾区切りを問わず、URLは完全一致で比べる。
-  新しく作る linkファイルは Metadata の `linkTarget` にリンク先を控え、本文を読まずに照合できるようにする。
-  `linkTarget` の無い旧ファイルは本文を読んで確かめる。
+- 作成前に Vault の全 linkファイルから `# Link` が同じものを探し、あれば新しく作らずそれを開く／そのタグを挿入する
+  （`TTVault.FindLinksThink`）。Windowsのパスは区切り・大文字小文字・末尾区切りを問わず、URLは前後の空白を除いた完全一致で比べる。
+  リンク先の読み方と比べ方は `shared/linkTarget.ts` にまとめ、画面と AI（MCP）の両方で同じものを使う（2026-12-07）。
+  - linkファイルは Metadata の `linkTarget` にリンク先を控え、本文を読まずに候補を絞る。控えが合ったものは
+    本文の `# Link` で確かめる（控えが古いものを取り違えない）。`linkTarget` の無い旧ファイルは本文を読んで確かめる。
+  - `# Link` を書き換えて保存すると `linkTarget` も合わせて保存する（画面の保存は `TTThink`、AI の更新は
+    `thinktank_update_think`）。
+  - 探してから作り終えるまで（GAS へのタイトル問い合わせを含む）に同じリンク先が来ても、先の結果を使い1件だけ作る。
+  - AI（MCP）の `thinktank_create_think`（category=links）も、同じ `# Link` の linkファイルがあれば作らずそれを返す
+    （結果の `created` に `reused: true`）。projectId を渡したときは既存のものをその project に載せる。
 - Windowsの `.url`、Electron版の `.lnk` はショートカット自身ではなくリンク先を解決する。
 - linkファイルを開いた Pane の本文へのドロップも、追記せず新しい linkファイルを作って Pane を差し替える（1リンク=1ファイル）。
 - AI CLI の `thinktank_create_think`（category=links）の説明にも同じ書式を記載している。

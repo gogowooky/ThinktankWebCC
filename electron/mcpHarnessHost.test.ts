@@ -70,3 +70,54 @@ it('allowCreate: false では新規作成も PERMISSION_DENIED で拒否する�
   expect(vaultEngine.listMeta().length).toBe(before);
   expect(host.recorded.createdThinkIds).toEqual([]);
 });
+
+function createLinks(host: unknown, id: number, title: string, link: string, projectId?: string) {
+  return handleMcpJsonRpcMessage({
+    jsonrpc: '2.0', id, method: 'tools/call',
+    params: {
+      name: 'thinktank_create_think',
+      arguments: { title, category: 'links', body: `=\n# Caption\n${title}\n# Link\n${link}\n# Affiliation\nexample.com\n# Abstract\n`, ...(projectId ? { projectId } : {}) },
+    },
+  }, host);
+}
+const linkCount = () => vaultEngine.listMeta().filter((m: { category: string }) => m.category === 'links').length;
+const createdOf = (res: { result: { content: Array<{ text: string }> } }) => JSON.parse(res.result.content[0].text).created;
+
+it('linkファイルは同じ # Link のものがあれば作らずそれを返し（reused）、使った材料として記録する', async () => {
+  const host = new RecordingMcpHost(new ThinktankMcpHost({ vaultEngine }));
+  const first = createdOf(await createLinks(host, 5, '資料', 'https://example.com/doc'));
+  expect(first.reused).toBeUndefined();
+  expect(vaultEngine.getRecord(first.thinkid).support.linkTarget).toBe('https://example.com/doc');
+
+  const second = createdOf(await createLinks(host, 6, '別名', 'https://example.com/doc'));
+  expect(second).toMatchObject({ thinkid: first.thinkid, reused: true });
+  expect(linkCount()).toBe(1);
+  expect(host.recorded.createdThinkIds).toEqual([first.thinkid]);
+  expect(host.recorded.usedSourceIds).toEqual([first.thinkid]);
+
+  const other = createdOf(await createLinks(host, 7, '別', 'https://example.com/other'));
+  expect(other.thinkid).not.toBe(first.thinkid);
+  expect(linkCount()).toBe(2);
+});
+
+it('控えの無い旧 linkファイルも本文の # Link で見つけ、既存を使うときも Project に載せる', async () => {
+  const OLD = '2026-11-22-100003';
+  const PROJECT = '2026-11-22-100004';
+  vaultEngine.saveRecord({ thinkid: OLD, category: 'links', title: '旧', body: '=\n# Link\n"C:\\Docs\\Plan.md"\n' });
+  vaultEngine.saveRecord({ thinkid: PROJECT, category: 'project', title: 'P', body: '# 対象\n' });
+  const host = new ThinktankMcpHost({ vaultEngine });
+  const res = createdOf(await createLinks(host, 8, 'plan', 'c:/docs/plan.md', PROJECT));
+  expect(res).toMatchObject({ thinkid: OLD, reused: true });
+  expect(linkCount()).toBe(1);
+  expect(vaultEngine.getRecord(PROJECT).body).toContain(`[link:${OLD}]`);
+});
+
+it('AI が linkファイルの # Link を書き換えると、控え（linkTarget）も合わせる', async () => {
+  const host = new ThinktankMcpHost({ vaultEngine });
+  const created = createdOf(await createLinks(host, 9, '資料', 'https://example.com/old'));
+  const res = await update(host, 10, created.thinkid, '=\n# Link\nhttps://example.com/new\n');
+  expect(res.result.isError).toBeUndefined();
+  expect(vaultEngine.getRecord(created.thinkid).support.linkTarget).toBe('https://example.com/new');
+  expect(createdOf(await createLinks(host, 11, '新', 'https://example.com/new')).thinkid).toBe(created.thinkid);
+  expect(createdOf(await createLinks(host, 12, '旧', 'https://example.com/old')).thinkid).not.toBe(created.thinkid);
+});

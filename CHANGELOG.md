@@ -2,6 +2,16 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.28 feat: linkタグを作るとき、# Link が同じ既存の linkファイルを必ず使う
+
+- 日付: 2026-12-07
+
+- 未読込の linkファイルは控え（linkTarget）で候補を絞って本文の # Link で確かめ、控えが古いものを取り違えないようにした。
+- # Link を書き換えて保存したとき（画面・AI の更新とも）、控えも合わせて保存する。
+- 同じリンク先が続けて来ても（GAS へのタイトル問い合わせの待ち中でも）、linkファイルは1件だけ作る。
+- AI（MCP）の thinktank_create_think（category=links）も、同じ # Link があれば作らず既存を返す（reused: true）。
+- リンク先の読み方と比べ方を shared/linkTarget.ts にまとめ、画面と AI で同じものを使う。テストを追加。
+
 ### v2.7.27 feat: AIセッションタグ [gemini:xxx] [claude:xxx] [chatgpt:xxx] [gnb:xxx] を追加
 
 - 日付: 2026-12-07
