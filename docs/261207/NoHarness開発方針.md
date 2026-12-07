@@ -19,6 +19,8 @@
 | D10 | 対象の制限は依頼文のお願いではなく仕組みで守る。MCP で読める範囲を絞る（今は書き換えと新規作成しか絞れない） | 2026-12-07 |
 | D11 | Seeds は project の Start（始める）、Harvest は Goal（終える）の操作を持つ。Seeds と Harvest は同じ project を扱う | 2026-12-07 |
 | D12 | Seeds は project の外を探さない。足りない情報を示唆するだけにし、ファイルの追加は人が行う（Thinktank Panel で検索したファイルの D&D、Web の link ファイルの追加など） | 2026-12-07 |
+| D13 | 各 AIChat で、AI は新しいファイルの作成も、対象のファイルの修正もしてよい（修正の書き方は §7 で決める） | 2026-12-07 |
+| D14 | 「project の材料」は、project の `# 対象` に載っているファイルとする | 2026-12-07 |
 
 ## 2. ファイルの表現の分担（D4）
 
@@ -68,9 +70,7 @@
 - 今は project の要約の AIWork（`# AIまとめ`）を TextEditor で表示している（`AiPanels.tsx`）。
 - これからは、project に伴うファイルが作られたらそれを表示する。種類に合わせて表示を切り替える必要がある
   （memo は TextEditor、table は DataGrid、html は HtmlMedia。今の AIView は TextEditor だけ）。
-- 「project に伴う」の見分け方は、今ある仕組みでは2通りある。
-  - project の `# 対象` に載っている（今の要約・ハーネスがこれを使っている）
-  - Think の metadata の `parentProjectid`（`PARENT_PROJECT_ID_KEY`）が project を指している
+- 「project に伴う」ファイルは、project の `# 対象` に載っているもの（D14）。
 
 ## 6. AIWork を設定ファイルにする（D3）
 
@@ -80,8 +80,12 @@
 
 ## 7. 決めること
 
-1. 各 AIChat で AI が書いてよいもの（新しく作るだけか、対象のファイルを直してもよいか）。
-2. 「project に伴う」ファイルの見分け方（§5 の2通りのどちらか、または両方）。Seeds・Harvest の「project の材料」の範囲もこれで決まる。
+1. 修正の書き方。利用者の案: ①行単位 ②元の行は消さず行頭に「（削除）」を付ける ③直した行をその次に書く。検討中の変更点:
+   - table は `; （削除）元の行` のコメント行にする（`tableFormat.ts` のコメント行。データ行として残さない）
+   - html は行の印を使わず、書き換え前の版で守る
+   - 足した行にも印（「（追加）」）を付け、受け入れる・戻すの操作で片付ける
+   - 印は AI に付けさせず、`RecordingMcpHost` が書き換えの前後を比べて付ける
+2. AIChat が新しく作ったファイルを、`# 対象` に自動で加えるか。
 3. AIView に複数のファイルがあるとき、どれを出すか（最新を出す・一覧から選ぶなど）。
 4. AIWork の設定ファイルの書式（D9 のとおり数は少ない見込み）。
 5. ハーネスのコード（`src/services/harness/`、`AiChatPanel.tsx` のハーネス表示、`harnessWatcher.ts` の `# 状態` との結びつきなど）を外す順番。
