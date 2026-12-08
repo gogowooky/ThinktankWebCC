@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, File, FileText, FileClock, DatabaseBackup, S
 import { TTShortcutManager } from '../../../views/TTShortcutManager';
 import { isUnset, parseAttrs, styleStatusId } from '../../../utils/defaultColor';
 import type { WorkingSettingsContext } from './types';
+import { SkillSettings } from './SkillSettings';
 import { TEXT_EDITOR_BASE_COLORS, TEXT_EDITOR_EMPHASIS_ROWS, TEXT_EDITOR_TAG_COLORS, ColorStyleRow, EmphasisStyleRow, MarkStyleRows } from './ColorSettings';
 const FULL_WIDTH_DIGITS = ['１', '２', '３', '４', '５', '６'];
 
@@ -18,6 +19,9 @@ type Props = Pick<WorkingSettingsContext,
   | 'onCreateMemo'
   | 'onReadMemo'
   | 'onSaveMemo'
+  | 'onCreateSkill'
+  | 'onReadSkill'
+  | 'onSaveSkill'
   | 'firstTexteditorRef'
   | 'isDisplaySettingsOpen'
   | 'setIsDisplaySettingsOpen'
@@ -52,6 +56,9 @@ export function TextEditorSettings({
   onCreateMemo,
   onReadMemo,
   onSaveMemo,
+  onCreateSkill,
+  onReadSkill,
+  onSaveSkill,
   firstTexteditorRef,
   isDisplaySettingsOpen,
   setIsDisplaySettingsOpen,
@@ -155,6 +162,8 @@ export function TextEditorSettings({
         </div>
       )}
     </div>
+    <div className="working-setting-area__divider" />
+    <SkillSettings onCreateSkill={onCreateSkill} onReadSkill={onReadSkill} onSaveSkill={onSaveSkill} />
     <div className="working-setting-area__divider" />
 
     {/* 編集 */}

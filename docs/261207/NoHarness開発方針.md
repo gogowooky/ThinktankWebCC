@@ -27,6 +27,10 @@
 | D18 | スナップショットは版ごとに複数残す（ローカル運用モードも）。DB が大きくなり過ぎないよう、1つの Think に残す数に上限を設ける（§7） | 2026-12-07 |
 | D19 | ファイルが所属する project は1つだけ。ほかの project のファイルを使うときは、project ファイルの `# 参照` に載せる（所属は移らない。§8） | 2026-12-07 |
 | D20 | 版の比較・戻しとスナップショットの保存は、AIWork だけでなく Working で開いたどのファイルでも使える（§7） | 2026-12-07 |
+| D21 | ハーネスなしの方向の具体的な目標を4つ置く: メールのまとめ・今日の予定と準備・指定サイトの更新のまとめ・project 用の Gemini Notebook の操作（§10） | 2026-12-08 |
+| D22 | 作る順番は、skill 種別 → 定刻の起動をハーネスから切り離す → Web のページを読む道具 → Notebook を操作する道具（§10） | 2026-12-08 |
+| D23 | Notebook の操作は、`nlm`（NotebookLM の非公開の仕組みを使う道具）に頼る危うさを承知のうえで進める | 2026-12-08 |
+| D24 | Skill（AI に渡す手順書）は Think の新しい種別 `skill` に置く。書式は `docs/261207/skillファイル仕様.md`（§11） | 2026-12-08 |
 
 ## 2. ファイルの表現の分担（D4）
 
@@ -120,3 +124,41 @@
 2. AIView に複数のファイルがあるとき、どれを出すか（最新を出す・一覧から選ぶなど）。
 3. AIWork の設定ファイルの書式（D9 のとおり数は少ない見込み）。
 4. ハーネスのコード（`src/services/harness/`、`AiChatPanel.tsx` のハーネス表示、`harnessWatcher.ts` の `# 状態` との結びつきなど）を外す順番。
+5. D3（AIWork を AI 機能の設定の置き場にする）を、D24 の skill 種別ができたあとも残すか。
+6. AIChat で Skill をどう選ぶか（依頼文に `[skill:ID]` を書く・一覧から選ぶ・Skill の説明を AI に渡して AI に選ばせる）。
+   今の Panel の AIChat はハーネスの実行（`HarnessLoop`）を通るので、ハーネスなしの AIChat を作るときに合わせて決める。
+
+## 10. 目標（D21・D22）
+
+4つとも同じ形に収まる。ハーネスのような進行の制御は要らない。
+
+```
+定刻（または依頼） → Skill（手順） → 道具（Gmail・カレンダー・Web・Notebook・Vault） → 成果物（memo・table・html） → project の # 対象
+```
+
+| 目標 | 今ある道具 | 足りないもの |
+|---|---|---|
+| メールをグループごとにまとめ、現状整理・関係者の抽出 | Gmail の検索・本文の読み取り（MCP、GAS 経由） | Skill、定刻の起動 |
+| 今日の予定とその準備のまとめ | カレンダーの予定の取得、Gmail・Vault の検索 | Skill、定刻の起動 |
+| 指定サイトの更新をまとめて清書 | なし | Web のページを読む道具、更新の見分け |
+| project 用の Gemini Notebook を作り、ファイル作成などを操作 | `nlm notebook get`・`nlm notebook query` だけ（`electron/aiCli/geminiNotebook.cjs`） | Notebook の作成・ソースの追加・生成物の作成を AI から呼ぶ道具 |
+
+- メール: グループは project にする。project ごとに見るメールの条件（Gmail の検索条件）を持たせる。関係者は table、現状は memo（D4）。
+  検索は1回50件まで、本文は1通あたり最大12,000字なので、毎日の新着のまとめには足りるが、過去の大量のメールの整理には向かない。
+- 予定: 予定を取り、予定ごとに関係するメールや Think を探し、今日の分を1枚の html にする。
+- サイトの更新: AI CLI は使える道具を Thinktank の MCP だけに絞って起動しているので（`cliCommand.cjs`）、Web を読めない。
+  隔離はゆるめず、Thinktank の MCP に「ページを読む」道具を足す（Electron でページを取り、本文の文字だけにして返す）。
+  サイトごとに、取った本文を1つの Think に保存する。保存のたびに版が残る（D18）ので、前の版との差分を Thinktank が出して AI に渡す。
+- Notebook: `nlm` の作成・ソースの追加・生成のコマンドを MCP の道具として包む。手元の `nlm` の版で使えるコマンドを先に確かめる。
+  生成物は NotebookLM の中にでき、Thinktank の版の仕組みの外になる。参照は `[gnb:ID]` で project に残す。
+- 定刻の起動: 今の `harnessSchedule.ts`（`# setting` の「定刻: 毎日 08:00」を読む）はハーネスと結びついている。
+  「定刻に、この project で、この Skill を実行する」という形に切り離して残す。PC の Thinktank が開いている間だけ動く。
+
+## 11. Skill（D24）
+
+- 書式は `docs/261207/skillファイル仕様.md`。1行目がタイトル、2行目からは SKILL.md（frontmatter つき Markdown）のまま。
+  SKILL.md を読み込むとき・書き出すときに本文を作り直さないので、手で書いた内容が変わらない。
+- Working の TextEditor の設定の「Skill」から、新しく作る・SKILL.md を読み込む・SKILL.md に書き出す。
+- 新しい Skill は、ロード中の project には加えない（Skill は project をまたいで使う道具なので）。
+- 本文中の `[skill:ID]` は、ほかの Think の参照タグと同じく、押すとそのファイルを開く。
+- 未実装: AI に Skill を渡すこと（§9 の6）。同梱のファイル（references/ や scripts/）は読み込まない。

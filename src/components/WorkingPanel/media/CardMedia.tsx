@@ -9,7 +9,7 @@
 
 import { useState, useMemo, useCallback, forwardRef, useImperativeHandle, useRef } from 'react';
 import {
-  FileText, Bot, Target, Table, Link, MessagesSquare, Globe,
+  FileText, Bot, Target, Table, Link, MessagesSquare, Globe, ScrollText,
   RefreshCcw, ChevronDown, ChevronRight,
   type LucideIcon,
 } from 'lucide-react';
@@ -29,6 +29,7 @@ const CONTENT_ICONS: Record<ContentType, LucideIcon> = {
   links:   Link,
   chat:    MessagesSquare,
   html:    Globe,
+  skill:   ScrollText,
 };
 
 const CONTENT_COLORS: Record<ContentType, string> = {
@@ -39,6 +40,7 @@ const CONTENT_COLORS: Record<ContentType, string> = {
   links:   '#7b1fa2',
   chat:    '#d32f2f',
   html:    '#00695c',
+  skill:   '#ad5c00',
 };
 
 function plainText(content: string): string {

@@ -28,7 +28,7 @@ beforeEach(() => {
     onAddLeft: vi.fn(), onAddRight: vi.fn(), onAddTop: vi.fn(), onAddBottom: vi.fn(),
     onRemoveFocused: vi.fn(), onClearAll: vi.fn(), onCloseNotInBundle: vi.fn(), hasBundle: false,
     onEqualizeWidths: vi.fn(), onEqualizeHeights: vi.fn(), onCreateHtml: vi.fn(),
-    onCreateMemo: vi.fn(), onReadMemo: vi.fn(), onSaveMemo: vi.fn(), onCreateChat: vi.fn(),
+    onCreateMemo: vi.fn(), onReadMemo: vi.fn(), onSaveMemo: vi.fn(), onCreateSkill: vi.fn(), onReadSkill: vi.fn(), onSaveSkill: vi.fn(), onCreateChat: vi.fn(),
     onCreateTable: vi.fn(), onReadTable: vi.fn(), onSaveTable: vi.fn(), onRefresh: vi.fn(),
   };
 });
@@ -118,5 +118,17 @@ it('marks rollback controls unavailable without offering a destructive operation
     expect(button).not.toBeNull();
     expect(button.disabled).toBe(true);
     expect(button.dataset.tip).toContain('未実装');
+  }
+});
+
+it('TextEditor設定: 「Skill」項の新規・読み込み・書き出し', async () => {
+  await show('texteditor');
+  for (const [label, handler] of [
+    ['新規Skillファイルを作成', props.onCreateSkill],
+    ['SKILL.mdを読み込む', props.onReadSkill],
+    ['表示中のSkillをSKILL.mdで保存', props.onSaveSkill],
+  ] as const) {
+    await act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click());
+    expect(handler).toHaveBeenCalledTimes(1);
   }
 });

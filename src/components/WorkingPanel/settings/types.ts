@@ -29,6 +29,9 @@ export interface WorkingSettingAreaProps {
   onCreateTable: () => void;
   onReadTable: () => void;
   onSaveTable: () => void;
+  onCreateSkill: () => void;
+  onReadSkill: () => void;
+  onSaveSkill: () => void;
   /** chatファイル未選択時の保存。作成した Think を返す（続けて選択中として扱うため） */
   onRefresh: () => void;
 }

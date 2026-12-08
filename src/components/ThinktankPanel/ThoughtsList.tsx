@@ -13,7 +13,7 @@
 
 import { useRef, useState, useEffect, type ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Target, FileText, Bot, MessagesSquare, Link, Table, FileCode, Activity, File, ChevronDown, ChevronRight } from 'lucide-react';
+import { Target, FileText, Bot, MessagesSquare, Link, Table, FileCode, ScrollText, Activity, File, ChevronDown, ChevronRight } from 'lucide-react';
 import type { TTThink } from '../../models/TTThink';
 import { DEFAULT_COLUMNS } from './ColumnSortDialog';
 import type { ColumnConfig } from './ColumnSortDialog';
@@ -94,6 +94,7 @@ function getTypeIcon(contentType: string) {
     case 'links':    return <Link          size={13} className="thoughts-list__icon" />;
     case 'table':    return <Table         size={13} className="thoughts-list__icon" />;
     case 'html':     return <FileCode      size={13} className="thoughts-list__icon" />;
+    case 'skill':    return <ScrollText    size={13} className="thoughts-list__icon" />;
     case 'status':   return <Activity      size={13} className="thoughts-list__icon" />;
     default:         return <File          size={13} className="thoughts-list__icon" />;
   }

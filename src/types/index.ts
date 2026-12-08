@@ -20,6 +20,7 @@ export type AppMode = 'pwa' | 'local';
  * v4: memo/chat/pickup/link/table
  * v5: memo/project/table/links/chat/html
  * v6: memo/aiview/project/table/links/chat/html
+ * v7: v6 + skill
  */
 export const CONTENT_TYPES = [
   'memo',     // テキストメモ（Markdown含む）
@@ -29,6 +30,7 @@ export const CONTENT_TYPES = [
   'links',    // URL/ローカルURI等へのリンク集
   'chat',     // AIとの対話記録
   'html',     // HTML資料（1行目タイトル、以降HTML本文）
+  'skill',    // AIに渡す手順書（1行目タイトル、以降SKILL.md。docs/261207/skillファイル仕様.md）
 ] as const;
 
 export type ContentType = (typeof CONTENT_TYPES)[number];

@@ -1,6 +1,6 @@
 import { useRef, useState, useMemo, useCallback, useEffect } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { FileText, Bot, Target, Table, Link, MessagesSquare, Globe, type LucideIcon } from 'lucide-react';
+import { FileText, Bot, Target, Table, Link, MessagesSquare, Globe, ScrollText, type LucideIcon } from 'lucide-react';
 import type { TTThink } from '../../../../models/TTThink';
 import type { ContentType } from '../../../../types';
 import type { MediaProps } from '../types';
@@ -15,6 +15,7 @@ const CONTENT_ICONS: Record<ContentType, LucideIcon> = {
   links: Link,
   chat: MessagesSquare,
   html: Globe,
+  skill: ScrollText,
 };
 
 const CONTENT_LABELS: Record<ContentType, string> = {
@@ -25,6 +26,7 @@ const CONTENT_LABELS: Record<ContentType, string> = {
   links: 'リンク',
   chat: 'チャット',
   html: 'HTML',
+  skill: 'Skill',
 };
 
 function formatDate(dateStr: string): string {

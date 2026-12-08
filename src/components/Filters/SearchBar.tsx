@@ -6,7 +6,7 @@
  */
 
 import React, { useImperativeHandle, forwardRef, useRef } from 'react';
-import { TextSearch, X, FileText, Bot, Target, Table, Link, MessagesSquare, FileCode, SquareCheck, type LucideIcon } from 'lucide-react';
+import { TextSearch, X, FileText, Bot, Target, Table, Link, MessagesSquare, FileCode, ScrollText, SquareCheck, type LucideIcon } from 'lucide-react';
 import type { ContentType } from '../../types';
 import { useConfirmAfterChange, useThinkFieldDrop } from './useThinkFieldDrop';
 import './FilterPanel.css';
@@ -20,6 +20,7 @@ const TYPE_DEFS: { type: ContentType; Icon: LucideIcon; label: string }[] = [
   { type: 'links',   Icon: Link,           label: 'リンク' },
   { type: 'chat',    Icon: MessagesSquare, label: 'チャット' },
   { type: 'html',    Icon: FileCode,       label: 'HTML' },
+  { type: 'skill',   Icon: ScrollText,     label: 'Skill' },
 ];
 
 export interface SearchBarRef {

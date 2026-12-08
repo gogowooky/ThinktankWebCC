@@ -1,6 +1,6 @@
 /**
  * useWorkingFileCommands.ts
- * WorkingPanel の設定エリアから呼ぶ、Thinkファイルの新規作成・読み込み・保存（メモ・HTML・chat・テーブル）。
+ * WorkingPanel の設定エリアから呼ぶ、Thinkファイルの新規作成・読み込み・保存（メモ・HTML・chat・テーブル・Skill）。
  */
 import { useCallback } from 'react';
 import type { TTVault } from '../../models/TTVault';
@@ -8,6 +8,7 @@ import type { TTWorkingPanel } from '../../views/TTWorkingPanel';
 import { NEW_HTML_CONTENT } from '../../utils/htmlPreview';
 import { parseTableContent, sectionToCsv, tableSectionToMetadataForm, readColHeader, parseCsvLine } from '../../utils/tableFormat';
 import { chatAiMetadata } from '../../services/chatAiSetting';
+import { NEW_SKILL_CONTENT, skillContentFromSkillMd, skillMdFromContent } from '../../utils/skillFormat';
 
 const NEW_WORKING_CHAT_TITLE = 'ASK:Working｜新しい相談';
 
@@ -146,7 +147,55 @@ export function useWorkingFileCommands(panel: TTWorkingPanel, vault: TTVault, se
     }
   }, [panel, vault]);
 
+  // Skill は project をまたいで使う道具なので、ロード中の project には加えない
+  const handleCreateSkill = useCallback(async () => {
+    try {
+      const t = await vault.CreateBlankThink('skill', NEW_SKILL_CONTENT);
+      panel.AddToRight(t.ID, 'texteditor', t.Name);
+    } catch (error) {
+      console.error('[WorkingPanel] skill creation failed', error);
+      window.alert('Skillを保存できませんでした。接続を確認して再度お試しください。');
+    }
+  }, [vault, panel]);
+
+  // SKILL.md を1つ読み込む。同じフォルダの references/ や scripts/ は読み込まない
+  const handleReadSkill = useCallback(() => {
+    const input = document.createElement('input');
+    input.type   = 'file';
+    input.accept = '.md,.markdown,.txt';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const fallback = file.name.replace(/\.[^/.]+$/, '');
+      try {
+        const t = await vault.CreateBlankThink('skill', skillContentFromSkillMd(await file.text(), fallback));
+        panel.AddToRight(t.ID, 'texteditor', t.Name);
+      } catch (error) {
+        console.error('[WorkingPanel] skill import failed', error);
+        window.alert('Skillを保存できませんでした。接続を確認して再度お試しください。');
+      }
+    };
+    input.click();
+  }, [vault, panel]);
+
+  const handleSaveSkill = useCallback(() => {
+    const focusedArea = panel.FocusedAreaId ? panel.GetArea(panel.FocusedAreaId) : null;
+    const think = focusedArea ? vault.GetThink(focusedArea.ResourceID) : undefined;
+    if (!think || think.ContentType !== 'skill' || think.IsMetaOnly) {
+      window.alert('書き出す Skill のファイルを Working で選んでください。');
+      return;
+    }
+    const blob = new Blob([skillMdFromContent(think.Content, think.ID)], { type: 'text/markdown;charset=utf-8' });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href     = url;
+    a.download = 'SKILL.md';
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [panel, vault]);
+
   return {
+    handleCreateSkill, handleReadSkill, handleSaveSkill,
     handleCreateHtml, handleCreateMemo, handleCreateChat, handleReadMemo, handleSaveMemo,
     handleCreateTable, handleReadTable, handleSaveTable,
   };

@@ -53,7 +53,7 @@ const THINKTANK_MODE_NAMES: Record<string, string> = {
 const ALL_CONTENT_TYPES: readonly ContentType[] = CONTENT_TYPES;
 // Edit（=simple）で開く種別。編集の対象になる本文だけを出す。Projectは資料の束、
 // Chatは会話履歴で、どれもここで書き換えるものではないので既定では出さない。
-const EDIT_CONTENT_TYPES: ContentType[] = ['memo', 'table', 'links', 'html'];
+const EDIT_CONTENT_TYPES: ContentType[] = ['memo', 'table', 'links', 'html', 'skill'];
 const defaultVisibleTypes = (mode: LayoutMode) => new Set<ContentType>(mode === 'simple' ? EDIT_CONTENT_TYPES : ['project']);
 
 interface Props {

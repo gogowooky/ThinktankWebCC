@@ -82,7 +82,7 @@ export function classifyTagSubTag(text: string): string {
   switch (key) {
     case 'googleroute': return 'GoogleRoute';
     case 'yahootransfer': return 'YahooTransfer';
-    case 'think': case 'thinktank': case 'memo': case 'aiview': case 'aiwork': return 'Think';
+    case 'think': case 'thinktank': case 'memo': case 'aiview': case 'aiwork': case 'skill': return 'Think';
     case 'mail': return 'Mail';
     // Project の # AIView（旧 # AI議論）に並ぶ [chat:ID] は検索ではなくそのchatを開く
     case 'chat': return THINK_ID_RE.test(inner.slice(colonIdx + 1).trim()) ? 'Think' : 'Chat';

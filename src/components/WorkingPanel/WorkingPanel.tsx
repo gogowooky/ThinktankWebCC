@@ -73,6 +73,7 @@ export function WorkingPanel({ app, layoutMode }: Props) {
   const {
     handleCreateHtml, handleCreateMemo, handleCreateChat, handleReadMemo, handleSaveMemo,
     handleCreateTable, handleReadTable, handleSaveTable,
+    handleCreateSkill, handleReadSkill, handleSaveSkill,
   } = useWorkingFileCommands(panel, vault, seedsProjectId);
 
   // ── フォーカスペインの Think タイトル ──────────────────────────────
@@ -245,6 +246,9 @@ export function WorkingPanel({ app, layoutMode }: Props) {
           onSaveMemo={handleSaveMemo}
           onCreateChat={handleCreateChat}
           onCreateTable={handleCreateTable}
+          onCreateSkill={handleCreateSkill}
+          onReadSkill={handleReadSkill}
+          onSaveSkill={handleSaveSkill}
           onReadTable={handleReadTable}
           onSaveTable={handleSaveTable}
           onRefresh={handleSettingsRefresh}

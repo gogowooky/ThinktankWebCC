@@ -61,6 +61,7 @@ export function getFocusedPaneAllowedModes(app: TTApplication): string[] {
     table: ['texteditor', 'datagrid', 'card'],
     chat: ['texteditor', 'chat'],
     links: ['texteditor', 'markdown', 'html'],
+    skill: ['texteditor', 'markdown'],
   };
   const allowed = mapping[think.ContentType] || ['texteditor', 'markdown'];
   return allowed.map(m => capitalize(m));

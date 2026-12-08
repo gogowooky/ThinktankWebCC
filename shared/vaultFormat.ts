@@ -19,6 +19,7 @@ export const VALID_CATEGORIES = [
   'links',
   'chat',
   'html',
+  'skill',
 ] as const;
 
 export type ValidCategory = (typeof VALID_CATEGORIES)[number];
