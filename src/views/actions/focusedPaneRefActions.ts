@@ -17,7 +17,7 @@ export function registerFocusedPaneRefActions(app: TTApplication): void {
   // ── フォーカス中のPane ──────────────────────────────────────────────────
   TTActions.Register({
     ActionID: 'WorkingPanel.FocusedPane.PaneNumber:Copy',
-    Description: 'フォーカス中のPaneのThinkファイルを参照するタグ（[memo:ID]、linkファイルは [gdrive:ID] 等）をクリップボードにコピーする',
+    Description: 'フォーカス中のPaneのThinkファイルを参照するタグ（[memo:ID]、skillファイルは [skill:ID]、linkファイルは [gdrive:ID] 等）をクリップボードにコピーする',
     Completion: async (item) => {
       try {
         const panel = app.WorkingPanel;

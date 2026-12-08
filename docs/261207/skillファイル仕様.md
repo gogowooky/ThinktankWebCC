@@ -51,4 +51,8 @@ Working の TextEditor の設定の「Skill」項から行う。
 
 - 定刻に実行する: project ファイルの `# setting` に `定刻: 毎日 08:00 [skill:ID]` と書く（`docs/261030/projectファイル仕様.md` §6.6.1）。
   AI には、タイトル・`description`・手順の本文を渡す（`src/services/skill/skillRun.ts`）。
+- 今すぐ実行する: Working で skill ファイルを開き、Pane のリボンの「この Skill を実行」（再生のアイコン）を押す（`src/components/WorkingPanel/SkillRunButton.tsx`）。
+  - 対象は Seeds でロードしている project。ロードしていない・Skill の編集を保存していない・PC版でない・実行中のときは押せず、理由を出す。
+  - 実行は定刻と同じ。chat の発言は「（手動）Skill「…」を実行」。終わったら記録の chat を開くかを聞く。
+  - 同じ project で同じ Skill は重ねて実行しない（定刻と手動の両方）。
 - まだ無いもの: AIChat で Skill を使うこと（NoHarness 開発方針 §9 の6）。

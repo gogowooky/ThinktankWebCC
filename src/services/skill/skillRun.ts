@@ -45,6 +45,26 @@ export interface SkillRunResult {
   error?: string;
 }
 
+// 実行中の「projectId:skillId」。同じ project で同じ Skill を重ねて動かさない（定刻と手動の両方）
+const activeRuns = new Set<string>();
+const runListeners = new Set<() => void>();
+const runKey = (projectId: string, skillId: string) => `${projectId}:${skillId}`;
+
+export function isSkillRunning(projectId: string, skillId: string): boolean {
+  return activeRuns.has(runKey(projectId, skillId));
+}
+
+/** 実行中の一覧が変わったときに呼ぶ。止める関数を返す */
+export function onSkillRunsChange(listener: () => void): () => void {
+  runListeners.add(listener);
+  return () => { runListeners.delete(listener); };
+}
+
+function setRunning(key: string, value: boolean): void {
+  if (value) activeRuns.add(key); else activeRuns.delete(key);
+  for (const listener of [...runListeners]) listener();
+}
+
 function isSkillChatOf(think: TTThink | undefined, projectId: string, skillId: string): think is TTThink {
   if (!think || think.ContentType !== 'chat') return false;
   const mark = think.Metadata?.[SKILL_CHAT_METADATA_KEY] as { projectId?: unknown; skillId?: unknown } | undefined;
@@ -131,8 +151,22 @@ async function addCreatedToProject(vault: TTVault, project: TTThink, ids: string
   return { added: thinks.map(t => t.ID) };
 }
 
-/** Skill を1回実行する。AI の失敗は chat に残して ok: false を返す。chat を用意できないときだけ例外にする */
+/**
+ * Skill を1回実行する。AI の失敗は chat に残して ok: false を返す。
+ * chat を用意できないとき・同じ project で同じ Skill を実行中のときは例外にする
+ */
 export async function runSkill(options: RunSkillOptions): Promise<SkillRunResult> {
+  const key = runKey(options.projectId, options.skillId);
+  if (activeRuns.has(key)) throw new Error('この project でこの Skill を実行しています。終わるまで待ってください。');
+  setRunning(key, true);
+  try {
+    return await runSkillOnce(options);
+  } finally {
+    setRunning(key, false);
+  }
+}
+
+async function runSkillOnce(options: RunSkillOptions): Promise<SkillRunResult> {
   const { vault, projectId, skillId, trigger, requestReply = requestAiConversation, now = () => new Date() } = options;
   const project = await vault.GetOrLoadThink(projectId);
   if (!project || project.ContentType !== 'project') throw new Error(`project が見つかりません: ${projectId}`);

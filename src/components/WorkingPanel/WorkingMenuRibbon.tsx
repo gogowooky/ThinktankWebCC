@@ -7,7 +7,7 @@
  */
 
 import { useState, useCallback } from 'react';
-import { FileText, Bot, Target, Table, Link, MessageCircle, MessagesSquare, Globe, NotebookPen, BookOpenText, IdCard, Camera, History, X, type LucideIcon } from 'lucide-react';
+import { FileText, Bot, Target, Table, Link, MessageCircle, MessagesSquare, Globe, ScrollText, NotebookPen, BookOpenText, IdCard, Camera, History, X, type LucideIcon } from 'lucide-react';
 
 const CONTENT_TYPE_ICONS: Record<string, LucideIcon> = {
   memo:    FileText,
@@ -18,6 +18,7 @@ const CONTENT_TYPE_ICONS: Record<string, LucideIcon> = {
   links:   Link,
   chat:    MessagesSquare,
   html:    Globe,
+  skill:   ScrollText,
 };
 import type { TTWorkingArea } from '../../views/TTWorkingArea';
 import { TTShortcutManager } from '../../views/TTShortcutManager';
@@ -306,9 +307,11 @@ interface Props {
   onSaveSnapshot?:   () => Promise<unknown>;
   /** Think の版の比較を開く（スナップショットに対応した環境だけ） */
   onShowVersions?:   () => void;
+  /** skillファイルのときの「この Skill を実行」ボタン（SkillRunButton） */
+  skillRunButton?:   React.ReactNode;
 }
 
-export function WorkingMenuRibbon({ area, contentType, isFocused, isDirty = false, isOutsideBundle = false, onDragStart, onMediaTypeChange, onClose, onResourceDrop, onUrlDrop, onSaveSnapshot, onShowVersions }: Props) {
+export function WorkingMenuRibbon({ area, contentType, isFocused, isDirty = false, isOutsideBundle = false, onDragStart, onMediaTypeChange, onClose, onResourceDrop, onUrlDrop, onSaveSnapshot, onShowVersions, skillRunButton }: Props) {
   const mediaButtons = contentType === 'chat'    ? CHAT_BUTTONS
     : (contentType === 'project' || contentType === 'bundle') ? PROJECT_BUTTONS
     : contentType === 'table'   ? TABLE_BUTTONS
@@ -416,6 +419,7 @@ export function WorkingMenuRibbon({ area, contentType, isFocused, isDirty = fals
         ))}
       </div>
 
+      {skillRunButton}
       {/* 閉じるボタン */}
       {onSaveSnapshot && <button type="button" className="working-menu-ribbon__media-btn"
         aria-label="スナップショットを保存" disabled={isDirty || savingSnapshot}

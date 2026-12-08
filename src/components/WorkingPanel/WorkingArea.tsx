@@ -23,6 +23,8 @@ import { reportSaveError } from '../../utils/saveError';
 import { StorageManager } from '../../services/storage/StorageManager';
 import { thinkVersionsAvailable } from '../../services/thinkVersions';
 import { ThinkVersionsDialog } from '../AiPanels/AiWorkVersionsDialog';
+import { SkillRunButton } from './SkillRunButton';
+import { TTApplication } from '../../views/TTApplication';
 import type { TextEditorMediaRef } from './media/TextEditorMedia';
 import { MarkdownMedia }   from './media/MarkdownMedia';
 import type { MarkdownMediaRef }   from './media/MarkdownMedia';
@@ -362,6 +364,10 @@ export function WorkingArea({
         onClose={handleClose}
         onResourceDrop={handleThinkFileDrop}
         onUrlDrop={handleUrlDrop}
+        skillRunButton={contentReady && think?.ContentType === 'skill'
+          ? <SkillRunButton skill={think} vault={vault} projectId={seedsProjectId} isDirty={isDirty}
+            onOpenChat={chatId => { TTApplication.Instance.WorkingPanel.AddToRight(chatId, 'chat', vault.GetThink(chatId)?.Name ?? ''); }} />
+          : undefined}
       />
 
       {/* メディアコンテンツ */}

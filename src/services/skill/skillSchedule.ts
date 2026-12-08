@@ -16,7 +16,7 @@ import { loadAllProjects, startVaultPeriodicCheck } from '../schedule/periodicCh
 import {
   SCHEDULE_LINE_RE, findDueScheduleSlot, parseScheduleSpec, type ParsedSchedule,
 } from '../schedule/scheduleSpec';
-import { runSkill, type RunSkillOptions } from './skillRun';
+import { isSkillRunning, runSkill, type RunSkillOptions } from './skillRun';
 
 export const SKILL_SCHEDULE_LAST_RUN_KEY = 'skillScheduleLastRun';
 const SKILL_TAG_RE = /\[skill:([\w-]+)\]/g;
@@ -101,7 +101,7 @@ export async function maybeRunScheduledSkills(vault: TTVault, options: MaybeRunS
     const due: { skillId: string; slot: string }[] = [];
     for (const [skillId, schedules] of bySkill) {
       const key = `${project.ID}:${skillId}`;
-      if (running.has(key)) continue;
+      if (running.has(key) || isSkillRunning(project.ID, skillId)) continue;
       const last = laterSlot(lastRuns[skillId]?.slot ?? null, attemptedSlots.get(key) ?? null);
       const slot = findDueScheduleSlot(schedules, now, last)?.slot;
       if (slot) due.push({ skillId, slot });

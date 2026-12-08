@@ -138,7 +138,7 @@ export function registerEditorDropActions(app: TTApplication): void {
 
   TTActions.Register({
     ActionID: 'WorkingPanel.DroppedFile.ID:Insert',
-    Description: 'ドロップされたThinkファイルを [memo:{ID}] タグ（linkファイルは [gdrive:{ID}] 等のLinkタグ）としてコンテンツ内に挿入する',
+    Description: 'ドロップされたThinkファイルを [memo:{ID}] タグ（skillファイルは [skill:{ID}]、linkファイルは [gdrive:{ID}] 等のLinkタグ）としてコンテンツ内に挿入する',
     Completion: (item) => {
       const ctx = TTShortcutManager.instance.consumePendingThinkDrop();
       const editor = TTShortcutManager.instance.activeEditor;

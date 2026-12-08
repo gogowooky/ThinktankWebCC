@@ -1,7 +1,7 @@
 /**
  * e2e/skill.spec.ts
  * Working の TextEditor 設定の「Skill」から skillファイルを作り、ローカル運用モードの .md に種別 skill で保存されることを確かめる。
- * Thinktank の一覧で種別「Skill」に絞ると出ることも確かめる。
+ * Thinktank の一覧で種別「Skill」に絞ると出ること、project をロードしていなければ「この Skill を実行」が押せないことも確かめる。
  */
 import { expect, test } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -34,6 +34,11 @@ test('TextEditor 設定の「Skill」から新しい Skill を作ると、種別
   const saved = readFileSync(join(t.thinksDir, skillFiles()[0]), 'utf8');
   expect(saved).toContain('新しいSkill');
   expect(saved).toContain('name: new-skill');
+
+  // Seeds で project をロードしていなければ「この Skill を実行」は押せず、理由を出す
+  const runButton = win.locator('.working-area button[aria-label="この Skill を実行"]');
+  await expect(runButton).toBeDisabled();
+  await expect(runButton).toHaveAttribute('data-tip', /Seeds で project をロード/);
 
   await win.locator('.thinktank-panel .tt-search-bar__type-btn[aria-label="Skill"]').click();
   await expect(win.locator('.thinktank-panel .thoughts-list__row', { hasText: '新しいSkill' })).toBeVisible();

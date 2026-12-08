@@ -15,7 +15,7 @@ vi.mock('../storage/StorageManager', () => ({ StorageManager: { instance: storag
 
 import { TTVault } from '../../models/TTVault';
 import { parseChat, parseProject, projectTargetIds } from '../../utils/thinkFormat';
-import { SKILL_CHAT_METADATA_KEY, runSkill } from './skillRun';
+import { SKILL_CHAT_METADATA_KEY, isSkillRunning, onSkillRunsChange, runSkill } from './skillRun';
 import type { AiConversationResponse } from '../aiConversation';
 
 let vault: TTVault;
@@ -99,5 +99,24 @@ describe('runSkill', () => {
     await expect(runSkill({ vault, projectId: project.ID, skillId: skill.ID, trigger: 't', requestReply })).rejects.toThrow(/編集中/);
     expect(chats()).toBe(0);
     expect(requestReply).not.toHaveBeenCalled();
+  });
+});
+
+describe('実行中の扱い', () => {
+  it('同じ project で同じ Skill を実行中なら重ねて動かさず、終われば実行中でなくなる', async () => {
+    const { project, skill } = await setup();
+    let release: () => void = () => {};
+    const requestReply = vi.fn(() => new Promise<AiConversationResponse>(resolve => { release = () => resolve({ reply: '済み' }); }));
+    const changes = vi.fn();
+    const stop = onSkillRunsChange(changes);
+    const first = runSkill({ vault, projectId: project.ID, skillId: skill.ID, trigger: '手動', requestReply });
+    expect(isSkillRunning(project.ID, skill.ID)).toBe(true);
+    await expect(runSkill({ vault, projectId: project.ID, skillId: skill.ID, trigger: '手動', requestReply })).rejects.toThrow(/実行しています/);
+    await vi.waitFor(() => expect(requestReply).toHaveBeenCalledTimes(1));
+    release();
+    await expect(first).resolves.toMatchObject({ ok: true });
+    expect(isSkillRunning(project.ID, skill.ID)).toBe(false);
+    expect(changes).toHaveBeenCalledTimes(2);
+    stop();
   });
 });

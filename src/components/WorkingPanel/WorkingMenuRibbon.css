@@ -141,3 +141,7 @@ body[data-focus-column="Working"] .working-menu-ribbon--focused .working-menu-ri
   background: rgba(220, 60, 60, 0.5);
   color: rgb(var(--on-ribbon-rgb, 255 255 255));
 }
+
+/* 実行中の Skill（SkillRunButton） */
+.working-menu-ribbon__spin { animation: working-menu-ribbon-spin 0.8s linear infinite; }
+@keyframes working-menu-ribbon-spin { to { transform: rotate(360deg); } }
