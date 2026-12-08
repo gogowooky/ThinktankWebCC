@@ -5,6 +5,10 @@
 ### v2.7.29 fix: 初めての週次の見直しは、最も古いハーネス記録から7日以上たってから始める
 
 - 日付: 2026-12-07
+- デプロイ日: 2026-12-08（JST）
+- デプロイ対象コミット: 9a2a36c
+- 公開先: [Firebase Hosting / thinktankweb-483408](https://thinktankweb-483408.web.app)
+- デプロイ結果: 公開 URL の HTTP 200 と配信 JavaScript の SHA-256 がビルド成果物と一致することを確認。Windows 用 `Thinktank Setup 2.7.29.exe`（約100MB）を作成し、配布メタデータの SHA-512 と照合した。
 
 - 初めての週次の見直し（`maybeRunWeeklyReview`）は、ハーネスの最も古い記録（`firstActivityDate`）から7日以上たってから始めるように変更（使い始めの最初の project 直後に見直しの AI が動き出さないようにした）。
 - `harnessReview.test.ts` に使い始めからの経過日数の境界テストを追加し、相談から project を作る E2E（`e2e/intake.spec.ts`）でも週次の改善が始まらないことを確認。
