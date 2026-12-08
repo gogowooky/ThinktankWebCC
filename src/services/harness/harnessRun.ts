@@ -10,8 +10,6 @@ import type { TTVault } from '../../models/TTVault';
 import type { TTThink } from '../../models/TTThink';
 import { extractJsonFromCliOutput } from '../../../shared/responseValidator';
 import { DomainProfileManager } from '../../platform/DomainProfileManager';
-import { FirestoreRelayClient } from '../../platform/web/FirestoreRelayClient';
-import { invokeIpc } from '../../utils/ipcError';
 import {
   appendToHarnessRunEntry, formatLocalDateTime, harnessRunLabel, hasHarnessRunEntry, prependAiViewEntry,
 } from '../../utils/aiViewFormat';
@@ -34,7 +32,6 @@ import { NO_MODEL, selectionFor, type AiChatProviderName } from '../aiChatModelS
 import { ensureRoleWorks, resolveProjectAi, type HarnessCliName } from './harnessRoles';
 import { collectReviewMaterial, isReviewProject } from './harnessReview';
 import { MAX_RECEIPT_CHOICES, formatHarnessReceipt } from './harnessReceipt';
-import type { HostTiming } from '../../../shared/harnessTiming';
 
 export type HarnessDirectiveState = 'continue' | 'waiting' | 'done' | 'delegate';
 export interface HarnessDirective {
@@ -69,37 +66,15 @@ export function readHarnessDirective(rawText: string | undefined): HarnessDirect
   };
 }
 
-export interface HarnessRecord {
-  createdThinkIds: string[];
-  updatedThinkIds: string[];
-  deniedThinkIds?: string[];
-}
-
-export interface HarnessAiResponse {
-  reply: string;
-  modelLabel?: string;
-  rawText?: string;
-  harnessRecord?: HarnessRecord;
-  harnessTiming?: HostTiming;
-  harnessTimingError?: string;
-}
+export type { AiConversationRecord as HarnessRecord, AiConversationResponse as HarnessAiResponse } from '../aiConversation';
+export { requestAiConversation as requestHarnessReply } from '../aiConversation';
+import { requestAiConversation, type AiConversationRecord as HarnessRecord, type AiConversationResponse as HarnessAiResponse } from '../aiConversation';
 
 export type HarnessRequestReply = (payload: Record<string, unknown>, workerRow?: string) => Promise<HarnessAiResponse>;
 
 const AI_TIMEOUT_MS = 600_000;
 const AI_WRITE_WAIT_MS = 10_000;
 const AI_WRITE_POLL_MS = 500;
-
-export async function requestHarnessReply(payload: Record<string, unknown>): Promise<HarnessAiResponse> {
-  const electronAi = typeof window !== 'undefined' ? window.electronAPI?.ai : undefined;
-  if (electronAi?.conversation) return invokeIpc(() => electronAi.conversation(payload)) as Promise<HarnessAiResponse>;
-  if (FirestoreRelayClient.isConfigured()) {
-    const res = await FirestoreRelayClient.request<typeof payload, HarnessAiResponse>('ai.conversation', payload, AI_TIMEOUT_MS + 30_000);
-    if (!res.ok || !res.result) throw new Error(res.error || 'Firebase E2EE 中継でのAI応答取得に失敗しました。');
-    return res.result;
-  }
-  throw new Error('AIに接続できません。PC版を使うか、PC連携を設定してください。');
-}
 
 /** 正本から読み直す（Web版では AI CLI の書き込みが画面へ通知されないため） */
 async function refetch(think: TTThink): Promise<void> {
@@ -255,7 +230,7 @@ async function applyVerifyToBoard(vault: TTVault, project: TTThink, items: Verif
 
 export async function runHarnessTurn(options: RunHarnessTurnOptions): Promise<HarnessTurnResult> {
   const {
-    vault, projectId, userMessage, requestReply = requestHarnessReply, now = () => new Date(),
+    vault, projectId, userMessage, requestReply = requestAiConversation, now = () => new Date(),
     aiWriteWaitMs = AI_WRITE_WAIT_MS, onStage = () => {},
   } = options;
   onStage('prepare');
