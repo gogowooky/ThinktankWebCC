@@ -47,7 +47,8 @@ Working の TextEditor の設定の「Skill」項から行う。
 - 同じフォルダにある references/・scripts/ などのファイルは読み込まない。
 - 新しく作った Skill・読み込んだ Skill は、ロード中の project には加えない（Skill は project をまたいで使う道具なので）。
 
-## 4. まだ無いもの
+## 4. 使い方
 
-- AI に Skill を渡すこと（NoHarness 開発方針 §9 の6）。
-- 定刻に Skill を実行すること（同 §10）。
+- 定刻に実行する: project ファイルの `# setting` に `定刻: 毎日 08:00 [skill:ID]` と書く（`docs/261030/projectファイル仕様.md` §6.6.1）。
+  AI には、タイトル・`description`・手順の本文を渡す（`src/services/skill/skillRun.ts`）。
+- まだ無いもの: AIChat で Skill を使うこと（NoHarness 開発方針 §9 の6）。

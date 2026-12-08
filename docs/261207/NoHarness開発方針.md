@@ -151,8 +151,11 @@
   サイトごとに、取った本文を1つの Think に保存する。保存のたびに版が残る（D18）ので、前の版との差分を Thinktank が出して AI に渡す。
 - Notebook: `nlm` の作成・ソースの追加・生成のコマンドを MCP の道具として包む。手元の `nlm` の版で使えるコマンドを先に確かめる。
   生成物は NotebookLM の中にでき、Thinktank の版の仕組みの外になる。参照は `[gnb:ID]` で project に残す。
-- 定刻の起動: 今の `harnessSchedule.ts`（`# setting` の「定刻: 毎日 08:00」を読む）はハーネスと結びついている。
-  「定刻に、この project で、この Skill を実行する」という形に切り離して残す。PC の Thinktank が開いている間だけ動く。
+- 定刻の起動: `# setting` に `定刻: 毎日 08:00 [skill:ID]` と書くと、その時刻にこの project でその Skill を実行する（2026-12-08、
+  `src/services/skill/skillSchedule.ts`・`skillRun.ts`、`docs/261030/projectファイル仕様.md` §6.6.1）。ハーネスを通らない。
+  PC の Thinktank が開いている間だけ動く。`[skill:ID]` の無い定刻の行は、今までどおりハーネスの起動に使う（ハーネスを外すときに消す）。
+  - 定刻の実行は人が見ていないので、AI には新しいファイルを作ることだけを許し、既存のファイルの書き換えは許さない。
+    D13（AI は対象のファイルを修正してよい）より狭い。サイトの更新（同じ Think に保存して版を残す）を作るときに見直す。
 
 ## 11. Skill（D24）
 
@@ -161,4 +164,4 @@
 - Working の TextEditor の設定の「Skill」から、新しく作る・SKILL.md を読み込む・SKILL.md に書き出す。
 - 新しい Skill は、ロード中の project には加えない（Skill は project をまたいで使う道具なので）。
 - 本文中の `[skill:ID]` は、ほかの Think の参照タグと同じく、押すとそのファイルを開く。
-- 未実装: AI に Skill を渡すこと（§9 の6）。同梱のファイル（references/ や scripts/）は読み込まない。
+- AI に Skill を渡すのは、今は定刻の実行だけ（§10）。AIChat で使うときの選び方は §9 の6。同梱のファイル（references/ や scripts/）は読み込まない。

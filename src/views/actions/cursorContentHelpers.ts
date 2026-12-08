@@ -118,10 +118,11 @@ export function cursorContentHelpers(app: TTApplication) {
 
   /**
    * Thinkファイルを本文から参照するタグ。linkファイルはリンク先に応じた [gdrive:ID] 等（Caption 付き）、
-   * それ以外は [memo:ID]（Thinkドロップの Insert と Pane の「タグをコピー」で共通）。
+   * skillファイルは [skill:ID]、それ以外は [memo:ID]（Thinkドロップの Insert と Pane の「タグをコピー」で共通）。
    */
   async function thinkRefTag(thinkId: string): Promise<string> {
     const think = app.Models.Vault.GetThink(thinkId);
+    if (think?.ContentType === 'skill') return `[skill:${thinkId}]`;
     if (think?.ContentType !== 'links') return `[memo:${thinkId}]`;
     if (think.IsMetaOnly) await think.LoadContent();
     const file = parseLinkFile(think.Content);

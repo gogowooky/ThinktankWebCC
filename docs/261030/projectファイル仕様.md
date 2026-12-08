@@ -369,6 +369,20 @@ projectファイルに組み込まれた Think の metadata に、親となる p
 - 対象状態: `# 状態` が `未着手` または `待機` の project だけ。定刻起動を止めたいときは `保留`・`完了`・`中止` にする。
 - 遅れて開いた場合（当日キャッチアップ）: 定刻を過ぎてからアプリを開いた場合も、当日の未実行スロットがあれば開いたタイミングで即時に1回だけ起動する（複数スロットが過ぎていても最新1件のみ）。
 - 二重起動防止: 起動時に project の metadata `harnessScheduleLastRun`（`{ slot: "yyyy-MM-dd HH:mm", at: ISO日時 }`）へ記録し、アプリ再起動や複数 PC 同期でも同じ定刻が重複実行されないようにする。
+- `[skill:ID]` を書いた定刻の行（§6.6.1）はハーネスの起動には使わない。
+
+#### 6.6.1 Skill の定刻実行（`src/services/skill/skillSchedule.ts`、2026-12-08）
+
+- `# setting` に `定刻: 毎日 08:00 [skill:ID]` と書くと、その時刻にこの project でその Skill を実行する。ハーネスを通らない。
+  定刻の書き方は §6.6 と同じ。`[skill:ID]` は行のどこに書いてもよい。Skill ファイルを Think 一覧から本文へドロップすると `[skill:ID]` が入る。
+- 対象状態: `# 状態` が `保留`・`完了`・`中止` 以外の project（ハーネスの project かどうかは問わない）。
+- 遅れて開いた場合・二重実行の防止は §6.6 と同じ。記録は metadata `skillScheduleLastRun`（Skill ごとに `{ slot, at }`）。
+- 実行（`src/services/skill/skillRun.ts`）:
+  - AI に Skill の手順（説明と本文）と、project の材料（`# 対象`・`# 参照`）の一覧を渡す。
+  - AI は成果物を新しい Think として作るだけ。既存の Think の書き換えと Google ドライブへの書き込みは MCP で拒否する。Gmail・カレンダーなどは読める。
+  - AI が作った Think を、アプリが `# 対象` に加える。
+  - 依頼と返答（失敗も）は、`# AIView` に載せた「projectタイトル｜Skillタイトル」の chat に残す。
+  - 使う AI CLI は、その project をロードしているパネル（Thinktank か Seeds）の Default AI。
 
 ### 6.7 受け取りの形と選択肢（2026-12-05）
 

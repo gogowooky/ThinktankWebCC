@@ -24,6 +24,7 @@ import { preloadTextEditor } from './components/WorkingPanel/media/LazyTextEdito
 import { startHarnessWatcher } from './services/harness/harnessWatcher'
 import { startHarnessScheduler } from './services/harness/harnessSchedule'
 import { resolveHarnessCliFromProvider } from './services/harness/harnessRun'
+import { startSkillScheduler } from './services/skill/skillSchedule'
 
 export default function App() {
   useEffect(() => {
@@ -154,6 +155,10 @@ export default function App() {
     const stopHarnessScheduler = window.electronAPI?.ai?.conversation ? startHarnessScheduler(vault, {
       resolveStartOptions: resolveHarnessStartOptions,
     }) : undefined
+    // Skill の定刻実行: # setting の「定刻: 毎日 08:00 [skill:ID]」。ハーネスを通らない。AI の選び方はハーネスと同じ
+    const stopSkillScheduler = window.electronAPI?.ai?.conversation ? startSkillScheduler(vault, {
+      resolveRunOptions: resolveHarnessStartOptions,
+    }) : undefined
 
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       void flushAllPanes()
@@ -243,6 +248,7 @@ export default function App() {
       unsubscribeMcpMutated?.()
       stopHarnessWatcher?.()
       stopHarnessScheduler?.()
+      stopSkillScheduler?.()
       delete window.__ttHasUnsavedChanges
       delete window.__ttIsThinkDirty
       delete window.__ttFlushAllSaves

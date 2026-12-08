@@ -23,7 +23,8 @@ export interface ScheduleParseResult {
   invalidLines: string[];
 }
 
-const SCHEDULE_LINE_RE = /^\s*(?:定刻|スケジュール)\s*[:：]\s*(.+?)\s*$/;
+/** 「定刻:」（旧「スケジュール:」）の行。値は1つ目のグループ */
+export const SCHEDULE_LINE_RE = /^\s*(?:定刻|スケジュール)\s*[:：]\s*(.+?)\s*$/;
 const TIME_RE = /^(\d{1,2})\s*[:：]\s*(\d{2})$/;
 const WEEKDAY_MAP: Record<string, number> = {
   日: 0, 月: 1, 火: 2, 水: 3, 木: 4, 金: 5, 土: 6,
@@ -96,13 +97,15 @@ export function parseScheduleSpec(raw: string): ParsedSchedule | null {
   return null;
 }
 
-/** project の「# setting」本文から定刻指定をすべて読み取る */
+/** project の「# setting」本文から定刻指定をすべて読み取る（Skill を指定した行は除く） */
 export function parseScheduleConditions(conditionsText: string): ScheduleParseResult {
   const schedules: ParsedSchedule[] = [];
   const invalidLines: string[] = [];
   for (const line of conditionsText.split(/\r?\n/)) {
     const m = SCHEDULE_LINE_RE.exec(line);
     if (!m) continue;
+    // [skill:ID] のある行は Skill の定刻（skill/skillSchedule.ts）。ハーネスの起動には使わない
+    if (/\[skill:/.test(m[1])) continue;
     const parsed = parseScheduleSpec(m[1]);
     if (parsed) schedules.push(parsed);
     else invalidLines.push(line.trim());
