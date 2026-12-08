@@ -23,7 +23,7 @@ import { perfMark } from './utils/perfLog'
 import { preloadTextEditor } from './components/WorkingPanel/media/LazyTextEditorMedia'
 import { startHarnessWatcher } from './services/harness/harnessWatcher'
 import { startHarnessScheduler } from './services/harness/harnessSchedule'
-import { resolveHarnessCliFromProvider } from './services/harness/harnessRun'
+import { resolvePanelAiOptions } from './services/panelAiOptions'
 import { startSkillScheduler } from './services/skill/skillSchedule'
 
 export default function App() {
@@ -137,18 +137,7 @@ export default function App() {
     })
 
     // AIハーネス: 状態を「進行中」にして保存した project の監視と、# setting の定刻起動。AI CLI を動かせる PC版だけ
-    const resolveHarnessStartOptions = (projectId: string) => {
-      const isThinktank = app.ThinktankPanel.ProjectID === projectId;
-      const providerName = isThinktank ? app.ThinktankPanel.AIChatProviderName : app.SeedsPanel.AIChatProviderName;
-      try {
-        return {
-          ...resolveHarnessCliFromProvider(providerName),
-          panelRole: (isThinktank ? 'Thinktank' : 'Seeds') as 'Thinktank' | 'Seeds',
-        };
-      } catch {
-        return { panelRole: (isThinktank ? 'Thinktank' : 'Seeds') as 'Thinktank' | 'Seeds' };
-      }
-    }
+    const resolveHarnessStartOptions = (projectId: string) => resolvePanelAiOptions(app, projectId)
     const stopHarnessWatcher = window.electronAPI?.ai?.conversation ? startHarnessWatcher(vault, {
       resolveStartOptions: resolveHarnessStartOptions,
     }) : undefined
