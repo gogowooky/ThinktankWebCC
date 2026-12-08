@@ -23,6 +23,7 @@ const vault = { GetThink: () => ({ IsMetaOnly: false, Name: 'p', Content: '案�
 
 beforeEach(() => {
   vi.clearAllMocks();
+  skillRun.isSkillRunning.mockReturnValue(false);
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   (window as unknown as { electronAPI: unknown }).electronAPI = { ai: { conversation: vi.fn() } };
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
@@ -41,11 +42,9 @@ async function show(props: Partial<Parameters<typeof SkillRunButton>[0]> = {}) {
   return onOpenChat;
 }
 
-it('project をロードしていない・保存していない・PC版でないときは押せず、理由を出す', async () => {
-  await show({ projectId: undefined });
-  expect(button().disabled).toBe(true);
-  expect(button().dataset.tip).toMatch(/Seeds で project をロード/);
+it('保存していない・PC版でないときは押せず、理由を出す', async () => {
   await show({ isDirty: true });
+  expect(button().disabled).toBe(true);
   expect(button().dataset.tip).toMatch(/保存してから/);
   delete (window as unknown as { electronAPI?: unknown }).electronAPI;
   await show();
@@ -75,4 +74,18 @@ it('確かめで取り消せば実行しない。実行中は押せない', asyn
   await show();
   expect(button().disabled).toBe(true);
   expect(button().dataset.tip).toBe('実行しています…');
+});
+
+it('project をロードしていなければ、project に属さずに実行する', async () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  skillRun.runSkill.mockResolvedValue({ ok: true, chatId: 'chat-2', createdIds: [] });
+  const onOpenChat = await show({ projectId: undefined });
+  expect(button().disabled).toBe(false);
+  expect(button().dataset.tip).toMatch(/project に属さない/);
+  await act(async () => button().click());
+  expect(window.confirm).toHaveBeenNthCalledWith(1, expect.stringContaining('どの project にも属さずに実行します'));
+  const options = skillRun.runSkill.mock.calls[0][0] as Record<string, unknown>;
+  expect(options.skillId).toBe('skill-1');
+  expect('projectId' in options).toBe(false);
+  expect(onOpenChat).toHaveBeenCalledWith('chat-2');
 });

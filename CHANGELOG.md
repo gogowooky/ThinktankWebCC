@@ -2,6 +2,14 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.35 feat: project をロードしていなくても「この Skill を実行」で Skill を実行できるようにする
+
+- 日付: 2026-12-08
+
+- Seeds で project をロードしていなければ、どの project にも属さずに Skill を実行する（project の材料は渡さず、作った Think はどの project にも加えない）。
+- その記録は chat「Skillタイトル｜実行記録」に残す（どの project の # AIView にも載せない。2回目以降も同じ chat）。
+- 単体テスト・E2E・仕様を更新。
+
 ### v2.7.34 feat: Working の Skill の Pane に「この Skill を実行」ボタンを加え、Seeds の project で今すぐ実行する
 
 - 日付: 2026-12-08

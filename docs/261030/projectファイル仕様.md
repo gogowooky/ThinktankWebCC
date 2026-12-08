@@ -383,7 +383,7 @@ projectファイルに組み込まれた Think の metadata に、親となる p
   - AI が作った Think を、アプリが `# 対象` に加える。
   - 依頼と返答（失敗も）は、`# AIView` に載せた「projectタイトル｜Skillタイトル」の chat に残す。
   - 使う AI CLI は、その project をロードしているパネル（Thinktank か Seeds）の Default AI（`src/services/panelAiOptions.ts`）。
-- 今すぐ実行するときは、Working で skill ファイルを開いて Pane のリボンの「この Skill を実行」を押す。対象は Seeds でロードしている project（`docs/261207/skillファイル仕様.md` §4）。
+- 今すぐ実行するときは、Working で skill ファイルを開いて Pane のリボンの「この Skill を実行」を押す。対象は Seeds でロードしている project。ロードしていなければ project に属さずに実行する（`docs/261207/skillファイル仕様.md` §4）。
 
 ### 6.7 受け取りの形と選択肢（2026-12-05）
 

@@ -68,7 +68,7 @@
 - 定刻の起動：project の `# setting` に `定刻: 毎日 08:00 [skill:ID]` と書くと、その時刻にこの project でその Skill を実行する。……**済**
   結果は project の `# 対象` と、`# AIView` の chat（projectタイトル｜Skillタイトル）に出る。PC の Thinktank が開いている間だけ動く。
   定刻の実行で AI ができるのは新しいファイルを作ることだけ（既存のファイルは書き換えない）。
-- 今すぐ実行：Working で Skill を開き、Pane のリボンの「この Skill を実行」を押すと、Seeds でロードしている project で実行する。……**済**
+- 今すぐ実行：Working で Skill を開き、Pane のリボンの「この Skill を実行」を押すと、Seeds でロードしている project で実行する。ロードしていなければ project に属さずに実行し、記録は chat「Skillタイトル｜実行記録」に残る。……**済**
 
 ## 7. AI が使える道具
 

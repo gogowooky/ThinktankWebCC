@@ -120,3 +120,30 @@ describe('実行中の扱い', () => {
     stop();
   });
 });
+
+describe('project に属さない実行', () => {
+  it('材料も # 対象 も使わず、Skill ごとの実行記録の chat に残す。2回目も同じ chat', async () => {
+    const { project, skill } = await setup();
+    const before = project.Content;
+    let created = '';
+    const requestReply = vi.fn(async (_payload: Record<string, unknown>): Promise<AiConversationResponse> => {
+      created = (await vault.CreateBlankThink('memo', '今日の準備\n本文')).ID;
+      return { reply: 'まとめました', harnessRecord: { createdThinkIds: [created], updatedThinkIds: [] } };
+    });
+    const first = await runSkill({ vault, skillId: skill.ID, trigger: '手動', requestReply, now });
+
+    const payload = requestReply.mock.calls[0][0];
+    expect(payload.projectId).toBeUndefined();
+    expect(String(payload.userMessage)).toContain('この実行はどの project にも属しません');
+    expect(String(payload.userMessage)).not.toContain('project の材料');
+    expect(first).toEqual({ ok: true, chatId: first.chatId, createdIds: [created] });
+    expect(project.Content).toBe(before);
+    const chat = vault.GetThink(first.chatId)!;
+    expect(chat.Name).toBe('朝の準備｜実行記録');
+    expect(chat.Metadata[SKILL_CHAT_METADATA_KEY]).toEqual({ skillId: skill.ID });
+
+    const second = await runSkill({ vault, skillId: skill.ID, trigger: '手動', requestReply, now });
+    expect(second.chatId).toBe(first.chatId);
+    expect(chatBody(chat.Content).filter(m => m.role === 'user')).toHaveLength(2);
+  });
+});
