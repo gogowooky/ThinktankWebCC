@@ -5,6 +5,10 @@
 ### v2.7.37 fix: Working への D&D のゴーストを破線にそろえ、Pane タイトルへの D&D は Replaced の色にする
 
 - 日付: 2026-12-09
+- デプロイ日: 2026-12-09（JST）
+- デプロイ対象コミット: 3e2ccc3
+- 公開先: [Firebase Hosting / thinktankweb-483408](https://thinktankweb-483408.web.app)
+- デプロイ結果: 公開 URL の HTTP 200 と配信 JavaScript の SHA-256 がビルド成果物と一致することを確認。Windows 用 `Thinktank Setup 2.7.37.exe`（約100MB）を作成し、配布メタデータの SHA-512 と照合した。
 
 - Pane の上に落として分割するとき（Divided）のゴーストを、実線から破線にした（色・太さは変えない）。
 - Pane タイトルへの D&D（Think の置き換え・Pane の入れ替え）で Pane 全体に出すゴーストを、Divided の色から `DDGhost.Replaced.Theme.Color` の破線に変えた。
