@@ -439,6 +439,30 @@ export const THINKTANK_MCP_TOOLS: readonly McpToolDefinition[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'thinktank_web_read_page',
+    description:
+      'linkファイル（category=links）のリンク先の Web ページを取り、本文の文字（見出しは #、リンクは [文字](URL)）を返す。'
+      + '読めるのは人が作った linkファイルの http(s) のリンク先だけで、URL を直接指定することはできない（AI が作った・リンク先を変えた linkファイルも読めない）。'
+      + '取った本文は linkファイルごとの「ページの写し」（memo）にアプリが保存し、前に読んだときから増えた行（added）と消えた行（removed）を返す。'
+      + 'サイトの更新をまとめるときは added を中心に読む。初めて読んだとき（firstRead: true）は added が空なので text を読む。'
+      + 'JavaScript で後から描くページは、取った HTML にある分しか読めない。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        linkId: {
+          type: 'string',
+          description: '読む linkファイルの thinkid',
+        },
+        maxChars: {
+          type: 'number',
+          description: '返す本文（text）と増えた行（added）の、それぞれの最大文字数（既定: 12000、最大: 30000）',
+        },
+      },
+      required: ['linkId'],
+      additionalProperties: false,
+    },
+  },
 ];
 
 export const THINKTANK_MCP_RESOURCE_TEMPLATES: readonly McpResourceTemplateDefinition[] = [

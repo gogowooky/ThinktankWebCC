@@ -154,6 +154,7 @@ export function buildSkillRunMessage(params: {
     '## 決まり',
     '- 成果物は thinktank_create_think で新しい Think として作る。内容に合わせて種類を選ぶ: 文章（考え・経緯・報告）は memo、項目×属性の一覧や比較は table、1枚の図や配置で見せるものは html。',
     '- 既存の Think は書き換えない（この実行では書き換えが許されていません）。',
+    '- Web のページは、linkファイルを thinktank_web_read_page で読む（前に読んだときから増えた行が added に入る）。ページの写しは Thinktank が保存するので、書き換えには当たらない。',
     project
       ? '- 作った Think は Thinktank が project の # 対象 に加えるので、projectId を指定しなくてよい。'
       : '- 作った Think を project に紐づけない（projectId を指定しない）。',

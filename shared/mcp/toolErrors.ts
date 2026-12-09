@@ -98,7 +98,7 @@ export function formatToolError(code: McpErrorCode, message: string, thinkid?: s
 
 /** 引数の thinkid / projectId のうち、エラーに添えられるものを返す。 */
 export function pickErrorThinkId(args: Record<string, unknown>): string | undefined {
-  for (const key of ['thinkid', 'projectId', 'bundleId']) {
+  for (const key of ['thinkid', 'projectId', 'bundleId', 'linkId']) {
     const v = args[key];
     if (typeof v === 'string' && v.trim()) return v.trim();
   }

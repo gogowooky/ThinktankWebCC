@@ -13,6 +13,7 @@ const os = require('os');
 const path = require('path');
 const shared = require('./shared-dist/index.js');
 const { callGoogleWorkspaceGas } = require('./googleWorkspaceGas.cjs');
+const { readWebPage, markAiTouchedLink } = require('./webPage/readWebPage.cjs');
 
 const PROJECT_THINK_TAG_RE = /^(?:\*\s+)?\[(?:([A-Za-z0-9_-]+):)?([^\]:\s]+)\]/;
 
@@ -97,15 +98,18 @@ class ThinktankMcpHost {
    *   vaultEngine: import('./vaultEngine.cjs').VaultEngine,
    *   isThinkDirty?: (thinkid: string) => Promise<boolean> | boolean,
    *   onRecordMutated?: (event: { action: string, thinkid: string, projectId?: string, candidateId?: string }) => Promise<void> | void,
+   *   webFetch?: typeof fetch,
    * }} options
+   *   webFetch: Web のページを取る fetch（テスト用。省略時は Electron の net.fetch）
    */
-  constructor({ vaultEngine, isThinkDirty, onRecordMutated }) {
+  constructor({ vaultEngine, isThinkDirty, onRecordMutated, webFetch }) {
     if (!vaultEngine) {
       throw new Error('ThinktankMcpHost requires a vaultEngine instance.');
     }
     this.vaultEngine = vaultEngine;
     this.isThinkDirty = isThinkDirty || null;
     this.onRecordMutated = onRecordMutated || null;
+    this.webFetch = webFetch || null;
   }
 
   async search({ query, limit = 50, category }) {
@@ -232,6 +236,7 @@ class ThinktankMcpHost {
           // 一覧のメタデータだけで重複を判定できるよう、リンク先を控えておく（画面の CreateLinksThink と同じ）
           ...(linkTarget ? { metadata: { linkTarget } } : {}),
         });
+    if (isLinks && !reused) markAiTouchedLink(thinkid);
     const projectItem = reused
       ? { thinkid, category: reused.meta.category, title: reused.meta.title }
       : { thinkid, category, title };
@@ -336,6 +341,8 @@ class ThinktankMcpHost {
     let metadata;
     if (shared.normalizeCategory(String(existing.meta.category || '')) === 'links') {
       const linkTarget = shared.linkTargetOfLinkContent(`${nextTitle}\n${nextBody}`);
+      // リンク先を AI が変えた linkファイルは、Web のページを読む道具で読ませない（概要の書き足しだけなら読める）
+      if (linkTarget !== shared.linkTargetOfLinkContent(`${existing.meta.title}\n${existing.body}`)) markAiTouchedLink(thinkid);
       const support = existing.support && typeof existing.support === 'object' ? existing.support : {};
       if (linkTarget && support.linkTarget !== linkTarget) metadata = { ...support, linkTarget };
     }
@@ -428,6 +435,16 @@ class ThinktankMcpHost {
       : this.vaultEngine.getActiveDomainProfile();
   }
 
+  async readWebPage(params) {
+    return readWebPage({
+      vaultEngine: this.vaultEngine,
+      isThinkDirty: this.isThinkDirty,
+      onRecordMutated: this.onRecordMutated,
+      generateId: (existingIds) => generateUniqueThinkId(existingIds),
+      fetchImpl: this.webFetch || undefined,
+    }, params);
+  }
+
   async callGoogleWorkspace(kind, params = {}) {
     const cfg = this.vaultEngine.config || {};
     return callGoogleWorkspaceGas({
@@ -457,6 +474,7 @@ class RecordingMcpHost extends ThinktankMcpHost {
       vaultEngine: base.vaultEngine,
       isThinkDirty: base.isThinkDirty,
       onRecordMutated: base.onRecordMutated,
+      webFetch: base.webFetch,
     });
     this.writableIds = Array.isArray(options.writableIds) ? new Set(options.writableIds.map(String)) : null;
     this.allowCreate = options.allowCreate !== false;
@@ -467,6 +485,7 @@ class RecordingMcpHost extends ThinktankMcpHost {
       usedSourceIds: [],
       conflicts: [],
       deniedThinkIds: [],
+      webPageCopyIds: [],
     };
   }
 
@@ -528,6 +547,14 @@ class RecordingMcpHost extends ThinktankMcpHost {
       this._recordConflict(err, params.projectId);
       throw err;
     }
+  }
+
+  async readWebPage(params) {
+    const res = await super.readWebPage(params);
+    this._pushUnique(this.recorded.usedSourceIds, res.linkId);
+    // ページの写しはアプリが保存するもので、AI が作った成果物ではない（project の # 対象 には加えない）
+    if (res.saved) this._pushUnique(this.recorded.webPageCopyIds, res.pageCopyId);
+    return res;
   }
 
   async callGoogleWorkspace(kind, params = {}) {

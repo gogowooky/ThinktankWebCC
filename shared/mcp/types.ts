@@ -126,4 +126,6 @@ export interface McpBackendAdapter {
   }>;
   getDomainProfile(profileId?: string): Promise<DomainProfile>;
   callGoogleWorkspace?(kind: string, params: Record<string, unknown>): Promise<Record<string, unknown>>;
+  /** linkファイルのリンク先のページを読む（PC版の MCP ホストだけが持つ） */
+  readWebPage?(params: { linkId: string; maxChars?: number }): Promise<Record<string, unknown>>;
 }

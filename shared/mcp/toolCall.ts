@@ -266,6 +266,19 @@ export async function executeMcpToolCall(
         return formatToolResult(result, false);
       }
 
+      case 'thinktank_web_read_page': {
+        const linkId = typeof args.linkId === 'string' ? args.linkId.trim() : '';
+        if (!isSafeThinkId(linkId)) {
+          return formatToolError('INVALID_ID', `不正な linkId です: ${linkId}`, linkId || undefined);
+        }
+        if (typeof backend.readWebPage !== 'function') {
+          return formatToolError('INTERNAL_ERROR', 'この実行環境では Web のページを読めません。');
+        }
+        const maxChars = args.maxChars === undefined ? undefined : clampLimit(args.maxChars, 12_000, 30_000);
+        const result = await backend.readWebPage({ linkId, ...(maxChars ? { maxChars } : {}) });
+        return formatToolResult(result);
+      }
+
       default:
         return formatToolError('UNKNOWN_TOOL', `未知の MCP ツールです: ${name}`);
     }

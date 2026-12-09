@@ -192,6 +192,7 @@ export function buildConversationPrompt(params: BuildConversationPromptParams): 
     lines.push('- `thinktank_get_project_context`: 指定 `projectId` の目標・Gate状態・関連Thinkを一括取得する');
     lines.push('- `thinktank_create_think`: ユーザーの依頼に基づき新規Think（memo / aiview / task / links / table）を作成しProjectに紐づける');
     lines.push('- `thinktank_update_think`: 既存Thinkを更新する（事前に `thinktank_get_record` で取得した `expectedVersion` が必須）');
+    lines.push('- `thinktank_web_read_page`: linkファイルのリンク先の Web ページの本文と、前に読んだときから増えた行・消えた行を取得する（人が作った linkファイルだけ）');
     // ヘッドレス実行では承認を求められないため、シェル等を使おうとすると拒否されて応答が空で終わる（Antigravity）
     lines.push(
       'このセッションではシェルコマンドの実行やファイルの直接の読み書きはできません（試みると拒否され、回答できずに終わります）。Vault の情報（Think・チャット・Project 等）は必ず上の MCP ツールで取得してください。',

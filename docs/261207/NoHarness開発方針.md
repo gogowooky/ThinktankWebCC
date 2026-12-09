@@ -149,13 +149,26 @@
 - サイトの更新: AI CLI は使える道具を Thinktank の MCP だけに絞って起動しているので（`cliCommand.cjs`）、Web を読めない。
   隔離はゆるめず、Thinktank の MCP に「ページを読む」道具を足す（Electron でページを取り、本文の文字だけにして返す）。
   サイトごとに、取った本文を1つの Think に保存する。保存のたびに版が残る（D18）ので、前の版との差分を Thinktank が出して AI に渡す。
+  - 実装（2026-12-09、v2.7.36）: MCP の道具 `thinktank_web_read_page`（`electron/webPage/`）。次の点は実装のときに決めたもので、変えられる。
+    - 引数は linkファイルの ID だけで、URL は受け付けない。読めるのは人が作った linkファイルの http(s) のリンク先だけ。
+      AI が作った linkファイルと、AI がリンク先（`# Link`）を変えた linkファイルは、アプリを開いている間は読ませない
+      （AI が URL を選べると、Vault の内容を URL に載せて外へ送れるため）。概要の書き足しだけなら読める。
+      見たいサイトは、人が linkファイルを作って project の材料（`# 対象`・`# 参照`）に入れておく（D12 と同じく、材料は人が足す）。
+    - ページは Electron の `net.fetch` で取る（PC のプロキシ・証明書の設定に従う）。20秒・3MB まで。JavaScript で後から描くページは、取った HTML にある分しか読めない。
+      本文は、見出しを `#`、箇条を `- `、リンクを `[文字](URL)` にした文字。文字コードは Content-Type・`<meta charset>` から読む（Shift_JIS なども読める）。
+    - 取った本文は、linkファイルごとに1つの「ページの写し」（memo、タイトル「linkファイルのタイトル（ページの写し）」、
+      metadata の `webPageOf` に linkファイルの ID）にアプリが保存する（10万字まで）。写しはどの project の `# 対象` にも加えない。
+    - 違いは、写しの本文と今の本文を行ごとに比べ、増えた行（added）と消えた行（removed）を返す。行の並びの入れ替わりは違いとみなさない
+      （新しく出た項目を知りたいので）。版（D18）の差分ではなく、写しの本文と比べる。変わっていなければ保存しない。
+    - 写しの保存はアプリが行うので、定刻の実行（AI に既存の Think の書き換えを許さない）でも更新を見分けられる。§10 の定刻の決まりは変えない。
+    - 写しが画面で編集中なら保存せず、違いだけを返す。
 - Notebook: `nlm` の作成・ソースの追加・生成のコマンドを MCP の道具として包む。手元の `nlm` の版で使えるコマンドを先に確かめる。
   生成物は NotebookLM の中にでき、Thinktank の版の仕組みの外になる。参照は `[gnb:ID]` で project に残す。
 - 定刻の起動: `# setting` に `定刻: 毎日 08:00 [skill:ID]` と書くと、その時刻にこの project でその Skill を実行する（2026-12-08、
   `src/services/skill/skillSchedule.ts`・`skillRun.ts`、`docs/261030/projectファイル仕様.md` §6.6.1）。ハーネスを通らない。
   PC の Thinktank が開いている間だけ動く。`[skill:ID]` の無い定刻の行は、今までどおりハーネスの起動に使う（ハーネスを外すときに消す）。
   - 定刻の実行は人が見ていないので、AI には新しいファイルを作ることだけを許し、既存のファイルの書き換えは許さない。
-    D13（AI は対象のファイルを修正してよい）より狭い。サイトの更新（同じ Think に保存して版を残す）を作るときに見直す。
+    D13（AI は対象のファイルを修正してよい）より狭い。サイトの更新では、ページの写しをアプリが保存するので、この決まりのままでよい（2026-12-09）。
 
 ## 11. Skill（D24）
 
@@ -170,25 +183,29 @@
 
 新しいセッションで続きから進めるためのメモ。状態が変わったら書き直す。
 
-- 版: v2.7.35（ブランチ `TTWebCC261207NoHarness`、プッシュ済み）。
-- できたもの（D22 の1・2番目）:
+- 版: v2.7.36（ブランチ `TTWebCC261207NoHarness`、プッシュ済み）。
+- できたもの（D22 の1〜3番目）:
   - skill 種別と SKILL.md の読み込み・書き出し（§11、`docs/261207/skillファイル仕様.md`）
   - 定刻の Skill 実行（`# setting` の「定刻: 毎日 08:00 [skill:ID]」、`docs/261030/projectファイル仕様.md` §6.6.1）
   - Working の Skill の Pane の「この Skill を実行」（Seeds の project で実行。project 未ロードなら project に属さずに実行）
   - 実行の本体は `src/services/skill/skillRun.ts`。AI への依頼は `src/services/aiConversation.ts`（ハーネスの外に移してある）
+  - Web のページを読む道具 `thinktank_web_read_page`（§10 の「サイトの更新」の実装。`electron/webPage/`）
 - 確かめていないこと:
   - 実際の AI CLI での Skill の実行（クラウドの環境に AI CLI が無いため、単体テストと E2E だけで確かめた）。
   - 利用者が「朝の準備」の Skill を project なしで動かした結果（html ができたか）。
-- 記録していないこと: v2.7.35 の Web 版の公開と exe の作成は未実施。利用者の PC で行い、結果を CHANGELOG.md に記録する（git-update スキル）。
-- 次の作業: D22 の3番目「Web のページを読む道具」（§10 の「サイトの更新」）。
-  - Thinktank の MCP に道具を足す（Electron でページを取り、本文の文字だけにして返す）。AI CLI の隔離はゆるめない。
-  - 更新の見分けは、サイトごとの Think に本文を保存し、版（D18）の差分を Thinktank が出して AI に渡す。
-  - そのとき、定刻の実行で既存の Think の書き換えを許さない今の決まり（§10）を見直す必要がある。
+  - 実際の Web のページでの `thinktank_web_read_page`（クラウドの環境から外のサイトへつながらないため、作った HTML での単体テストだけ）。
+    Electron の `net.fetch` で取れるか、本文の文字が読みやすいか、ナビゲーションなどの余計な行がどれだけ混ざるかを、利用者の PC で確かめる。
+- 記録していないこと: v2.7.35・v2.7.36 の Web 版の公開と exe の作成は未実施。利用者の PC で行い、結果を CHANGELOG.md に記録する（git-update スキル）。
+- 次の作業: D22 の4番目「Notebook を操作する道具」（§10 の「Notebook」）。
+  - 先に、手元の `nlm` の版で使えるコマンド（作成・ソースの追加・生成）を確かめる。
+  - Web のページを読む道具を、サイトの更新の Skill（linkファイルを読み、added を清書して memo にする）で試し、必要なら直す。
 - 並行して要るもの: ハーネスなしの AIChat、MCP で読める範囲を絞る仕組み（D10）、AI の書き込み前のスナップショット（D16）、AIView に memo・table・html を出すこと（D8）。
 - 分かっている問題:
   - lint のエラー1件（`src/views/actions/cursorContentHelpers.ts` の no-fallthrough）は以前からのもので、手を付けていない。
   - 単体テスト・E2E に、ときどき1件だけ失敗してやり直すと通るものがある。
   - `[skill:ID]` の定刻の行の時刻が読めなくても警告が出ない。2台の PC で同時に開くと同じ定刻に2回実行されることがある。
   - Firestore の大きな本文の分割保存（payloadParts）の古い版が消されずに増え続ける可能性がある（未確認・未対応）。
+  - 「AI が作った・リンク先を変えた linkファイル」の記録はアプリのメモリにだけあり、アプリを開き直すと消える（開き直したあとは、その linkファイルも読める）。
+  - JavaScript で後から本文を描くページは読めない（隠したウィンドウで描かせる方法は未着手）。
 - クラウドの環境でテストするとき: `npm ci --ignore-scripts` → `node scripts/build-electron-shared.mjs`。
   E2E は Electron 本体が無ければ `node node_modules/electron/install.js`、そのあと `npm run build` → `xvfb-run -a npx playwright test -c e2e/playwright.config.ts --trace off`。
