@@ -165,3 +165,30 @@
 - 新しい Skill は、ロード中の project には加えない（Skill は project をまたいで使う道具なので）。
 - 本文中の `[skill:ID]` は、ほかの Think の参照タグと同じく、押すとそのファイルを開く。
 - AI に Skill を渡すのは、今は定刻の実行だけ（§10）。AIChat で使うときの選び方は §9 の6。同梱のファイル（references/ や scripts/）は読み込まない。
+
+## 12. 引き継ぎ（2026-12-09 時点）
+
+新しいセッションで続きから進めるためのメモ。状態が変わったら書き直す。
+
+- 版: v2.7.35（ブランチ `TTWebCC261207NoHarness`、プッシュ済み）。
+- できたもの（D22 の1・2番目）:
+  - skill 種別と SKILL.md の読み込み・書き出し（§11、`docs/261207/skillファイル仕様.md`）
+  - 定刻の Skill 実行（`# setting` の「定刻: 毎日 08:00 [skill:ID]」、`docs/261030/projectファイル仕様.md` §6.6.1）
+  - Working の Skill の Pane の「この Skill を実行」（Seeds の project で実行。project 未ロードなら project に属さずに実行）
+  - 実行の本体は `src/services/skill/skillRun.ts`。AI への依頼は `src/services/aiConversation.ts`（ハーネスの外に移してある）
+- 確かめていないこと:
+  - 実際の AI CLI での Skill の実行（クラウドの環境に AI CLI が無いため、単体テストと E2E だけで確かめた）。
+  - 利用者が「朝の準備」の Skill を project なしで動かした結果（html ができたか）。
+- 記録していないこと: v2.7.35 の Web 版の公開と exe の作成は未実施。利用者の PC で行い、結果を CHANGELOG.md に記録する（git-update スキル）。
+- 次の作業: D22 の3番目「Web のページを読む道具」（§10 の「サイトの更新」）。
+  - Thinktank の MCP に道具を足す（Electron でページを取り、本文の文字だけにして返す）。AI CLI の隔離はゆるめない。
+  - 更新の見分けは、サイトごとの Think に本文を保存し、版（D18）の差分を Thinktank が出して AI に渡す。
+  - そのとき、定刻の実行で既存の Think の書き換えを許さない今の決まり（§10）を見直す必要がある。
+- 並行して要るもの: ハーネスなしの AIChat、MCP で読める範囲を絞る仕組み（D10）、AI の書き込み前のスナップショット（D16）、AIView に memo・table・html を出すこと（D8）。
+- 分かっている問題:
+  - lint のエラー1件（`src/views/actions/cursorContentHelpers.ts` の no-fallthrough）は以前からのもので、手を付けていない。
+  - 単体テスト・E2E に、ときどき1件だけ失敗してやり直すと通るものがある。
+  - `[skill:ID]` の定刻の行の時刻が読めなくても警告が出ない。2台の PC で同時に開くと同じ定刻に2回実行されることがある。
+  - Firestore の大きな本文の分割保存（payloadParts）の古い版が消されずに増え続ける可能性がある（未確認・未対応）。
+- クラウドの環境でテストするとき: `npm ci --ignore-scripts` → `node scripts/build-electron-shared.mjs`。
+  E2E は Electron 本体が無ければ `node node_modules/electron/install.js`、そのあと `npm run build` → `xvfb-run -a npx playwright test -c e2e/playwright.config.ts --trace off`。
