@@ -34,16 +34,22 @@ body[data-focus-column="WorkingSetting"] .vertical-tab-bar--working .vertical-ta
   border-radius: 3px;
 }
 
-/* 特定 Pane の上で決めた位置（その Pane の分割）: DDGhost.Divided.Theme.Color の半透明 + 実線ボーダー */
+/* 特定 Pane の上で決めた位置（その Pane の分割）: DDGhost.Divided.Theme.Color の半透明 + 破線ボーダー */
 .working-panel__drop-overlay--divided {
   background: color-mix(in srgb, var(--ddghost-divided) 22%, transparent);
-  border: 2px solid color-mix(in srgb, var(--ddghost-divided) 75%, transparent);
+  border: 2px dashed color-mix(in srgb, var(--ddghost-divided) 75%, transparent);
 }
 
 /* Pane 領域全体（端・空の領域）で決めた追加位置: DDGhost.Added.Theme.Color の半透明 + 破線ボーダー */
 .working-panel__drop-overlay--added {
   background: color-mix(in srgb, var(--ddghost-added) 20%, transparent);
   border: 2px dashed color-mix(in srgb, var(--ddghost-added) 80%, transparent);
+}
+
+/* Pane タイトルへの D&D（その Pane の置き換え）: DDGhost.Replaced.Theme.Color の半透明 + 破線ボーダー */
+.working-panel__drop-overlay--replaced {
+  background: color-mix(in srgb, var(--ddghost-replaced) 22%, transparent);
+  border: 2px dashed color-mix(in srgb, var(--ddghost-replaced) 75%, transparent);
 }
 
 /* Alt+ThinkFileDrag（Insert）挿入位置プレビューCaret。

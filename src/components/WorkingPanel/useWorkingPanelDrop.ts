@@ -59,10 +59,10 @@ export function useWorkingPanelDrop(panel: TTWorkingPanel, vault: TTVault, seeds
     type:   'add' | 'split' | 'swap';
     /**
      * ゴーストの色の種類。added = Pane 領域全体（端・空の領域）から決めた位置、
-     * divided = 特定 Pane の上で決めた位置。Pane が1つのときは type が 'add' でも divided になる
-     * （ドロップ時の動作は type で決まり、色とは別）。
+     * divided = 特定 Pane の上で決めた位置、replaced = Pane タイトルへの D&D（その Pane を置き換える）。
+     * Pane が1つのときは type が 'add' でも divided になる（ドロップ時の動作は type で決まり、色とは別）。
      */
-    ghost:  'added' | 'divided';
+    ghost:  'added' | 'divided' | 'replaced';
     dir:    DropEdgeDir;
     style:  React.CSSProperties;
     areaId?: string;
@@ -179,7 +179,7 @@ export function useWorkingPanelDrop(panel: TTWorkingPanel, vault: TTVault, seeds
     const ar = areaEl.getBoundingClientRect();
     return {
       type: 'swap',
-      ghost: 'divided',
+      ghost: 'replaced',
       dir: 'right',
       areaId,
       style: { left: ar.left - br.left, top: ar.top - br.top, width: ar.width, height: ar.height },

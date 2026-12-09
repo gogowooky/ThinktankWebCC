@@ -67,7 +67,7 @@ test('Pane のタイトルをもう一方の Pane のタイトルへドラッグ
   await t.win.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
   await t.win.mouse.down();
   await t.win.mouse.move(otherTitle.x + otherTitle.width / 2, otherTitle.y + otherTitle.height / 2, { steps: 10 });
-  await expect(t.win.locator('.working-panel__drop-overlay--divided')).toBeVisible();
+  await expect(t.win.locator('.working-panel__drop-overlay--replaced')).toBeVisible();
   await expect(t.win.locator('.working-drag-ghost')).toContainText('最初のメモ');
   await t.win.mouse.up();
 
