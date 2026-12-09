@@ -63,12 +63,16 @@
 ## 6. Skill（AI に渡す手順書）
 
 - Think の種別 `skill`。1行目がタイトル、2行目から SKILL.md のまま（D24）。……**済**
+- Skill は独立して動くのが基本。project の下で動く前提の Skill は、frontmatter に `metadata.project: required` と書く（D25）。……**済**
 - Working の TextEditor 設定の「Skill」から、新規作成・SKILL.md の読み込み・書き出し。……**済**
 - AIChat で Skill を使うこと。……**未**。選び方は**案**（依頼文に `[skill:ID]` を書く・一覧から選ぶ・説明を渡して AI に選ばせる）
 - 定刻の起動：project の `# setting` に `定刻: 毎日 08:00 [skill:ID]` と書くと、その時刻にこの project でその Skill を実行する。……**済**
   結果は project の `# 対象` と、`# AIView` の chat（projectタイトル｜Skillタイトル）に出る。PC の Thinktank が開いている間だけ動く。
   定刻の実行で AI ができるのは新しいファイルを作ることだけ（既存のファイルは書き換えない）。
-- 今すぐ実行：Working で Skill を開き、Pane のリボンの「この Skill を実行」を押すと、Seeds でロードしている project で実行する。ロードしていなければ project に属さずに実行し、記録は chat「Skillタイトル｜実行記録」に残る。……**済**
+  独立した Skill を書いても、その project で動く。
+- 今すぐ実行：Working で Skill を開き、Pane のリボンの「この Skill を実行」を押す。……**済**
+  独立した Skill は Seeds の project に関係なく project に属さずに実行し、記録は chat「Skillタイトル｜実行記録」に残る。
+  project の下で動く Skill は Seeds でロードしている project で実行する（ロードしていなければ押せない）。
 
 ## 7. AI が使える道具
 

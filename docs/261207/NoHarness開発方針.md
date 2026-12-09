@@ -31,6 +31,7 @@
 | D22 | 作る順番は、skill 種別 → 定刻の起動をハーネスから切り離す → Web のページを読む道具 → Notebook を操作する道具（§10） | 2026-12-08 |
 | D23 | Notebook の操作は、`nlm`（NotebookLM の非公開の仕組みを使う道具）に頼る危うさを承知のうえで進める | 2026-12-08 |
 | D24 | Skill（AI に渡す手順書）は Think の新しい種別 `skill` に置く。書式は `docs/261207/skillファイル仕様.md`（§11） | 2026-12-08 |
+| D25 | Skill は Thinktank のほかの機能から独立して動くのを基本にする。project の下で動く前提の Skill は例外として認め、Skill 自身の frontmatter に `metadata.project: required` と書いて見分ける。定刻は project の `# setting` に書き、独立した Skill もそこに書けばその project で動く（§11） | 2026-12-09 |
 
 ## 2. ファイルの表現の分担（D4）
 
@@ -163,5 +164,13 @@
   SKILL.md を読み込むとき・書き出すときに本文を作り直さないので、手で書いた内容が変わらない。
 - Working の TextEditor の設定の「Skill」から、新しく作る・SKILL.md を読み込む・SKILL.md に書き出す。
 - 新しい Skill は、ロード中の project には加えない（Skill は project をまたいで使う道具なので）。
+- 独立が基本（D25）。Skill には2種類ある。
+
+  | 種類 | 見分け方 | 今すぐ実行（Working） | 定刻（project の `# setting`） |
+  |---|---|---|---|
+  | 独立した Skill（既定） | frontmatter に何も書かない | Seeds で project をロードしていても、どの project にも属さずに実行する | 書いた project で実行する（project の材料を渡し、結果をその project に入れる） |
+  | project の下で動く Skill | frontmatter に `metadata.project: required` | Seeds でロードしている project で実行する。ロードしていなければ押せない | 書いた project で実行する |
+
+  印を Skill 自身に書くのは、SKILL.md に書き出しても Agent Skills の書き方（`metadata` は自由な項目の置き場）から外れず、Skill を見ればどちらか分かるようにするため。
 - 本文中の `[skill:ID]` は、ほかの Think の参照タグと同じく、押すとそのファイルを開く。
 - AI に Skill を渡すのは、今は定刻の実行だけ（§10）。AIChat で使うときの選び方は §9 の6。同梱のファイル（references/ や scripts/）は読み込まない。

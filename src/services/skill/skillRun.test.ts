@@ -146,4 +146,13 @@ describe('project に属さない実行', () => {
     expect(second.chatId).toBe(first.chatId);
     expect(chatBody(chat.Content).filter(m => m.role === 'user')).toHaveLength(2);
   });
+
+  it('project の下で動く Skill（metadata.project: required）は、project なしでは実行しない', async () => {
+    const skill = await vault.CreateBlankThink('skill', '案件のまとめ\n---\nname: x\nmetadata:\n  project: required\n---\n# 手順');
+    const requestReply = vi.fn();
+    await expect(runSkill({ vault, skillId: skill.ID, trigger: '手動', requestReply, now }))
+      .rejects.toThrow(/project の下で動く Skill/);
+    expect(requestReply).not.toHaveBeenCalled();
+    expect(isSkillRunning(undefined, skill.ID)).toBe(false);
+  });
 });

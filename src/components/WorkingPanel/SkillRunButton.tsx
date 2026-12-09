@@ -1,9 +1,11 @@
 /**
  * SkillRunButton.tsx
  * Working の Pane のリボンに出す「この Skill を実行」ボタン（skillファイルを開いているときだけ）。
- * Seeds でロードしている project を対象に、定刻と同じ実行（src/services/skill/skillRun.ts）を今すぐ1回行う。
- * 結果は project の # 対象 と、# AIView の chat「projectタイトル｜Skillタイトル」に出る。
- * project をロードしていなければ、どの project にも属さずに実行する（記録は chat「Skillタイトル｜実行記録」）。
+ * 定刻と同じ実行（src/services/skill/skillRun.ts）を今すぐ1回行う。
+ * - 独立した Skill（既定）は、Seeds で project をロードしていても、どの project にも属さずに実行する
+ *   （記録は chat「Skillタイトル｜実行記録」）。NoHarness 開発方針 D25
+ * - project の下で動く Skill（frontmatter の metadata.project: required）は、Seeds でロードしている project で実行する。
+ *   結果は project の # 対象 と、# AIView の chat「projectタイトル｜Skillタイトル」に出る。ロードしていなければ押せない。
  */
 import { useEffect, useState } from 'react';
 import { LoaderCircle, Play } from 'lucide-react';
@@ -13,12 +15,13 @@ import { TTApplication } from '../../views/TTApplication';
 import { resolvePanelAiOptions } from '../../services/panelAiOptions';
 import { isSkillRunning, onSkillRunsChange, runSkill } from '../../services/skill/skillRun';
 import { getErrorMessage } from '../../utils/errorMessage';
+import { skillRequiresProject } from '../../utils/skillFormat';
 import { parseProject } from '../../utils/thinkFormat';
 
 interface Props {
   skill: TTThink;
   vault: TTVault;
-  /** Seeds でロードしている project。無ければ project に属さずに実行する */
+  /** Seeds でロードしている project。project の下で動く Skill だけがこれを使う */
   projectId?: string;
   /** Skill の編集を保存していないか */
   isDirty: boolean;
@@ -35,18 +38,21 @@ function projectTitleOf(vault: TTVault, projectId: string): string {
   return project.IsMetaOnly ? project.Name : parseProject(project.Content).title || project.Name;
 }
 
-export function SkillRunButton({ skill, vault, projectId, isDirty, onOpenChat }: Props) {
+export function SkillRunButton({ skill, vault, projectId: seedsProjectId, isDirty, onOpenChat }: Props) {
   const [, setTick] = useState(0);
   useEffect(() => onSkillRunsChange(() => setTick(n => n + 1)), []);
+  const requiresProject = skillRequiresProject(skill.Content);
+  const projectId = requiresProject ? seedsProjectId : undefined;
   const running = isSkillRunning(projectId, skill.ID);
 
   const reason = !canRunSkillHere() ? 'Skill の実行は PC版でだけできます'
     : isDirty ? 'Skill の編集を保存してから実行してください'
-      : running ? '実行しています…'
-        : null;
+      : requiresProject && !projectId ? 'project の下で動く Skill です。Seeds で project をロードしてから実行してください'
+        : running ? '実行しています…'
+          : null;
   const tip = reason ?? (projectId
     ? `project「${projectTitleOf(vault, projectId)}」でこの Skill を実行`
-    : 'この Skill を実行（project に属さない。Seeds で project をロードすると、その project で実行する）');
+    : 'この Skill を実行（どの project にも属さない）');
 
   const run = async () => {
     if (reason) return;

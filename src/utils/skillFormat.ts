@@ -16,6 +16,11 @@ export interface SkillContent {
   name?: string;
   /** frontmatter の description（無ければ undefined）。AI が使う場面を判断する説明 */
   description?: string;
+  /**
+   * project の下で動く Skill か（frontmatter の metadata.project が required）。既定は false（独立した Skill）。
+   * NoHarness 開発方針 D25
+   */
+  requiresProject?: boolean;
   /** frontmatter を除いた手順の本文 */
   body: string;
   /** frontmatter の書き方が誤っているときの説明 */
@@ -47,11 +52,26 @@ function splitFrontmatter(text: string): SplitFrontmatter {
   return { yamlText: lines.slice(1, end).join('\n'), body: lines.slice(end + 1).join('\n') };
 }
 
+/** project の下で動く Skill の印。frontmatter の metadata.project に書く */
+export const SKILL_PROJECT_REQUIRED = 'required';
+
+function requiresProjectOf(data: Record<string, unknown>): boolean {
+  const metadata = data.metadata;
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return false;
+  const value = (metadata as Record<string, unknown>).project;
+  return typeof value === 'string' && value.trim().toLowerCase() === SKILL_PROJECT_REQUIRED;
+}
+
 function stringField(data: Record<string, unknown>, key: string): string | undefined {
   const value = data[key];
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
   return trimmed ? trimmed : undefined;
+}
+
+/** project の下で動く Skill か（metadata.project: required）。frontmatter が無い・読めないときは独立した Skill */
+export function skillRequiresProject(content: string): boolean {
+  return parseSkill(content).requiresProject === true;
 }
 
 /** 2行目以降（SKILL.md の部分） */
@@ -71,7 +91,10 @@ export function parseSkill(content: string): SkillContent {
       return { title, body, frontmatterError: 'frontmatter は「項目: 値」の形で書いてください。' };
     }
     const record = data as Record<string, unknown>;
-    return { title, name: stringField(record, 'name'), description: stringField(record, 'description'), body };
+    return {
+      title, name: stringField(record, 'name'), description: stringField(record, 'description'),
+      ...(requiresProjectOf(record) ? { requiresProject: true } : {}), body,
+    };
   } catch (error) {
     const reason = error instanceof Error ? error.message.split('\n')[0] : String(error);
     return { title, body, frontmatterError: `frontmatter を読めません: ${reason}` };

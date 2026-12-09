@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.36 feat: Skill を独立が基本にし、project の下で動く Skill は frontmatter の metadata.project: required で見分ける
+
+- 日付: 2026-12-09
+
+- Skill は独立して動くのが基本（方針 D25）。「この Skill を実行」は、Seeds で project をロードしていても project に属さずに実行する。
+- frontmatter に `metadata.project: required` と書いた Skill だけが project の下で動き、Seeds でロードしている project で実行する（ロードしていなければ押せない。`runSkill` も project なしでは断る）。
+- 定刻は今までどおり project の `# setting` に書き、独立した Skill もそこに書けばその project で動く。
+- 単体テスト・E2E・方針・Skill 仕様・project ファイル仕様・全体像を更新。
+
 ### v2.7.35 feat: project をロードしていなくても「この Skill を実行」で Skill を実行できるようにする
 
 - 日付: 2026-12-08

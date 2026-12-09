@@ -35,10 +35,10 @@ test('TextEditor 設定の「Skill」から新しい Skill を作ると、種別
   expect(saved).toContain('新しいSkill');
   expect(saved).toContain('name: new-skill');
 
-  // Skill の Pane に「この Skill を実行」が出る。project をロードしていなければ project に属さずに実行する
+  // Skill の Pane に「この Skill を実行」が出る。独立した Skill（既定）は project に属さずに実行する
   const runButton = win.locator('.working-area button[aria-label="この Skill を実行"]');
   await expect(runButton).toBeEnabled();
-  await expect(runButton).toHaveAttribute('data-tip', /project に属さない/);
+  await expect(runButton).toHaveAttribute('data-tip', /どの project にも属さない/);
 
   await win.locator('.thinktank-panel .tt-search-bar__type-btn[aria-label="Skill"]').click();
   await expect(win.locator('.thinktank-panel .thoughts-list__row', { hasText: '新しいSkill' })).toBeVisible();

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import yaml from 'js-yaml';
 import {
   NEW_SKILL_CONTENT, parseSkill, skillContentFromSkillMd, skillMarkdownOf, skillMdFromContent, skillNameSlug,
+  skillRequiresProject,
 } from './skillFormat';
 
 const SKILL_MD = `---
@@ -46,6 +47,27 @@ describe('parseSkill', () => {
     expect(skill.title).toBe('新しいSkill');
     expect(skill.name).toBe('new-skill');
     expect(skill.description).toBeTruthy();
+    expect(skill.requiresProject).toBeUndefined();
+  });
+});
+
+describe('skillRequiresProject', () => {
+  it('metadata.project が required なら project の下で動く Skill', () => {
+    expect(skillRequiresProject('t\n---\nname: x\nmetadata:\n  project: required\n---\n本文')).toBe(true);
+    expect(skillRequiresProject('t\n---\nmetadata:\n  project: Required\n---\n本文')).toBe(true);
+  });
+
+  it('書いていない・ほかの値・frontmatter が無い・読めないときは独立した Skill', () => {
+    expect(skillRequiresProject(`メールのまとめ\n${SKILL_MD}`)).toBe(false);
+    expect(skillRequiresProject('t\n---\nmetadata:\n  project: optional\n---\n本文')).toBe(false);
+    expect(skillRequiresProject('t\n---\nproject: required\n---\n本文')).toBe(false);
+    expect(skillRequiresProject('t\n# 手順')).toBe(false);
+    expect(skillRequiresProject('t\n---\nname: [\n---\n本文')).toBe(false);
+  });
+
+  it('SKILL.md に書き出しても印は残る', () => {
+    const content = 't\n---\nmetadata:\n  project: required\n---\n本文';
+    expect(skillMdFromContent(content, 'id1')).toContain('metadata:\n  project: required');
   });
 });
 

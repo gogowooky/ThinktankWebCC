@@ -18,7 +18,10 @@ import type { TTVault } from '../../models/TTVault';
 
 let host: HTMLDivElement;
 let root: Root;
-const skill = { ID: 'skill-1', Name: '朝の準備' } as TTThink;
+const skill = { ID: 'skill-1', Name: '朝の準備', Content: '朝の準備\n---\nname: morning\n---\n# 手順' } as TTThink;
+const projectSkill = {
+  ID: 'skill-2', Name: '案件のまとめ', Content: '案件のまとめ\n---\nname: x\nmetadata:\n  project: required\n---\n# 手順',
+} as TTThink;
 const vault = { GetThink: () => ({ IsMetaOnly: false, Name: 'p', Content: '案件A\n=' }) } as unknown as TTVault;
 
 beforeEach(() => {
@@ -51,15 +54,15 @@ it('保存していない・PC版でないときは押せず、理由を出す',
   expect(button().dataset.tip).toMatch(/PC版/);
 });
 
-it('確かめてから Seeds の project で実行し、終わったら記録の chat を開ける', async () => {
+it('project の下で動く Skill は、確かめてから Seeds の project で実行し、終わったら記録の chat を開ける', async () => {
   vi.spyOn(window, 'confirm').mockReturnValue(true);
   skillRun.runSkill.mockResolvedValue({ ok: true, chatId: 'chat-1', createdIds: ['a'] });
-  const onOpenChat = await show();
+  const onOpenChat = await show({ skill: projectSkill });
   expect(button().disabled).toBe(false);
   expect(button().dataset.tip).toBe('project「案件A」でこの Skill を実行');
   await act(async () => button().click());
   expect(skillRun.runSkill).toHaveBeenCalledWith(expect.objectContaining({
-    projectId: 'proj-1', skillId: 'skill-1', trigger: '手動', cliName: 'claude', panelRole: 'Seeds',
+    projectId: 'proj-1', skillId: 'skill-2', trigger: '手動', cliName: 'claude', panelRole: 'Seeds',
   }));
   expect(window.confirm).toHaveBeenLastCalledWith(expect.stringContaining('作った Think: 1 件'));
   expect(onOpenChat).toHaveBeenCalledWith('chat-1');
@@ -76,12 +79,19 @@ it('確かめで取り消せば実行しない。実行中は押せない', asyn
   expect(button().dataset.tip).toBe('実行しています…');
 });
 
-it('project をロードしていなければ、project に属さずに実行する', async () => {
+it('project の下で動く Skill は、project をロードしていなければ押せない', async () => {
+  await show({ skill: projectSkill, projectId: undefined });
+  expect(button().disabled).toBe(true);
+  expect(button().dataset.tip).toMatch(/project の下で動く Skill です/);
+});
+
+it('独立した Skill は、Seeds で project をロードしていても project に属さずに実行する', async () => {
   vi.spyOn(window, 'confirm').mockReturnValue(true);
   skillRun.runSkill.mockResolvedValue({ ok: true, chatId: 'chat-2', createdIds: [] });
-  const onOpenChat = await show({ projectId: undefined });
+  const onOpenChat = await show({ projectId: 'proj-1' });
   expect(button().disabled).toBe(false);
-  expect(button().dataset.tip).toMatch(/project に属さない/);
+  expect(button().dataset.tip).toMatch(/どの project にも属さない/);
+  expect(skillRun.isSkillRunning).toHaveBeenLastCalledWith(undefined, 'skill-1');
   await act(async () => button().click());
   expect(window.confirm).toHaveBeenNthCalledWith(1, expect.stringContaining('どの project にも属さずに実行します'));
   const options = skillRun.runSkill.mock.calls[0][0] as Record<string, unknown>;

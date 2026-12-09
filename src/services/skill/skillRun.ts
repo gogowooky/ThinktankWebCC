@@ -6,6 +6,7 @@
  * - AI は成果物を新しい Think として作るだけで、既存の Think は書き換えない（MCP で書き換えを許さない）。
  * - AI が実際に作った Think（MCP の呼び出しの記録）を、アプリが project の # 対象 に加える（D15）。
  * - 依頼と返答は、project の # AIView に載せた「projectタイトル｜Skillタイトル」の chat に残す。失敗も残す。
+ * - Skill は独立して動くのが基本（D25）。frontmatter に metadata.project: required と書いた Skill だけは project が要る。
  * - project を指定しなければ、どの project にも属さずに実行する。作った Think はどの project にも加えず（D15）、
  *   記録は「Skillタイトル｜実行記録」の chat（どの project の # AIView にも載せない）に残す。
  */
@@ -16,7 +17,7 @@ import type { PanelRoleKey } from '../../../shared/domainProfile';
 import { DomainProfileManager } from '../../platform/DomainProfileManager';
 import { formatLocalDateTime } from '../../utils/aiViewFormat';
 import { getErrorMessage } from '../../utils/errorMessage';
-import { parseSkill } from '../../utils/skillFormat';
+import { parseSkill, skillRequiresProject } from '../../utils/skillFormat';
 import { addProjectDiscussionId, addProjectTargets, parseProject } from '../../utils/thinkFormat';
 import { requestAiConversation, type AiConversationResponse } from '../aiConversation';
 import { appendChatTurn } from '../chatTurns';
@@ -202,6 +203,9 @@ async function runSkillOnce(options: RunSkillOptions): Promise<SkillRunResult> {
   const skill = await vault.GetOrLoadThink(skillId);
   if (!skill || skill.ContentType !== 'skill') throw new Error(`Skill が見つかりません: ${skillId}`);
   if (skill.IsMetaOnly) await skill.LoadContent();
+  if (!project && skillRequiresProject(skill.Content)) {
+    throw new Error(`Skill「${skill.Name}」は project の下で動く Skill です（metadata.project: required）。project を指定して実行してください。`);
+  }
 
   const chat = project ? await ensureSkillChat(vault, project, skill) : await ensureStandaloneSkillChat(vault, skill);
   const question = `（${trigger}）Skill「${skill.Name}」を実行`;

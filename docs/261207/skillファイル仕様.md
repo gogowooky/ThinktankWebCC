@@ -24,12 +24,23 @@ description: project ごとに新着メールをまとめる。毎朝の確認�
 ```
 
 - 2行目以降が `---` で始まり、次の `---` で閉じていれば、その間を frontmatter（YAML）として読む。閉じが無ければ frontmatter は無いとみなす。
-- frontmatter のうち Thinktank が読むのは次の2つ。ほかの項目（license など）は書いてあるまま残す。
+- frontmatter のうち Thinktank が読むのは次の3つ。ほかの項目（license など）は書いてあるまま残す。
 
 | 項目 | 意味 |
 |---|---|
 | `name` | Skill の名前（英小文字・数字・ハイフン）。SKILL.md を読み込むときのタイトルになる |
 | `description` | どんなときに使い、何をするか。AI が使う場面を判断する説明 |
+| `metadata.project` | `required` と書くと **project の下で動く Skill** になる（大文字小文字は問わない）。書かなければ **独立した Skill**（既定。NoHarness 開発方針 D25）。`metadata` の外（`project: required`）に書いても読まない |
+
+```
+案件のまとめ
+---
+name: project-digest
+description: project の材料から現状をまとめる。
+metadata:
+  project: required
+---
+```
 
 - frontmatter が YAML として読めないときは、本文には手を加えず、誤りがあることだけを知らせる（`parseSkill` の `frontmatterError`）。
 
@@ -51,9 +62,12 @@ Working の TextEditor の設定の「Skill」項から行う。
 
 - 定刻に実行する: project ファイルの `# setting` に `定刻: 毎日 08:00 [skill:ID]` と書く（`docs/261030/projectファイル仕様.md` §6.6.1）。
   AI には、タイトル・`description`・手順の本文を渡す（`src/services/skill/skillRun.ts`）。
+  独立した Skill も project の下で動く Skill も、書いた project で実行する（project の材料を渡し、作った Think をその project の `# 対象` に加える）。
 - 今すぐ実行する: Working で skill ファイルを開き、Pane のリボンの「この Skill を実行」（再生のアイコン）を押す（`src/components/WorkingPanel/SkillRunButton.tsx`）。
-  - 対象は Seeds でロードしている project。ロードしていなければ、どの project にも属さずに実行する。
-    そのとき AI に project の材料は渡さず、作った Think はどの project にも加えない（D15）。記録は chat「Skillタイトル｜実行記録」（どの project の # AIView にも載せない）。
+  - 独立した Skill: Seeds で project をロードしていても、どの project にも属さずに実行する。
+    AI に project の材料は渡さず、作った Think はどの project にも加えない（D15）。記録は chat「Skillタイトル｜実行記録」（どの project の # AIView にも載せない）。
+  - project の下で動く Skill: Seeds でロードしている project で実行する。ロードしていなければ押せず、理由を出す。
+    project を指定せずに実行しようとしたときは、実行の側（`runSkill`）でも断る。
   - Skill の編集を保存していない・PC版でない・実行中のときは押せず、理由を出す。
   - 実行は定刻と同じ。chat の発言は「（手動）Skill「…」を実行」。終わったら記録の chat を開くかを聞く。
   - 同じ project で同じ Skill は重ねて実行しない（定刻と手動の両方）。
