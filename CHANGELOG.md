@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.38 feat: Gemini Notebook を操作する MCP の道具を加える（一覧・詳細・作成・ソースの追加・生成）
+
+- 日付: 2026-12-11
+
+- MCP の道具 `thinktank_notebook_list`・`_get`・`_create`・`_add_source`・`_generate`（`electron/notebook/`）。nlm を通して NotebookLM を操作する。削除・共有はしない。
+- ソースの追加: 本文・Think・Drive の文書は制限しない。Web の URL は人が作った linkファイルの ID でだけ受け付ける（方針 D25）。
+- Notebook を作ると、その linkファイル（`[gnb:ID]`）を作って project の # 対象 に加える。生成物の既定の言語は日本語（`NOTEBOOKLM_HL=ja`）。
+- nlm は1回10〜20秒かかるため、Notebook の道具だけ MCP の中継を58秒待つ。単体テストを追加し、利用者の PC の nlm で作成から生成まで確かめた。
+
 ### v2.7.37 fix: Working への D&D のゴーストを破線にそろえ、Pane タイトルへの D&D は Replaced の色にする
 
 - 日付: 2026-12-09

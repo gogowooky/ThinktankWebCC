@@ -14,6 +14,7 @@ const path = require('path');
 const shared = require('./shared-dist/index.js');
 const { callGoogleWorkspaceGas } = require('./googleWorkspaceGas.cjs');
 const { readWebPage, markAiTouchedLink } = require('./webPage/readWebPage.cjs');
+const { callNotebookTool, NOTEBOOK_WRITE_KINDS } = require('./notebook/notebookTools.cjs');
 
 const PROJECT_THINK_TAG_RE = /^(?:\*\s+)?\[(?:([A-Za-z0-9_-]+):)?([^\]:\s]+)\]/;
 
@@ -99,10 +100,13 @@ class ThinktankMcpHost {
    *   isThinkDirty?: (thinkid: string) => Promise<boolean> | boolean,
    *   onRecordMutated?: (event: { action: string, thinkid: string, projectId?: string, candidateId?: string }) => Promise<void> | void,
    *   webFetch?: typeof fetch,
+   *   runNlm?: ReturnType<import('./notebook/nlmRunner.cjs').createNlmRunner> | null,
    * }} options
    *   webFetch: Web のページを取る fetch（テスト用。省略時は Electron の net.fetch）
+   *   runNlm: Notebook の道具が nlm を実行する関数。渡したホストだけが Notebook を操作する
+   *   （MCP サーバーの子プロセスの予備のホストには渡さない。中継が時間切れになったとき、Notebook の作成などを二重に行わないため）
    */
-  constructor({ vaultEngine, isThinkDirty, onRecordMutated, webFetch }) {
+  constructor({ vaultEngine, isThinkDirty, onRecordMutated, webFetch, runNlm }) {
     if (!vaultEngine) {
       throw new Error('ThinktankMcpHost requires a vaultEngine instance.');
     }
@@ -110,6 +114,7 @@ class ThinktankMcpHost {
     this.isThinkDirty = isThinkDirty || null;
     this.onRecordMutated = onRecordMutated || null;
     this.webFetch = webFetch || null;
+    this.runNlm = runNlm || null;
   }
 
   async search({ query, limit = 50, category }) {
@@ -445,6 +450,14 @@ class ThinktankMcpHost {
     }, params);
   }
 
+  async callNotebook(kind, params = {}) {
+    return callNotebookTool({
+      runNlm: this.runNlm,
+      getRecord: async (thinkid) => this.getRecord({ thinkid, includeSupport: false }),
+      createThink: (p) => this.createThink(p),
+    }, kind, params);
+  }
+
   async callGoogleWorkspace(kind, params = {}) {
     const cfg = this.vaultEngine.config || {};
     return callGoogleWorkspaceGas({
@@ -475,6 +488,7 @@ class RecordingMcpHost extends ThinktankMcpHost {
       isThinkDirty: base.isThinkDirty,
       onRecordMutated: base.onRecordMutated,
       webFetch: base.webFetch,
+      runNlm: base.runNlm,
     });
     this.writableIds = Array.isArray(options.writableIds) ? new Set(options.writableIds.map(String)) : null;
     this.allowCreate = options.allowCreate !== false;
@@ -555,6 +569,15 @@ class RecordingMcpHost extends ThinktankMcpHost {
     // ページの写しはアプリが保存するもので、AI が作った成果物ではない（project の # 対象 には加えない）
     if (res.saved) this._pushUnique(this.recorded.webPageCopyIds, res.pageCopyId);
     return res;
+  }
+
+  async callNotebook(kind, params = {}) {
+    // Notebook の作成・ソースの追加・生成は、新しいものを足すだけで Vault の Think は書き換えない。
+    // そのため新規作成を許す依頼（定刻の実行も）では使え、読むだけの依頼（allowCreate: false）では使えない
+    if (NOTEBOOK_WRITE_KINDS.has(kind) && !this.allowCreate) {
+      throw createCodedError('PERMISSION_DENIED', 'この依頼では Notebook の作成・ソースの追加・生成はできません（読むだけの依頼です）。');
+    }
+    return super.callNotebook(kind, params);
   }
 
   async callGoogleWorkspace(kind, params = {}) {

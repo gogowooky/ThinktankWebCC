@@ -9,6 +9,7 @@ const { RelayAgent } = require('./relayAgent.cjs');
 const { resolveKinakoRelayDir } = require('./kinakoTokenRelay.cjs');
 const { McpHttpServer } = require('./mcpHttpServer.cjs');
 const { ThinktankMcpHost } = require('./mcpBridge.cjs');
+const { createNlmRunner } = require('./notebook/nlmRunner.cjs');
 const appMode = require('./appMode.cjs');
 const { registerIpcHandlers } = require('./ipc/index.cjs');
 const { registerAppProtocol, installCsp } = require('./appProtocol.cjs');
@@ -137,6 +138,7 @@ const relayAgent = new RelayAgent({
 
 const mcpHost = new ThinktankMcpHost({
   vaultEngine,
+  runNlm: createNlmRunner(),
   isThinkDirty: async (thinkid) => {
     const wins = BrowserWindow.getAllWindows();
     for (const win of wins) {

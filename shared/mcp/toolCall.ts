@@ -279,6 +279,19 @@ export async function executeMcpToolCall(
         return formatToolResult(result);
       }
 
+      case 'thinktank_notebook_list':
+      case 'thinktank_notebook_get':
+      case 'thinktank_notebook_create':
+      case 'thinktank_notebook_add_source':
+      case 'thinktank_notebook_generate': {
+        if (typeof backend.callNotebook !== 'function') {
+          return formatToolError('INTERNAL_ERROR', 'この実行環境では Gemini Notebook を操作できません。');
+        }
+        // 引数の検証は PC版の本体（electron/notebook/notebookTools.cjs）で行う
+        const result = await backend.callNotebook(name.slice('thinktank_notebook_'.length), args);
+        return formatToolResult(result);
+      }
+
       default:
         return formatToolError('UNKNOWN_TOOL', `未知の MCP ツールです: ${name}`);
     }

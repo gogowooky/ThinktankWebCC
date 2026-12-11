@@ -463,6 +463,95 @@ export const THINKTANK_MCP_TOOLS: readonly McpToolDefinition[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'thinktank_notebook_list',
+    description:
+      '利用者の Gemini Notebook（NotebookLM）の一覧（notebookId・タイトル・ソースの数・更新日時）を返す（最大100件）。'
+      + 'project 用の Notebook は、まず project の材料にある Notebook の linkファイル（リンク先が notebook.google.com）を探す。',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'thinktank_notebook_get',
+    description:
+      'Gemini Notebook の詳細を返す: タイトル・URL・ソースの一覧（sourceId・タイトル・種類・status）・生成物の一覧（artifactId・種類・status）。'
+      + 'ソースの取り込みや生成が終わったかを確かめるときにも使う。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        notebookId: { type: 'string', description: 'Notebook の ID（UUID）' },
+      },
+      required: ['notebookId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'thinktank_notebook_create',
+    description:
+      '新しい Gemini Notebook を作る。あわせて Thinktank がその Notebook の linkファイルを作り、project の材料（# 対象）に加える。'
+      + '作る前に、project の材料にその project の Notebook の linkファイルが無いかを確かめ、あればそれを使う（同じ目的の Notebook を増やさない）。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Notebook のタイトル' },
+        projectId: { type: 'string', description: '紐づける project の thinkid（省略可）' },
+      },
+      required: ['title'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'thinktank_notebook_add_source',
+    description:
+      'Gemini Notebook にソースを1つ追加する。ソースは次のうちちょうど1つで指定する: '
+      + 'text（本文をそのまま。title も付けられる）・thinkid（その Think の本文を送る）・'
+      + 'linkId（linkファイルのリンク先の Web ページ。人が作った linkファイルだけで、URL を直接は指定できない）・'
+      + 'youtubeUrl（YouTube の URL）・driveId（Google ドライブの文書の ID。driveType も付けられる）。'
+      + '取り込みは NotebookLM で続くので、生成に使う前に thinktank_notebook_get でソースの status を確かめる。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        notebookId: { type: 'string', description: 'Notebook の ID（UUID）' },
+        text: { type: 'string', description: '送る本文（20万字まで）' },
+        title: { type: 'string', description: 'text・thinkid で送るソースのタイトル（省略時は Think のタイトル）' },
+        thinkid: { type: 'string', description: '本文を送る Think の thinkid' },
+        linkId: { type: 'string', description: 'リンク先を送る linkファイルの thinkid' },
+        youtubeUrl: { type: 'string', description: 'YouTube の https の URL' },
+        driveId: { type: 'string', description: 'Google ドライブの文書の ID' },
+        driveType: { type: 'string', enum: ['doc', 'slides', 'sheets', 'pdf'], description: 'Google ドライブの文書の種類（省略可）' },
+      },
+      required: ['notebookId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'thinktank_notebook_generate',
+    description:
+      'Gemini Notebook のソースから生成物を作る依頼をする（NotebookLM の Studio）。生成は数分かかることがあり、'
+      + 'できたかは thinktank_notebook_get の artifacts の status で確かめる。生成物は NotebookLM の中にでき、Thinktank には保存されない。'
+      + 'instructions の使われ方: report は独自の指示（Create Your Own）、data_table はどんな表を作るかの説明（必須）、'
+      + 'slides・audio・infographic・video は焦点にする話題。mindmap・quiz・flashcards では使わない。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        notebookId: { type: 'string', description: 'Notebook の ID（UUID）' },
+        kind: {
+          type: 'string',
+          enum: ['report', 'mindmap', 'data_table', 'slides', 'audio', 'infographic', 'video', 'quiz', 'flashcards'],
+          description: '作るものの種類',
+        },
+        instructions: { type: 'string', description: '指示・説明・焦点（kind による。上の説明を参照）' },
+        format: {
+          type: 'string',
+          description: '形式（省略可）。report: Briefing Doc・Study Guide・Blog Post／slides: detailed_deck・presenter_slides／'
+            + 'audio: deep_dive・brief・critique・debate／video: explainer・brief・cinematic・short',
+        },
+        language: { type: 'string', description: '言語コード（例: en）。省略時は日本語' },
+        sourceIds: { type: 'array', items: { type: 'string' }, description: '使うソースの ID に絞るとき（省略時はすべて）' },
+      },
+      required: ['notebookId', 'kind'],
+      additionalProperties: false,
+    },
+  },
 ];
 
 export const THINKTANK_MCP_RESOURCE_TEMPLATES: readonly McpResourceTemplateDefinition[] = [

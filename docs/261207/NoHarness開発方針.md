@@ -31,6 +31,7 @@
 | D22 | 作る順番は、skill 種別 → 定刻の起動をハーネスから切り離す → Web のページを読む道具 → Notebook を操作する道具（§10） | 2026-12-08 |
 | D23 | Notebook の操作は、`nlm`（NotebookLM の非公開の仕組みを使う道具）に頼る危うさを承知のうえで進める | 2026-12-08 |
 | D24 | Skill（AI に渡す手順書）は Think の新しい種別 `skill` に置く。書式は `docs/261207/skillファイル仕様.md`（§11） | 2026-12-08 |
+| D25 | Notebook へのソースの追加は、本文（`--text`）と Drive の文書（`--drive`）を制限しない。Web の URL（`--url`）は人が作った linkファイルの ID でだけ受け付ける（NotebookLM のサーバーがその URL を取りに行くので、AI が URL を選べると Vault の内容を第三者へ送れる。web_read_page と同じ理由）。PC のファイル（`--file`）は AI に選ばせない（§10） | 2026-12-10 |
 
 ## 2. ファイルの表現の分担（D4）
 
@@ -141,7 +142,7 @@
 | メールをグループごとにまとめ、現状整理・関係者の抽出 | Gmail の検索・本文の読み取り（MCP、GAS 経由） | Skill、定刻の起動 |
 | 今日の予定とその準備のまとめ | カレンダーの予定の取得、Gmail・Vault の検索 | Skill、定刻の起動 |
 | 指定サイトの更新をまとめて清書 | なし | Web のページを読む道具、更新の見分け |
-| project 用の Gemini Notebook を作り、ファイル作成などを操作 | `nlm notebook get`・`nlm notebook query` だけ（`electron/aiCli/geminiNotebook.cjs`） | Notebook の作成・ソースの追加・生成物の作成を AI から呼ぶ道具 |
+| project 用の Gemini Notebook を作り、ファイル作成などを操作 | MCP の道具 `thinktank_notebook_*`（2026-12-10、`electron/notebook/`） | 生成物を Thinktank に取り込むこと（未） |
 
 - メール: グループは project にする。project ごとに見るメールの条件（Gmail の検索条件）を持たせる。関係者は table、現状は memo（D4）。
   検索は1回50件まで、本文は1通あたり最大12,000字なので、毎日の新着のまとめには足りるが、過去の大量のメールの整理には向かない。
@@ -164,6 +165,23 @@
     - 写しが画面で編集中なら保存せず、違いだけを返す。
 - Notebook: `nlm` の作成・ソースの追加・生成のコマンドを MCP の道具として包む。手元の `nlm` の版で使えるコマンドを先に確かめる。
   生成物は NotebookLM の中にでき、Thinktank の版の仕組みの外になる。参照は `[gnb:ID]` で project に残す。
+  - 実装（2026-12-10、`nlm` v0.15.6 で確かめた）: MCP の道具 `thinktank_notebook_list`・`_get`・`_create`・`_add_source`・`_generate`（`electron/notebook/`）。
+    ソースの追加の決まりは D25。次の点は実装のときに決めたもので、変えられる。
+    - 道具は Notebook を ID（UUID）で受ける。利用者のどの Notebook も操作できる（送り先は利用者自身の Notebook なので、読める範囲の絞り込み（D10）の対象にしない）。
+    - 削除・名前の変更・共有の道具は置かない。
+    - 作成すると、アプリがその Notebook の linkファイル（リンク先 `https://notebook.google.com/notebook/<ID>`、参照タグは `[gnb:ID]`）を作る。
+      AI が作ったファイルなので、chat が所属する project の `# 対象` に加わる（D15）。project から Notebook をたどるのはこの linkファイル。
+    - ソースの追加: `text`（本文）・`thinkid`（その Think の本文とタイトル）・`linkId`（人が作った linkファイルの http(s) のリンク先）・
+      `youtubeUrl`（YouTube の https の URL だけ）・`driveId` のどれか1つ。8千字を超える本文は、コマンドの引数の長さの上限を避けて
+      アプリが一時ファイルにして `--file` で送る（AI はファイルを選べない）。20万字まで。
+    - 生成: report・mindmap・data_table・slides・audio・infographic・video・quiz・flashcards。生成は NotebookLM で続くので、道具は依頼だけして
+      artifactId を返し、できたかは `thinktank_notebook_get` で見る。生成物は Thinktank に取り込まない（`nlm download` で取り込む道具は未着手）。
+    - 生成物の既定の言語は日本語（`nlm` に `NOTEBOOKLM_HL=ja` を渡す。利用者がこの環境変数を決めていればそれに従う）。道具の `language` で変えられる（2026-12-11）。
+    - 権限: 作成・追加・生成は新しいものを足すだけで Vault の Think を書き換えないので、新規作成を許す依頼（定刻の実行を含む）で使える。
+      読むだけの依頼（`allowCreate: false`、project を作る前の相談）では拒む。
+    - `nlm` は1回に10〜20秒ほどかかる。1回50秒で打ち切り、MCP の中継は Notebook の道具だけ58秒待つ（ほかの道具は30秒のまま）。
+      中継が打ち切ると別の処理でやり直すので、予備の処理（MCP サーバーの子プロセス）には Notebook を操作させない
+      （時間切れのやり直しで Notebook を二重に作らないため）。時間切れのときは「済んでいる可能性がある」と AI に返す。
 - 定刻の起動: `# setting` に `定刻: 毎日 08:00 [skill:ID]` と書くと、その時刻にこの project でその Skill を実行する（2026-12-08、
   `src/services/skill/skillSchedule.ts`・`skillRun.ts`、`docs/261030/projectファイル仕様.md` §6.6.1）。ハーネスを通らない。
   PC の Thinktank が開いている間だけ動く。`[skill:ID]` の無い定刻の行は、今までどおりハーネスの起動に使う（ハーネスを外すときに消す）。
@@ -183,22 +201,26 @@
 
 新しいセッションで続きから進めるためのメモ。状態が変わったら書き直す。
 
-- 版: v2.7.36（ブランチ `TTWebCC261207NoHarness`、プッシュ済み）。
-- できたもの（D22 の1〜3番目）:
+- 版: v2.7.38（ブランチ `TTWebCC261207NoHarness`、プッシュ済み）。v2.7.38 の Web 版の公開と exe の作成は未実施。
+- できたもの（D22 の1〜4番目）:
   - skill 種別と SKILL.md の読み込み・書き出し（§11、`docs/261207/skillファイル仕様.md`）
   - 定刻の Skill 実行（`# setting` の「定刻: 毎日 08:00 [skill:ID]」、`docs/261030/projectファイル仕様.md` §6.6.1）
   - Working の Skill の Pane の「この Skill を実行」（Seeds の project で実行。project 未ロードなら project に属さずに実行）
   - 実行の本体は `src/services/skill/skillRun.ts`。AI への依頼は `src/services/aiConversation.ts`（ハーネスの外に移してある）
   - Web のページを読む道具 `thinktank_web_read_page`（§10 の「サイトの更新」の実装。`electron/webPage/`）
+  - Notebook を操作する道具 `thinktank_notebook_*`（§10 の「Notebook」の実装。`electron/notebook/`）
 - 確かめていないこと:
   - 実際の AI CLI での Skill の実行（クラウドの環境に AI CLI が無いため、単体テストと E2E だけで確かめた）。
   - 利用者が「朝の準備」の Skill を project なしで動かした結果（html ができたか）。
   - 実際の Web のページでの `thinktank_web_read_page`（クラウドの環境から外のサイトへつながらないため、作った HTML での単体テストだけ）。
     Electron の `net.fetch` で取れるか、本文の文字が読みやすいか、ナビゲーションなどの余計な行がどれだけ混ざるかを、利用者の PC で確かめる。
 - 記録していないこと: v2.7.35・v2.7.36 の Web 版の公開と exe の作成は未実施。利用者の PC で行い、結果を CHANGELOG.md に記録する（git-update スキル）。
-- 次の作業: D22 の4番目「Notebook を操作する道具」（§10 の「Notebook」）。
-  - 先に、手元の `nlm` の版で使えるコマンド（作成・ソースの追加・生成）を確かめる。
+- 次の作業: D22 の4つはそろったので、実際の AI CLI で試して直す。
   - Web のページを読む道具を、サイトの更新の Skill（linkファイルを読み、added を清書して memo にする）で試し、必要なら直す。
+  - Notebook の道具を AI CLI の Skill で試す。道具そのものは、2026-12-11 に利用者の PC の `nlm` で作成 → テキストのソースの追加 → 取り込みの確認 →
+    mindmap の生成 → 完了の確認まで通した（AI CLI は通していない）。
+    分かったこと: 1回の `nlm` は10〜20秒。日本語のソースでも mindmap は英語で作られた（mindmap には `--language` が無い）。
+    `nlm` に環境変数 `NOTEBOOKLM_HL=ja` を渡すようにして、mindmap も日本語で作られることを確かめた。
 - 並行して要るもの: ハーネスなしの AIChat、MCP で読める範囲を絞る仕組み（D10）、AI の書き込み前のスナップショット（D16）、AIView に memo・table・html を出すこと（D8）。
 - 分かっている問題:
   - lint のエラー1件（`src/views/actions/cursorContentHelpers.ts` の no-fallthrough）は以前からのもので、手を付けていない。

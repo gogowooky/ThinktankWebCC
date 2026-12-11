@@ -128,4 +128,6 @@ export interface McpBackendAdapter {
   callGoogleWorkspace?(kind: string, params: Record<string, unknown>): Promise<Record<string, unknown>>;
   /** linkファイルのリンク先のページを読む（PC版の MCP ホストだけが持つ） */
   readWebPage?(params: { linkId: string; maxChars?: number }): Promise<Record<string, unknown>>;
+  /** Gemini Notebook を nlm で操作する（PC版の MCP ホストだけが持つ。kind は list・get・create・add_source・generate） */
+  callNotebook?(kind: string, params: Record<string, unknown>): Promise<Record<string, unknown>>;
 }

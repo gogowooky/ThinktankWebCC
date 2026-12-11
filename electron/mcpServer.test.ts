@@ -58,7 +58,7 @@ describe('Thinktank MCP Server & Bridge (Step 1 - Step 3)', () => {
     fs.rmSync(tempRoot, { recursive: true, force: true });
   });
 
-  it('exposes the 8 Vault tools, 7 Google Workspace tools and the Web page tool, and initializes properly', async () => {
+  it('exposes the 8 Vault tools, 7 Google Workspace tools, the Web page tool and 5 Notebook tools, and initializes properly', async () => {
     const host = new ThinktankMcpHost({ vaultEngine });
 
     const initRes = await handleMcpJsonRpcMessage(
@@ -92,8 +92,13 @@ describe('Thinktank MCP Server & Bridge (Step 1 - Step 3)', () => {
       'thinktank_google_drive_read',
       'thinktank_google_drive_write',
       'thinktank_web_read_page',
+      'thinktank_notebook_list',
+      'thinktank_notebook_get',
+      'thinktank_notebook_create',
+      'thinktank_notebook_add_source',
+      'thinktank_notebook_generate',
     ]);
-    expect(THINKTANK_MCP_TOOLS).toHaveLength(16);
+    expect(THINKTANK_MCP_TOOLS).toHaveLength(21);
   });
 
   it('supports search, list_meta, get_record, and get_project_context tools', async () => {

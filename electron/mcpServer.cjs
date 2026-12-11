@@ -63,11 +63,20 @@ function getFallbackHost() {
   return fallbackHost;
 }
 
+// nlm は1回の実行に10〜20秒ほどかかるので、Notebook の道具だけ待つ時間を延ばす（electron/notebook/nlmRunner.cjs の打ち切りより長く）
+const NOTEBOOK_TOOL_PIPE_TIMEOUT_MS = 58_000;
+
+function pipeTimeoutFor(request) {
+  const isNotebookTool = request.method === 'tools/call'
+    && String(request.params?.name || '').startsWith('thinktank_notebook_');
+  return isNotebookTool ? NOTEBOOK_TOOL_PIPE_TIMEOUT_MS : undefined;
+}
+
 async function dispatchJsonRpcRequest(request) {
   const pipePath = process.env.THINKTANK_MCP_PIPE;
   if (pipePath) {
     try {
-      return await forwardJsonRpcOverPipe(pipePath, request);
+      return await forwardJsonRpcOverPipe(pipePath, request, pipeTimeoutFor(request));
     } catch {
       // パイプ接続に失敗した場合はローカル VaultEngine へフォールバックする
     }
