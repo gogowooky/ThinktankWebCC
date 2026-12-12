@@ -14,6 +14,7 @@
 import { TTThink, type ProjectMembersListener } from './TTThink';
 import type { ContentType } from '../types';
 import { StorageManager } from '../services/storage/StorageManager';
+import { snapshotBeforeWrite } from '../services/thinkVersions';
 import { parseProject } from '../utils/thinkFormat';
 import { TTVaultCreation } from './TTVaultCreation';
 
@@ -22,6 +23,8 @@ export type { BundleResolutionOptions, VaultLoadError } from './TTVaultStore';
 export class TTVault extends TTVaultCreation implements ProjectMembersListener {
   /**
    * AI CLI が MCP サーバー経由で作成・更新したレコードを Firestore 正本およびインメモリ Vault へ同期反映する。
+   * snapshotBefore: AI が書き換えたレコード。Firestore に反映する前に、Firestore にある書き換え前の版を残す（D16）。
+   * ローカル運用モードは .md が正本で、書き換え前の版は electron/mcpBridge.cjs が残している。
    */
   public async ApplyMcpRecordSync(record: {
     meta: {
@@ -35,7 +38,7 @@ export class TTVault extends TTVaultCreation implements ProjectMembersListener {
     };
     body: string;
     support?: Record<string, unknown>;
-  }): Promise<TTThink> {
+  }, options: { snapshotBefore?: boolean } = {}): Promise<TTThink> {
     const id = record.meta.thinkid;
     const rawCat = record.meta.category || 'memo';
     const contentType = (rawCat === 'bundle' ? 'project' : rawCat === 'abstract' ? 'memo' : rawCat) as ContentType;
@@ -46,6 +49,9 @@ export class TTVault extends TTVaultCreation implements ProjectMembersListener {
     };
 
     let think = this.GetThink(id);
+    if (options.snapshotBefore && think && StorageManager.instance.storageMode !== 'local') {
+      await snapshotBeforeWrite(think);
+    }
     const previousMembers = contentType === 'project' && think && !think.IsMetaOnly
       ? parseProject(think.Content).ids : null;
     if (!think) {

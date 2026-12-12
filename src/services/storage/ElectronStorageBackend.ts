@@ -112,6 +112,8 @@ export interface ElectronMcpMutationPayload {
   candidateId?: string;
   record?: ElectronMcpMutatedRecord | null;
   projectRecord?: ElectronMcpMutatedRecord | null;
+  /** AI が書き換えたレコード。反映する前に書き換え前の版を残す */
+  snapshotBefore?: boolean;
 }
 
 export interface ElectronAppModeSetting {

@@ -93,12 +93,22 @@ function createCodedError(code, message) {
   return err;
 }
 
+/** 書き換えの前の版を残す。タイトル行しかない Think は残さない（画面の snapshotBeforeWrite と同じ）。失敗しても書き換えは止めない */
+function snapshotBeforeAiWrite(vaultEngine, existing) {
+  if (!String(existing.body || '').trim()) return;
+  try {
+    vaultEngine.createSnapshot(existing.meta.thinkid);
+  } catch (err) {
+    console.warn(`[mcpBridge] 書き換え前のスナップショットを作れませんでした (${existing.meta.thinkid}):`, err);
+  }
+}
+
 class ThinktankMcpHost {
   /**
    * @param {{
    *   vaultEngine: import('./vaultEngine.cjs').VaultEngine,
    *   isThinkDirty?: (thinkid: string) => Promise<boolean> | boolean,
-   *   onRecordMutated?: (event: { action: string, thinkid: string, projectId?: string, candidateId?: string }) => Promise<void> | void,
+   *   onRecordMutated?: (event: { action: string, thinkid: string, projectId?: string, candidateId?: string, snapshotBefore?: boolean }) => Promise<void> | void,
    *   webFetch?: typeof fetch,
    *   runNlm?: ReturnType<import('./notebook/nlmRunner.cjs').createNlmRunner> | null,
    * }} options
@@ -352,6 +362,10 @@ class ThinktankMcpHost {
       if (linkTarget && support.linkTarget !== linkTarget) metadata = { ...support, linkTarget };
     }
 
+    // AI による書き換えの前の版を残す（D16）。.md が正本のローカル運用モードはここで取る。
+    // Firestore が正本のときは、画面が Firestore へ反映する直前に取る（onRecordMutated の snapshotBefore）
+    if (this.vaultEngine.isLocalMode?.()) snapshotBeforeAiWrite(this.vaultEngine, existing);
+
     const savedMeta = this.vaultEngine.saveRecord({
       thinkid,
       expectedVersion,
@@ -364,7 +378,7 @@ class ThinktankMcpHost {
     });
 
     if (this.onRecordMutated) {
-      await this.onRecordMutated({ action: 'update', thinkid });
+      await this.onRecordMutated({ action: 'update', thinkid, snapshotBefore: true });
     }
     return savedMeta;
   }

@@ -95,8 +95,14 @@
 ## 7. 修正の履歴（D16）
 
 - AI は対象のファイルを普通に書き換える。本文に「（削除）」などの印は付けない。
-- 書き換えの前に、アプリが必ずスナップショットを取る。今は AIWork とハーネスの書き換えのときだけ取っている（`src/services/harness/aiWorkVersions.ts` の `snapshotBeforeWrite`）。
-  AI の書き込みは MCP（`electron/mcpBridge.cjs` の `RecordingMcpHost`）を必ず通るので、そこで memo・table・html のどれでも取るようにする。
+- 書き換えの前に、アプリが必ずスナップショットを取る。AI の書き込みは MCP の `thinktank_update_think`（`electron/mcpBridge.cjs` の `ThinktankMcpHost.updateThink`）を
+  必ず通るので、そこを起点に種類を問わず取る（2026-12-11）。AIChat・Skill の実行・ハーネス・PC連携・きなこのどれから書き換えても同じ。
+  - ローカル運用モード（.md が正本）: `updateThink` が保存の直前に `vaultEngine.createSnapshot` で取る。
+  - Firestore が正本: PC の `vaultEngine` に保存したあと画面が Firestore へ反映するので、画面が反映する直前に Firestore の今の版を取る
+    （`vault:mcp-mutated` の `snapshotBefore`、`TTVault.ApplyMcpRecordSync` が `snapshotBeforeWrite` を呼ぶ）。
+  - 次の点は実装のときに決めたもので、変えられる。タイトル行しかない Think は取らない（画面の `snapshotBeforeWrite` と同じ）。
+    スナップショットが作れなくても書き換えは止めない（警告だけ）。取るのは AI の書き換え（`thinktank_update_think`）だけで、
+    新しい Think を project に載せるときの project の書き足し・ページの写しの保存などアプリが行う書き込みでは取らない。
 - 版の比較と戻しの画面（`AiWorkVersionsDialog`）を、AIWork 以外のファイルにも使えるようにする。
 - 残し方（D18、`shared/snapshotPolicy.ts`。Firestore・ローカル運用モードで同じ）:
   - いまの版が最新のスナップショットと同じ内容なら、新しく取らずに最新を返す。
@@ -108,7 +114,6 @@
   （スナップショットに対応した環境＝Firestore とローカル運用モード）。処理は `src/services/thinkVersions.ts`、画面は `ThinkVersionsDialog`。
   - table は列ヘッダーを metadata（colheader）に持つので、比較では2行目に「列: …」を出し、戻すときは列ヘッダーも戻す。ほかの metadata（所属など）は戻さない。
   - 画面で保存していない編集があるときは戻さない（編集を失わないため）。
-- 未実装: AI の MCP の書き込みの前にスナップショットを取ること。
 
 ## 8. ファイルの所属（D15・D17）
 
@@ -201,7 +206,7 @@
 
 新しいセッションで続きから進めるためのメモ。状態が変わったら書き直す。
 
-- 版: v2.7.38（ブランチ `TTWebCC261207NoHarness`、プッシュ済み）。v2.7.38 の Web 版の公開と exe の作成は未実施。
+- 版: v2.7.39（ブランチ `TTWebCC261207NoHarness`、プッシュ済み）。v2.7.38・v2.7.39 の Web 版の公開と exe の作成は未実施。
 - できたもの（D22 の1〜4番目）:
   - skill 種別と SKILL.md の読み込み・書き出し（§11、`docs/261207/skillファイル仕様.md`）
   - 定刻の Skill 実行（`# setting` の「定刻: 毎日 08:00 [skill:ID]」、`docs/261030/projectファイル仕様.md` §6.6.1）
@@ -221,7 +226,8 @@
     mindmap の生成 → 完了の確認まで通した（AI CLI は通していない）。
     分かったこと: 1回の `nlm` は10〜20秒。日本語のソースでも mindmap は英語で作られた（mindmap には `--language` が無い）。
     `nlm` に環境変数 `NOTEBOOKLM_HL=ja` を渡すようにして、mindmap も日本語で作られることを確かめた。
-- 並行して要るもの: ハーネスなしの AIChat、MCP で読める範囲を絞る仕組み（D10）、AI の書き込み前のスナップショット（D16）、AIView に memo・table・html を出すこと（D8）。
+- 並行して要るもの: ハーネスなしの AIChat、MCP で読める範囲を絞る仕組み（D10）、AIView に memo・table・html を出すこと（D8）。
+  AI の書き込み前のスナップショット（D16）は 2026-12-11 に実装した（§7）。推す順番は D10 → ハーネスなしの AIChat → D8。
 - 分かっている問題:
   - lint のエラー1件（`src/views/actions/cursorContentHelpers.ts` の no-fallthrough）は以前からのもので、手を付けていない。
   - 単体テスト・E2E に、ときどき1件だけ失敗してやり直すと通るものがある。

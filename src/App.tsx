@@ -128,7 +128,7 @@ export default function App() {
     const unsubscribeMcpMutated = window.electronAPI?.vault?.onMcpMutated?.(payload => {
       void (async () => {
         if (payload.record) {
-          await vault.ApplyMcpRecordSync(payload.record)
+          await vault.ApplyMcpRecordSync(payload.record, { snapshotBefore: payload.snapshotBefore === true })
         }
         if (payload.projectRecord) {
           await vault.ApplyMcpRecordSync(payload.projectRecord)
