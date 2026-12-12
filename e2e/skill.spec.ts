@@ -1,6 +1,6 @@
 /**
  * e2e/skill.spec.ts
- * Working の TextEditor 設定の「Skill」から skillファイルを作り、ローカル運用モードの .md に種別 skill で保存されることを確かめる。
+ * Working の Skill設定の「Skill」から skillファイルを作り、ローカル運用モードの .md に種別 skill で保存されることを確かめる。
  * Thinktank の一覧で種別「Skill」に絞ると出ること、Skill の Pane に「この Skill を実行」が出ることも確かめる。
  */
 import { expect, test } from '@playwright/test';
@@ -23,9 +23,9 @@ function skillFiles(): string[] {
     .filter(f => /^category:\s*skill\s*$/m.test(readFileSync(join(t.thinksDir, f), 'utf8')));
 }
 
-test('TextEditor 設定の「Skill」から新しい Skill を作ると、種別 skill の .md として保存される', async () => {
+test('Skill設定の「Skill」から新しい Skill を作ると、種別 skill の .md として保存される', async () => {
   const win = t.win;
-  await win.locator('.working-tab-bar__btn[aria-label="TextEditor"]').click();
+  await win.locator('.working-tab-bar__btn[aria-label="SkillSetting"]').click();
   await win.locator('button[aria-label="新規Skillファイルを作成"]').click();
 
   const lines = win.locator('.working-area .monaco-editor .view-lines');

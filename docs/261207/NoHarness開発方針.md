@@ -197,7 +197,7 @@
 
 - 書式は `docs/261207/skillファイル仕様.md`。1行目がタイトル、2行目からは SKILL.md（frontmatter つき Markdown）のまま。
   SKILL.md を読み込むとき・書き出すときに本文を作り直さないので、手で書いた内容が変わらない。
-- Working の TextEditor の設定の「Skill」から、新しく作る・SKILL.md を読み込む・SKILL.md に書き出す。
+- Working の「Skill設定」サブパネル（Working>Skill設定）の「Skill」から、新しく作る・SKILL.md を読み込む・SKILL.md に書き出す（2026-12-12 に TextEditor設定から移した）。
 - 新しい Skill は、ロード中の project には加えない（Skill は project をまたいで使う道具なので）。
 - 本文中の `[skill:ID]` は、ほかの Think の参照タグと同じく、押すとそのファイルを開く。
 - AI に Skill を渡すのは、今は定刻の実行だけ（§10）。AIChat で使うときの選び方は §9 の6。同梱のファイル（references/ や scripts/）は読み込まない。
@@ -206,7 +206,7 @@
 
 新しいセッションで続きから進めるためのメモ。状態が変わったら書き直す。
 
-- 版: v2.7.39（ブランチ `TTWebCC261207NoHarness`、プッシュ済み）。v2.7.38・v2.7.39 の Web 版の公開と exe の作成は未実施。
+- 版: v2.7.40（ブランチ `TTWebCC261207NoHarness`、プッシュ済み）。v2.7.38〜v2.7.40 の Web 版の公開と exe の作成は未実施。
 - できたもの（D22 の1〜4番目）:
   - skill 種別と SKILL.md の読み込み・書き出し（§11、`docs/261207/skillファイル仕様.md`）
   - 定刻の Skill 実行（`# setting` の「定刻: 毎日 08:00 [skill:ID]」、`docs/261030/projectファイル仕様.md` §6.6.1）

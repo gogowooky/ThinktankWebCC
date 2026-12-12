@@ -17,7 +17,7 @@ candidates:     .*
 
 Thinktank: Filer, Project, AIView, AIChat, Config, None
 Seeds: Filer, Project, AIView, AIChat, Config, None
-WorkingSetting: PaneConfig, AIView, AIChat, TextEditorConfig, ChatConfig, MarkdownConfig, DataGridConfig, CardConfig, GraphConfig, HtmlConfig, None
+WorkingSetting: PaneConfig, AIView, AIChat, TextEditorConfig, ChatConfig, SkillConfig, MarkdownConfig, DataGridConfig, CardConfig, GraphConfig, HtmlConfig, None
 Working: {PaneTitle}, None
 Harvest: AIView, AIChat, Config, None
 ToolBar: Status, Highlighter, KeyAction, Command, Search, Reminder, Copyright, None

@@ -4,6 +4,7 @@ import { useWorkingSettingsState } from './settings/useWorkingSettingsState';
 import { PaneSettings } from './settings/PaneSettings';
 import { TextEditorSettings } from './settings/TextEditorSettings';
 import { ChatSettings } from './settings/ChatSettings';
+import { SkillSettings } from './settings/SkillSettings';
 import { HtmlSettings } from './settings/HtmlSettings';
 import { DataGridSettings } from './settings/DataGridSettings';
 import { AiViewPanel, AiChatPanel } from '../AiPanels/AiPanels';
@@ -43,6 +44,7 @@ export const WorkingSettingArea = forwardRef<WorkingSettingAreaRef, Props>(funct
         {activeSettings === 'panes' ? <PaneSettings {...context} />
             : activeSettings === 'texteditor' ? <TextEditorSettings {...context} />
               : activeSettings === 'chatsetting' ? <ChatSettings {...context} />
+              : activeSettings === 'skillsetting' ? <SkillSettings {...context} />
               : activeSettings === 'html' ? <HtmlSettings {...context} />
                 : activeSettings === 'datagrid' ? <DataGridSettings {...context} />
                   : activeSettings === 'aiview' ? <AiViewPanel panelKey="working" />

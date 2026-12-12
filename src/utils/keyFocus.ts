@@ -2,7 +2,7 @@
 export const keySubPanels = {
   filter: 'Filer', project: 'Project', settings: 'Config',
   aiview: 'AIView', aichat: 'AIChat', chat: 'AIChat',
-  panes: 'PaneConfig', texteditor: 'TextEditorConfig', chatsetting: 'ChatConfig',
+  panes: 'PaneConfig', texteditor: 'TextEditorConfig', chatsetting: 'ChatConfig', skillsetting: 'SkillConfig',
   markdown: 'MarkdownConfig', datagrid: 'DataGridConfig', card: 'CardConfig',
   graph: 'GraphConfig', html: 'HtmlConfig',
 } as const;

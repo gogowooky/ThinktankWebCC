@@ -1,6 +1,6 @@
 /**
  * SkillSettings.tsx
- * TextEditor の設定の「Skill」項。skillファイル（AI に渡す手順書。docs/261207/skillファイル仕様.md）を
+ * Working>Skill設定 の「Skill」項。skillファイル（AI に渡す手順書。docs/261207/skillファイル仕様.md）を
  * 新しく作る・SKILL.md を読み込む・SKILL.md に書き出す。
  */
 import { useState } from 'react';

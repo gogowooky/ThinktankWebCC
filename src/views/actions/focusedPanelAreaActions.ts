@@ -18,8 +18,8 @@ import { setPanelSectionsAll, isAnyPanelSectionOpen, type SectionsPanelId } from
 const PANEL_VIEW_MODES: Record<string, string[]> = {
   Thinktank: ['filter', 'project', 'aiview', 'aichat', 'settings'],
   Seeds: ['filter', 'project', 'aiview', 'aichat', 'settings'],
-  WorkingSetting: ['panes', 'aiview', 'aichat', 'texteditor', 'chatsetting', 'markdown', 'datagrid', 'card', 'graph'],
-  Working: ['panes', 'aiview', 'aichat', 'texteditor', 'chatsetting', 'markdown', 'datagrid', 'card', 'graph'],
+  WorkingSetting: ['panes', 'aiview', 'aichat', 'texteditor', 'chatsetting', 'skillsetting', 'markdown', 'datagrid', 'card', 'graph'],
+  Working: ['panes', 'aiview', 'aichat', 'texteditor', 'chatsetting', 'skillsetting', 'markdown', 'datagrid', 'card', 'graph'],
   Harvest: ['aiview', 'aichat', 'settings'],
 };
 

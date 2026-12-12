@@ -24,6 +24,7 @@ export function getFocusName(el: Element | null): string {
       if (id === 'Panes') return 'WorkingSetting.Panes';
       if (id === 'TextEditor') return 'WorkingSetting.Texteditor';
       if (id === 'ChatSetting') return 'WorkingSetting.Chatsetting';
+      if (id === 'SkillSetting') return 'WorkingSetting.Skillsetting';
       if (id === 'Markdown') return 'WorkingSetting.Markdown';
       if (id === 'DataGrid') return 'WorkingSetting.Datagrid';
       if (id === 'Card') return 'WorkingSetting.Card';

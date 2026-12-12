@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.40 feat: Working に「Skill設定」サブパネルを置き、TextEditor設定の「Skill」をそちらへ移す
+
+- 日付: 2026-12-12
+
+- Working の縦タブの Chat設定の下に「Skill設定」（Working>Skill設定）を加えた。中は「Skill」項（新規・SKILL.md の読み込み・書き出し）。
+- TextEditor設定から「Skill」項を外した。
+- サブパネルの切り替え・Status `WorkingSettingPanel.Mode.Name`（`Skillsetting`）・キー割り当て用の名前（`SkillConfig`）に加えた。
+- 単体テスト・E2E・skillファイル仕様・方針 §11・`docs/status-action/01_Application.md` を更新。
+
 ### v2.7.39 feat: AI が MCP で Think を書き換える前に、書き換え前の版をスナップショットに残す
 
 - 日付: 2026-12-12

@@ -16,7 +16,7 @@ import type { ColorProp, ColorStyle } from '../utils/defaultColor';
 import { INIT_AREA_WIDTH, type AreaWidthMode } from '../utils/panelAreaWidth';
 
 
-export type WorkingViewMode = 'panes' | 'texteditor' | 'chatsetting' | 'markdown' | 'datagrid' | 'card' | 'graph' | 'html' | 'aiview' | 'aichat';
+export type WorkingViewMode = 'panes' | 'texteditor' | 'chatsetting' | 'skillsetting' | 'markdown' | 'datagrid' | 'card' | 'graph' | 'html' | 'aiview' | 'aichat';
 /** 旧「対話」（chat）と廃止した「プロジェクト」（project）。保存済みの Status 等から来るので SetViewMode だけが受け取る */
 type LegacyWorkingViewMode = 'chat' | 'project';
 

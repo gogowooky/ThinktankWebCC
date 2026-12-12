@@ -121,8 +121,13 @@ it('marks rollback controls unavailable without offering a destructive operation
   }
 });
 
-it('TextEditor設定: 「Skill」項の新規・読み込み・書き出し', async () => {
+it('Skill設定: 「Skill」項の新規・読み込み・書き出し。TextEditor設定には置かない', async () => {
   await show('texteditor');
+  expect(host.querySelector('[aria-label="新規Skillファイルを作成"]')).toBeNull();
+  await show('skillsetting');
+  expect(host.querySelector('.working-setting-area__header')?.textContent).toBe('Working>Skill設定');
+  const header = [...host.querySelectorAll<HTMLElement>('.working-setting-area__section-header')].map(el => el.textContent);
+  expect(header).toEqual(['Skill']);
   for (const [label, handler] of [
     ['新規Skillファイルを作成', props.onCreateSkill],
     ['SKILL.mdを読み込む', props.onReadSkill],

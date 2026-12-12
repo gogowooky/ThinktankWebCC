@@ -35,7 +35,7 @@ description: project ごとに新着メールをまとめる。毎朝の確認�
 
 ## 3. SKILL.md との変換
 
-Working の TextEditor の設定の「Skill」項から行う。
+Working の「Skill設定」サブパネル（Working>Skill設定）の「Skill」項から行う（2026-12-12 に TextEditor設定から移した）。
 
 | 操作 | 内容 |
 |---|---|
