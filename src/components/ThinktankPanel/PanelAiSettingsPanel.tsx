@@ -22,9 +22,14 @@ const PROVIDERS: Array<{ name: AiChatProviderName; label: string }> = [
   { name: 'OpenAI', label: 'ChatGPT' },
   { name: 'Claude', label: 'Claude' },
   { name: 'Gemini', label: 'Gemini' },
-  { name: 'GNB',    label: 'GNB' },
-  { name: 'Local',  label: 'Local' },
 ];
+
+// GNB・Local は選択肢に出さない。保存済みの値がそれらなら、表示がずれないようその値だけ残す
+const HIDDEN_PROVIDERS: Record<string, string> = { GNB: 'GNB', Local: 'Local' };
+
+function providerOptions(current: string): Array<{ name: string; label: string }> {
+  return current in HIDDEN_PROVIDERS ? [...PROVIDERS, { name: current, label: HIDDEN_PROVIDERS[current] }] : PROVIDERS;
+}
 
 export function PanelAiSettingsPanel() {
   const app = TTApplication.Instance;
@@ -33,19 +38,22 @@ export function PanelAiSettingsPanel() {
 
   return (
     <div className="tt-panel-ai">
-      {PANELS.map(({ label, key }) => (
-        <label key={key} className="tt-panel-ai__row">
-          <span className="tt-panel-ai__label">{label}</span>
-          <select
-            className="tt-panel-ai__select"
-            aria-label={`${label}のAI`}
-            value={manager.getProperty(key)}
-            onChange={e => manager.applyProperty(key, e.target.value)}
-          >
-            {PROVIDERS.map(p => <option key={p.name} value={p.name}>{p.label}</option>)}
-          </select>
-        </label>
-      ))}
+      {PANELS.map(({ label, key }) => {
+        const current = manager.getProperty(key);
+        return (
+          <label key={key} className="tt-panel-ai__row">
+            <span className="tt-panel-ai__label">{label}</span>
+            <select
+              className="tt-panel-ai__select"
+              aria-label={`${label}のAI`}
+              value={current}
+              onChange={e => manager.applyProperty(key, e.target.value)}
+            >
+              {providerOptions(current).map(p => <option key={p.name} value={p.name}>{p.label}</option>)}
+            </select>
+          </label>
+        );
+      })}
     </div>
   );
 }

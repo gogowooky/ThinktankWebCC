@@ -24,7 +24,6 @@
 }
 
 .tt-storage-mode__card-title,
-.tt-storage-mode__current,
 .tt-storage-mode__radios,
 .tt-storage-mode__label {
   font-size: calc(11px * var(--tt-font-scale, 1));
@@ -34,12 +33,9 @@
   font-weight: 700;
 }
 
-.tt-storage-mode__current code {
-  overflow-wrap: anywhere;
-}
-
 .tt-storage-mode__radios {
   display: flex;
+  margin-right: 8px;
   flex-wrap: wrap;
   gap: 4px 16px;
 }

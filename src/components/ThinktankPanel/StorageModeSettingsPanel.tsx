@@ -149,10 +149,6 @@ export function StorageModeSettingsPanel() {
   if (!api) return null;
 
   const runningLocal = info?.running.storageMode === 'local';
-  const changed = Boolean(info) && (
-    draft.storageMode !== info?.running.storageMode
-    || (draft.storageMode === 'local' && draft.localVaultDir.trim() !== info?.running.localVaultDir)
-  );
   const canMigrate = !busy && Boolean(info) && !runningLocal && Boolean(draft.localVaultDir.trim());
   const canOverwrite = !busy && Boolean(info) && !runningLocal && Boolean(overwriteDir.trim());
 
@@ -172,48 +168,29 @@ export function StorageModeSettingsPanel() {
           )}
 
           <div className="tt-storage-mode__card">
-            <div className="tt-storage-mode__current">
-              現在: <strong>{runningLocal ? 'ローカルで使う' : 'Firestore で使う'}</strong>
-              {runningLocal && info && <> （<code>{info.running.localVaultDir}</code>）</>}
-            </div>
-            <div className="tt-storage-mode__radios" role="radiogroup" aria-label="運用モード">
-              <label>
-                <input
-                  type="radio"
-                  name="tt-storage-mode"
-                  checked={draft.storageMode === 'firestore'}
-                  disabled={busy}
-                  onChange={() => setDraft((d) => ({ ...d, storageMode: 'firestore' }))}
-                />
-                Firestore で使う
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="tt-storage-mode"
-                  checked={draft.storageMode === 'local'}
-                  disabled={busy}
-                  onChange={() => setDraft((d) => ({ ...d, storageMode: 'local' }))}
-                />
-                ローカルで使う
-              </label>
-            </div>
             <div className="tt-storage-mode__row">
-              <label htmlFor="tt-local-vault-dir" className="tt-storage-mode__label">ThinkファイルFolder:</label>
-              <input
-                id="tt-local-vault-dir"
-                type="text"
-                className="tt-settings-input tt-storage-mode__input"
-                value={draft.localVaultDir}
-                placeholder="例: C:\Users\me\Dropbox\Thinktank"
-                spellCheck={false}
-                autoComplete="off"
-                disabled={busy}
-                onChange={(e) => setDraft((d) => ({ ...d, localVaultDir: e.target.value }))}
-              />
-              <button type="button" className="tt-settings-icon-btn" disabled={busy} onClick={() => void handlePickFolder()} data-tip="フォルダを選ぶ" aria-label="フォルダを選ぶ">
-                <FolderOpen size={16} />
-              </button>
+              <div className="tt-storage-mode__radios" role="radiogroup" aria-label="運用モード">
+                <label>
+                  <input
+                    type="radio"
+                    name="tt-storage-mode"
+                    checked={draft.storageMode === 'firestore'}
+                    disabled={busy}
+                    onChange={() => setDraft((d) => ({ ...d, storageMode: 'firestore' }))}
+                  />
+                  Firestore で使う
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="tt-storage-mode"
+                    checked={draft.storageMode === 'local'}
+                    disabled={busy}
+                    onChange={() => setDraft((d) => ({ ...d, storageMode: 'local' }))}
+                  />
+                  ローカルで使う
+                </label>
+              </div>
               <button
                 type="button"
                 className="tt-settings-icon-btn"
@@ -226,11 +203,23 @@ export function StorageModeSettingsPanel() {
                 <FolderSync size={16} />
               </button>
             </div>
-            <p className="tt-settings-section__desc">
-              ローカルで使う場合、Think は ThinkファイルFolder の thinks/ に .md として溜まり、Firebase には接続しません。
-              Dropbox や Google Drive の中のフォルダも指定できます。切り替えは再起動で反映し、画面の状態（開いていたタブ等）は初期化されます。
-              {changed && <strong> 再起動するまで現在のモードのままです。</strong>}
-            </p>
+            <div className="tt-storage-mode__row">
+              <input
+                id="tt-local-vault-dir"
+                type="text"
+                className="tt-settings-input tt-storage-mode__input"
+                aria-label="ThinkファイルFolder"
+                value={draft.localVaultDir}
+                placeholder="ThinkファイルFolder（例: C:\Users\me\Dropbox\Thinktank）"
+                spellCheck={false}
+                autoComplete="off"
+                disabled={busy}
+                onChange={(e) => setDraft((d) => ({ ...d, localVaultDir: e.target.value }))}
+              />
+              <button type="button" className="tt-settings-icon-btn" disabled={busy} onClick={() => void handlePickFolder()} data-tip="フォルダを選ぶ" aria-label="フォルダを選ぶ">
+                <FolderOpen size={16} />
+              </button>
+            </div>
           </div>
 
           <div className="tt-storage-mode__card">

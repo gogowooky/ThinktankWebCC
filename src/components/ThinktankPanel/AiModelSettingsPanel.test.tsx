@@ -144,7 +144,7 @@ it('shows the title returned for the first configured GNB Notebook ID below its 
     await Promise.resolve();
   });
   expect(login).toHaveBeenCalledWith('GNB');
-  expect(host.querySelector('.tt-ai-model__notebook-title')?.textContent).toBe('タイトル：臨床研究ノート');
+  expect(host.querySelector('.tt-ai-model__notebook-title')?.textContent).toBe('臨床研究ノート');
 });
 
 it('fetches the GNB Notebook title when clicking the タイトル link', async () => {
@@ -161,14 +161,13 @@ it('fetches the GNB Notebook title when clicking the タイトル link', async (
     root.render(<AiModelSettingsPanel />);
     await Promise.resolve();
   });
-  expect(host.querySelector('.tt-ai-model__notebook-title')?.textContent).toBe('タイトル：取得できません');
+  expect(host.querySelector('.tt-ai-model__notebook-title')?.textContent).toBe('取得できません');
 
   const titleLink = host.querySelector<HTMLAnchorElement>('.tt-ai-model__notebook-title-link')!;
-  expect(titleLink.textContent).toBe('タイトル');
   await act(async () => {
     titleLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     await Promise.resolve();
   });
   expect(getGnbNotebookTitle).toHaveBeenCalledTimes(2);
-  expect(host.querySelector('.tt-ai-model__notebook-title')?.textContent).toBe('タイトル：AI創薬');
+  expect(host.querySelector('.tt-ai-model__notebook-title')?.textContent).toBe('AI創薬');
 });

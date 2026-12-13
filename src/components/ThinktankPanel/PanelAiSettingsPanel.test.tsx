@@ -21,10 +21,17 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); TT
 
 const select = (label: string) => host.querySelector<HTMLSelectElement>(`select[aria-label="${label}のAI"]`)!;
 
-it('lists GNB directly below Gemini for every panel', async () => {
+it('lists ChatGPT, Claude and Gemini for every panel, without GNB and Local', async () => {
   await act(async () => root.render(<PanelAiSettingsPanel />));
   expect([...host.querySelectorAll('.tt-panel-ai__label')].map(e => e.textContent)).toEqual(['Thinktank', 'Seeds', 'Working', 'Harvest', 'Panes']);
-  expect([...select('Thinktank').options].map(o => o.textContent)).toEqual(['ChatGPT', 'Claude', 'Gemini', 'GNB', 'Local']);
+  expect([...select('Thinktank').options].map(o => o.textContent)).toEqual(['ChatGPT', 'Claude', 'Gemini']);
+});
+
+it('keeps a saved GNB choice visible so the dropdown matches the stored value', async () => {
+  TTUIStateManager.instance.applyProperty('SeedsPanel.AIChat.ModelName', 'GNB');
+  await act(async () => root.render(<PanelAiSettingsPanel />));
+  expect(select('Seeds').value).toBe('GNB');
+  expect([...select('Thinktank').options].map(o => o.textContent)).toEqual(['ChatGPT', 'Claude', 'Gemini']);
 });
 
 it.each([
@@ -36,9 +43,9 @@ it.each([
 ])('saves the %s choice to %s', async (label, key) => {
   await act(async () => root.render(<PanelAiSettingsPanel />));
   await act(async () => {
-    select(label).value = 'GNB';
+    select(label).value = 'Gemini';
     select(label).dispatchEvent(new Event('change', { bubbles: true }));
   });
-  expect(TTUIStateManager.instance.getProperty(key)).toBe('GNB');
-  expect(select(label).value).toBe('GNB');
+  expect(TTUIStateManager.instance.getProperty(key)).toBe('Gemini');
+  expect(select(label).value).toBe('Gemini');
 });

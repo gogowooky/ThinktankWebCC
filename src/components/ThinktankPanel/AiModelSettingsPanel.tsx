@@ -189,7 +189,8 @@ function ProviderModels({
             className="tt-ai-model__notebook-title-link"
             href={notebookHref}
             onClick={handleTitleClick}
-          >タイトル</a>：{notebookTitle}
+            data-tip="クリックでタイトルを取得し直す"
+          >{notebookTitle}</a>
         </div>
       )}
     </div>

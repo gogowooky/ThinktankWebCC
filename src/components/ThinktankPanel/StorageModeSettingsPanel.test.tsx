@@ -55,7 +55,9 @@ it('Firestore で動いているとき、ローカルを選んで再起動ボタ
     startupProblem: '',
   });
   await act(async () => root.render(<StorageModeSettingsPanel />));
-  expect(host.textContent).toContain('現在: Firestore で使う');
+  expect(host.textContent).not.toContain('現在:');
+  expect(host.textContent).not.toContain('ThinkファイルFolder:');
+  expect(host.textContent).not.toContain('ローカルで使う場合');
   expect(host.querySelector<HTMLInputElement>('#tt-local-vault-dir')?.value).toBe('D:\\Dropbox\\TT');
   expect(button('Firestore → ローカルへコピー').disabled).toBe(false);
 
@@ -73,7 +75,6 @@ it('ローカルで動いているときは移行ボタンを押せず、起動�
     startupProblem: '',
   });
   await act(async () => root.render(<StorageModeSettingsPanel />));
-  expect(host.textContent).toContain('現在: ローカルで使う');
   expect(button('Firestore → ローカルへコピー').disabled).toBe(true);
   expect(button('ローカル → Firestore へコピー').disabled).toBe(true);
 });
