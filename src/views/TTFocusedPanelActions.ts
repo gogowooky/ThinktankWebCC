@@ -12,6 +12,7 @@ import { TTActions } from './TTActions';
 import { TTUIStateManager } from './TTUIStateManager';
 import { registerFocusedPanelAreaActions } from './actions/focusedPanelAreaActions';
 import { registerThinkListActions } from './actions/thinkListActions';
+import { registerSubPanelFocusActions } from './actions/subPanelFocusActions';
 import { registerApplicationStateActions } from './actions/applicationStateActions';
 import { registerWorkingPaneActions } from './actions/workingPaneActions';
 import { registerDisplayActions } from './actions/displayActions';
@@ -35,6 +36,7 @@ import { registerTextEditorPasteActions } from './actions/textEditorPasteActions
 export function registerFocusedPanelActions(app: TTApplication): void {
   registerFocusedPanelAreaActions(app);
   registerThinkListActions(app);
+  registerSubPanelFocusActions(app);
   registerApplicationStateActions(app);
   registerWorkingPaneActions(app);
   registerDisplayActions();

@@ -30,6 +30,7 @@ description:    フォーカスパネルのエリアを段階的に閉じる
 　　- 注意：開閉ボタンはエリアを開くと閉ボタンに変わるため、ボタンからは OpenStepwise の2段目
 　　　（下位項目をすべて開く）に届きません。2段目はキー割当や TTActions.Execute から実行できます。
 　　- テスト：src\views\TTPanelAreaStepwise.test.ts
+
 ## Action：　260917　FocusedPanel.Area.IsOpen:Toggle
 エリアを開くときはFocusedPanel.Area.OpenWidth:Userの位置で開く
 description:    フォーカスパネルのエリア開閉をUser位置でトグルする
@@ -146,3 +147,31 @@ description:    フォーカスパネルのThink一覧でフォーカス中の�
 　フォーカスされているアイコン（種別アイコン / メニューアイコンのいずれか）を押下します。
 　（旧 ContentType:Action / Menu:Action を統合。実装内容は下部 # Panel セクションの
 　　FocusedPanel.Filter の A（260902実装）を参照）
+
+## Action 完了：　261213　FocusedPanel.SubPanel:Focus
+description:    フォーカスパネルのサブパネルの主な部品にフォーカスする
+　キーボードフォーカスのあるパネル（無ければ Application.FocusedPanel.Name）の、今のサブパネルの主な部品へフォーカスします。
+　　Filer … Think一覧（無ければ検索欄）　Project・AIView … TextEditor　AIChat … 発言の入力欄
+　　Config・WorkingSetting の各設定 … 最初のセクションの見出し
+　　Working … フォーカス中のペイン（WorkingPanel.FocusedPane.PaneNumber:ReFocus）　ToolBar … 今のモードの入力欄
+　FocusedPanel.Mode.Name:Next / Prev でサブパネルを切り替えた後も、新しいサブパネルにフォーカスが無ければこれでフォーカスします。
+　キー：[ExApp] E
+　A（261213実装）：src\views\actions\subPanelFocusActions.ts
+## Action 完了：　261213　FocusedPanel.SubPanel.Component:Next
+description:    フォーカスパネルのサブパネル内の次の部品にフォーカスする
+　サブパネル内の部品（メニューリボン・検索欄・種別アイコン・Think一覧・TextEditor・発言の入力欄）を画面の並び順にたどります（循環）。
+　設定画面では入力欄・ボタンなどを順にたどります。キー：[ExApp] F
+## Action 完了：　261213　FocusedPanel.SubPanel.Component:Prev
+description:    フォーカスパネルのサブパネル内の前の部品にフォーカスする
+　FocusedPanel.SubPanel.Component:Next の逆順です。キー：[ExApp] Shift+F
+## Action 完了：　261213　FocusedPanel.Config.Section:Next
+description:    フォーカスパネルの設定画面で次のセクションの見出しにフォーカスする
+　設定画面（Config と WorkingSetting の各設定）のセクション見出し（▼／▶ と <details> の見出し）を移動します（循環）。
+　セクションの中の入力欄にいるときは、その次のセクションへ移ります。
+　セクションの無い画面では同じキーの次の割り当て（WorkingSetting では Working* のペイン移動）に譲ります。キー：[ExApp] N
+## Action 完了：　261213　FocusedPanel.Config.Section:Prev
+description:    フォーカスパネルの設定画面で前のセクションの見出しにフォーカスする
+　FocusedPanel.Config.Section:Next の逆方向です。キー：[ExApp] P
+## Action 完了：　261213　FocusedPanel.Config.Section:Toggle
+description:    フォーカスパネルの設定画面で今のセクションを開閉する
+　見出しにフォーカスがあればそのセクション、セクションの中にいればそのセクションを開閉します。キー：[ExApp] Enter

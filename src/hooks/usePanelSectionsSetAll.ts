@@ -37,7 +37,7 @@ const SECTIONS_AREA: Record<SectionsPanelId, string> = {
   working:   '.working-setting-area',
   harvest:   '.harvest-area',
 };
-const SECTION_HEADER = '.tt-settings-section__header, .seeds-settings-section__header, .working-setting-area__section-header';
+export const SECTION_HEADER = '.tt-settings-section__header, .seeds-settings-section__header, .working-setting-area__section-header';
 
 /** パネル内で開いて見えているセクション（または <details>）が1つでもあるか */
 export function isAnyPanelSectionOpen(panelId: SectionsPanelId): boolean {

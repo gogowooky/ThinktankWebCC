@@ -1,6 +1,6 @@
 # Panel Working ====================================================================================================
 ## Status：　261009　WorkingSettingPanel.Area.OpenWidth
-key:の意味はThinktankPanel.Area.OpenWidthと同じ
+keyの意味はThinktankPanel.Area.OpenWidthと同じ
 　（旧記載の WorkingPanel.Area.OpenWidth は未登録のIDだったため、実装上の StatusID であるこちらに統合しました）
 　Working設定パネル（WorkingSetting：垂直タブバー＋設定トレイ）を開いたときの幅のモードです。
 　実体は TTWorkingPanel.AreaWidthMode で、px は panelAreaWidth.ts が導出します。
@@ -9,27 +9,15 @@ key:の意味はThinktankPanel.Area.OpenWidthと同じ
 　Splitter で幅を変更すると user に切り替わります。
 
 description:    WorkingパネルOpen時の幅
-key:            WorkingSettingPanel.Area.OpenWidth
-current:        init
 default:        init
-type:           string
-candidates:     ^(init|user|foredit)$
 ## Status：　260619　WorkingSettingPanel.Area.IsOpen
 
 description:    Working設定パネル表示
-key:            WorkingSettingPanel.Area.IsOpen
-current:        false
-default:        true
-type:           boolean
-candidates:     ^(true|false)$
+default:        false
 ## Status：　260613　WorkingSettingPanel.Mode.Name
 
 description:    Working設定パネルモード
-key:            WorkingSettingPanel.Mode.Name
-current:        Working
 default:        Working
-type:           string
-candidates:     ^(Working|Texteditor|Markdown|Datagrid|Card|Graph)$
 
 
 　Q：設定値を記載してください。
@@ -47,11 +35,7 @@ description:    フォーカスペインの表示モードを次に切り替え�
 description:    フォーカスペインの表示モードを前に切り替える
 ## Status：　260619　WorkingPanel.FocusedPane.Mode
 description:    Workingパネルの表示モード
-key:            WorkingPanel.FocusedPane.Mode
-current:        Texteditor
 default:        Texteditor
-type:           string
-candidates:     ^(Texteditor|Markdown|Datagrid|Card|Graph|Chat)$
 
 　Next/Prevを設定して変更される値は、すべての設定値ではなく、FocusedPaneに表示されているThinkファイル種別ごとに取り得る範囲が変わります。
 　今、Next/Prevでその範囲を超えて設定されてしまっていますので、修正してください。docs\260606_Thinktank仕様書\02_UI・画面レイアウト仕様.mdの## 6. ContentType と MediaType のマッピングを参照してください。
@@ -68,8 +52,6 @@ candidates:     ^(Texteditor|Markdown|Datagrid|Card|Graph|Chat)$
 　　- `None` （フォーカスされているペインがない場合）
 
 
-
-## Status：　260613　WorkingPanel.FocusedPane.ID
 
 ## Action：　261108　WorkingPanel.FocusedPane.ShowMenu
 description:    FocusPaneのカーソル位置にコンテキストメニューを表示する
@@ -99,14 +81,6 @@ description:    フォーカスペインを最後のペインに移動する
 　A（261108実装）：Pane番号の最後のPaneにフォーカスします。
 　　ショートカット：ExApp の Shift+N、Working フォーカス中の Shift+Alt+PageDown。
 　（261108）Next / Prev にも Working フォーカス中の Alt+PageDown / Alt+PageUp を割り当てました（ExApp の N / P は従来どおり）。
-## Status：　260619　WorkingPanel.FocusedPane.PaneNumber
-
-　Q：設定値を記載してください。
-　A：現在表示されているペインの中でフォーカスされているペインの番号（1始まり）を返します。
-　　設定される値は以下の通りです。
-　　- `1`〜`6` （表示されているペインの配置順）
-　　- `0` （フォーカスされているペインがない場合）
-
 ## Action：　261108　WorkingPanel.FocusedPane.FileHistory:AddNew
 description:    FocusPaneに現在表示されているファイル種別と同じファイルを新規に作成して表示する
 　A（261108実装）：フォーカス中のPaneに表示している Thinkファイルの種別（memo / table / html / chat 等）で
@@ -143,47 +117,21 @@ description:    フォーカスペインのファイル履歴をメニューで�
 　フォーカスがあるPaneでLoadしたファイルの履歴（古い順・最大30件）をCSVで返す読み取り専用Statusです。
 
 description:    フォーカスがあるペインのLoadファイル履歴（古い順・最大30件のCSV）
-key:            WorkingPanel.FocusedPane.FileHistory
-current:        ''
 default:        ''
-type:           string
-candidates:     .*
 ## Status：　260814　WorkingPanel.FocusedPane.FileHistoryPos
 description:    フォーカスがあるペインのファイル履歴の現在位置（1始まり。0=履歴なし）
-key:            WorkingPanel.FocusedPane.FileHistoryPos
-current:        0
 default:        0
-type:           string
-candidates:     ^[0-9]+$
 ## Status：　260814　WorkingPanel.FocusedPane.FileHistoryMax
 description:    フォーカスがあるペインのファイル履歴の件数（最大30）
-key:            WorkingPanel.FocusedPane.FileHistoryMax
-current:        0
 default:        0
-type:           string
-candidates:     ^[0-9]+$
 
-## Status：　260630　WorkingPanel.Pane.Count
-　IDをWorkingPanel.Panes.Countに変更
 ## Status：　260911　WorkingPanel.Panes.Count
 description:    表示されているペインの数
-key:            WorkingPanel.Panes.Count
-current:        0
 default:        0
-type:           string
-candidates:     ^[0-9]+$
 　読み取り専用（isConst）。WorkingPanel.Areas の数から算出するため直接は書き換えられない。
 ## Status：　260706　WorkingPanel.Panes.Layout
 description:    Paneレイアウト構造(JSON)
-key:            WorkingPanel.Panes.Layout
-current:        null
 default:        null
-type:           json
-candidates:     .*
 ## Status：　260706　WorkingPanel.Panes.Display
 description:    各Paneのロード状態(JSON)
-key:            WorkingPanel.Panes.Display
-current:        []
 default:        []
-type:           json
-candidates:     .*

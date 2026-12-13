@@ -145,11 +145,7 @@ description:    DropされたThinkファイルを[memo:{ID}]タグとしてコ�
 　各パネルのThink一覧のThinkファイルがWorkingパネル内にDropされた際に、そのファイルのIDが設定されます。
 
 description:    WorkingパネルにDropされたThinkファイルのID
-key:            WorkingPanel.DroppedFile.ID
-current:        ''
 default:        ''
-type:           string
-candidates:     .*
 
 　A（260724実装）：TTUIStateManager に読み取り専用（isConst）のStatusとして登録しました。
 　　実体は TTWorkingPanel.DroppedFileID（新設フィールド）で、WorkingPanel.DroppedFile.ID:Load /

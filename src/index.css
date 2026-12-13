@@ -383,3 +383,13 @@ a {
 }
 
 
+
+/* ExApp の FocusedPanel.Config.Section:Next/Prev でフォーカスした設定セクションの見出し
+   （MenuRibbon のアイコンのフォーカス表示と同じ色） */
+.tt-settings-section__header:focus,
+.seeds-settings-section__header:focus,
+.working-setting-area__section-header:focus,
+details > summary:focus {
+  outline: 2px solid rgba(120, 170, 255, 0.9);
+  outline-offset: -2px;
+}

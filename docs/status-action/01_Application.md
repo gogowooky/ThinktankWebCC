@@ -1,19 +1,11 @@
 # Application ======================================================================================================
 ## Status 完了：　261128　Thinktank.KeyFocused.Panel
 description:    キーボードフォーカスのあるパネル
-key:            Thinktank.KeyFocused.Panel
-current:        None
 default:        None
-type:           string
-candidates:     ^(Thinktank|Seeds|WorkingSetting|Working|Harvest|ToolBar|None)$
 
 ## Status 完了：　261128　Thinktank.KeyFocused.SubPanel
 description:    キーボードフォーカスのあるサブパネル（Working は Pane タイトル）
-key:            Thinktank.KeyFocused.SubPanel
-current:        None
 default:        None
-type:           string
-candidates:     .*
 
 Thinktank: Filer, Project, AIView, AIChat, Config, None
 Seeds: Filer, Project, AIView, AIChat, Config, None
@@ -24,11 +16,7 @@ ToolBar: Status, Highlighter, KeyAction, Command, Search, Reminder, Copyright, N
 
 ## Status 完了：　261128　Thinktank.KeyFocused.UIComponent
 description:    キー入力を受ける UI 部品
-key:            Thinktank.KeyFocused.UIComponent
-current:        None
 default:        None
-type:           string
-candidates:     ^(TextEditor|MarkdownViewer|AIChatTextBox|ThinkFiler|DataGrid|Graph|Card|Html|Menu|Dialog|None)$
 
 ToolBar の Status 欄に以下を入力すると、フォーカスの移動に合わせて3つの現在値を確認できる。
 Thinktank.KeyFocused.Panel,Thinktank.KeyFocused.SubPanel,Thinktank.KeyFocused.UIComponent
@@ -38,28 +26,16 @@ Thinktank.KeyFocused.Panel,Thinktank.KeyFocused.SubPanel,Thinktank.KeyFocused.UI
 　IDをApplication.CheckedItem.IDs に変更します。
 
 description:    Think一覧のチェックされたアイテムID
-key:            Application.CheckedItem.IDs
-current:        ''
 default:        ''
-type:           string
-candidates:     ^(\d{4}\-\d{2}\-\d{2}\-\d{6},)*\d{4}\-\d{2}\-\d{2}\-\d{6}$|^$
 
 ## Status：　260709　Application.Synchronization.Status
 　アプリケーションの同期状態を示す状態変数です。
 description:    
-key:            Application.Synchronization.Status
-current:        synced
 default:        synced
-type:           string
-candidates:      ^(synced|syncing|pending|error|offline)$
 ## Status：　260709　Application.Execution.Status
 　アプリケーションの起動モードを示す状態変数です。
 description:    
-key:            Application.Execution.Status
-current:        PWA
 default:        PWA
-type:           string
-candidates:      ^(PWA|Local|Electron)$
 
 
 ## Action：　260708　Application.PanelDisplay.Mode:Edit
@@ -68,11 +44,7 @@ description:    パネル表示モードをEditにする
 description:    パネル表示モードをThinkにする
 ## Status：　260708　Application.PanelDisplay.Mode
 description:    
-key:            Application.PanelDisplay.Mode
-current:        Think
 default:        Think
-type:           string
-candidates:      ^(Think|Edit)$
 
 ## Action：　260827　Application.Display.Zoom:ZoomIn
 description:    拡大表示
@@ -87,11 +59,7 @@ description:    縮小表示
 　表示文字サイズを 10% 縮小する（下限 50%）。
 ## Status：　260827　Application.Display.Zoom
 description:    表示文字サイズの倍率（％。50〜200、10刻み）
-key:            Application.Display.Zoom
-current:        100
 default:        100
-type:           integer
-candidates:      ^[0-9]{2,3}$
 
 ## Action：　260911　Application.Resource.RollbackFocusedThink
 description:    直前にフォーカスされたThinkファイル１つをBQで1時間前の状態に戻す
@@ -119,11 +87,7 @@ description:    フォーカスカラムを次のパネルに移動する
 description:    フォーカスカラムを前のパネルに移動する
 ## Status：　260615　Application.FocusedPanel.Name
 description:    フォーカスカラム
-key:            Application.FocusedPanel.Name
-current:        Seeds
-default:        Thinktank
-type:           string
-candidates:      ^(Thinktank|Seeds|WorkingSetting|Working|Harvest)$
+default:        Seeds
 
 　Q：設定値を記載してください。
 　A：設定されるすべての値（フォーカス対象となるパネル・エリア名）は以下の5つです。
@@ -143,11 +107,7 @@ description:    拡張モードをExOptに設定する
 description:    拡張モードをNoneに設定する
 ## Status：　260619　Application.Status.ExMode
 description:    拡張モード
-key:            Application.Status.ExMode
-current:        None
 default:        None
-type:           string
-candidates:      ^(None|ExApp|ExOpt)$
 
 　Q：登録されていないでしょうか？
 　A：登録されていませんでしたので、Statusとして `TTUIStateManager` に追加登録（実装）しました。
@@ -165,11 +125,7 @@ description:    フォーカスエリアを前に切り替える
 　ActionIDの接尾辞は小文字（:next / :prev）で登録されている。
 ## Status：　260615　Application.FocusedArea.Name
 description:    フォーカスエリア
-key:            Application.FocusedArea.Name
-current:        None
 default:        None
-type:           string
-candidates:      ^(None|Thinktank|Seeds|WorkingSetting|Working|Harvest)\..*$
 
 　StatusBarKeyActionPanelのTextBox中にあるFOCUSにその値を表示してください。　
 　フォーカスされるものがある場合のみFOCUSされる

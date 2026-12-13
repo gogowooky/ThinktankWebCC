@@ -1,7 +1,9 @@
 /**
  * AiModelSettingsPanel.tsx
  * Thinktank>設定>AIモデル。プロバイダごとに使うモデルを CSV で入力する。
- * 値は Status AIChat.ModelNames.{OpenAI|Gemini|Claude|GNB|Local}（先頭が送信に使う値）に保存する。
+ * 値は Status AIChat.ModelNames.{OpenAI|Gemini|Claude}（先頭が送信に使う値）に保存する。
+ * GeminiNotebook はログイン状態と Notebook へのリンクだけを出す（Notebook ID は Status AIChat.ModelNames.GNB）。
+ * Local は表示しない。
  */
 
 import { useCallback, useEffect, useReducer, useState, type MouseEvent as ReactMouseEvent } from 'react';
@@ -15,7 +17,6 @@ const PROVIDERS: Array<{ name: AiChatProviderName; label: string }> = [
   { name: 'Gemini', label: 'Gemini' },
   { name: 'Claude', label: 'Claude' },
   { name: 'GNB',    label: 'GeminiNotebook(GNB)' },
-  { name: 'Local',  label: 'Local' },
 ];
 
 const LOGIN_URLS: Record<AiChatProviderName, string> = {
@@ -34,33 +35,6 @@ const DEFAULT_AUTH_STATUS: ElectronAiAuthStatus = {
   Local: { available: false, loggedIn: false, loginUrl: '' },
 };
 
-const LS_GNB_TITLES_KEY = 'tt-gnb-notebook-titles';
-
-function loadCachedNotebookTitle(notebookId: string): string | null {
-  if (!notebookId) return null;
-  try {
-    const raw = localStorage.getItem(LS_GNB_TITLES_KEY);
-    if (!raw) return null;
-    const map = JSON.parse(raw) as Record<string, unknown>;
-    const title = map?.[notebookId];
-    return typeof title === 'string' && title.trim() ? title : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveCachedNotebookTitle(notebookId: string, title: string): void {
-  if (!notebookId || !title.trim()) return;
-  try {
-    const raw = localStorage.getItem(LS_GNB_TITLES_KEY);
-    const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
-    map[notebookId] = title;
-    localStorage.setItem(LS_GNB_TITLES_KEY, JSON.stringify(map));
-  } catch {
-    // ignore storage errors
-  }
-}
-
 // Status 経由で保存しないと、再起動や他端末で入力が失われる。
 // 空欄や末尾のカンマは Status の検証で弾かれるので、先に整える（空欄は None）。
 function saveModelNames(name: AiChatProviderName, csv: string): void {
@@ -72,57 +46,20 @@ function ProviderModels({
   label,
   auth,
   onLogin,
-  refreshCount,
 }: {
   name: AiChatProviderName;
   label: string;
   auth: ElectronAiProviderAuthStatus;
   onLogin: (name: AiChatProviderName, event: ReactMouseEvent<HTMLAnchorElement>) => void;
-  refreshCount: number;
 }) {
   const ids = modelIdsOf(getModelNames(name));
   const saved = ids.join(',');
   const [draft, setDraft] = useState(saved);
   const isGnb = name === 'GNB';
-  const primaryNotebookId = ids[0] ?? '';
-  const notebookHref = isGnb ? geminiNotebookUrl(primaryNotebookId) : '';
-  const [notebookTitle, setNotebookTitle] = useState(() => (
-    primaryNotebookId ? (loadCachedNotebookTitle(primaryNotebookId) ?? '未取得') : '未設定'
-  ));
-  const [manualTitleRefreshCount, setManualTitleRefreshCount] = useState(0);
+  const notebookHref = isGnb ? geminiNotebookUrl(ids[0] ?? '') : '';
 
   // Status 側の編集を入力欄に反映する
   useEffect(() => { setDraft(saved); }, [saved]);
-
-  useEffect(() => {
-    if (!isGnb) return;
-    if (!primaryNotebookId) {
-      setNotebookTitle('未設定');
-      return;
-    }
-    const cached = loadCachedNotebookTitle(primaryNotebookId);
-    const forceRefresh = refreshCount > 0 || manualTitleRefreshCount > 0;
-    if (cached && !forceRefresh) {
-      setNotebookTitle(cached);
-      return;
-    }
-    const getTitle = window.electronAPI?.ai?.getGnbNotebookTitle;
-    if (!getTitle) {
-      setNotebookTitle(cached ?? '取得できません');
-      return;
-    }
-    let cancelled = false;
-    setNotebookTitle('取得中…');
-    void getTitle(primaryNotebookId).then(
-      title => {
-        if (cancelled) return;
-        saveCachedNotebookTitle(primaryNotebookId, title);
-        setNotebookTitle(title);
-      },
-      () => { if (!cancelled) setNotebookTitle('取得できません'); },
-    );
-    return () => { cancelled = true; };
-  }, [auth.loggedIn, isGnb, primaryNotebookId, refreshCount, manualTitleRefreshCount]);
 
   const commit = () => {
     if (normalizeModelNames(draft) !== getModelNames(name)) saveModelNames(name, draft);
@@ -130,14 +67,8 @@ function ProviderModels({
   };
 
   const handleLoginClick = (event: ReactMouseEvent<HTMLAnchorElement>) => {
-    commit();
+    if (!isGnb) commit();
     onLogin(name, event);
-  };
-
-  const handleTitleClick = (event: ReactMouseEvent<HTMLAnchorElement>) => {
-    event.preventDefault();
-    commit();
-    setManualTitleRefreshCount(c => c + 1);
   };
 
   return (
@@ -148,49 +79,40 @@ function ProviderModels({
             ? <a className="tt-ai-model__label-link" href={notebookHref} target="_blank" rel="noopener noreferrer">{label}</a>
             : label}
         </div>
-        {name === 'Local'
-          ? <span className="tt-ai-model__auth tt-ai-model__auth--unset">未設定</span>
-          : auth.loggedIn
-            ? (
-              <span className="tt-ai-model__auth tt-ai-model__auth--logged-in">
-                ログイン済（
-                <a
-                  className="tt-ai-model__auth--login-link"
-                  href={auth.loginUrl || LOGIN_URLS[name]}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={handleLoginClick}
-                >再ログイン</a>
-                ）
-              </span>
-            )
-            : <a
-              className="tt-ai-model__auth tt-ai-model__auth--login-link"
-              href={auth.loginUrl || LOGIN_URLS[name]}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={handleLoginClick}
-            >未ログイン</a>}
+        {auth.loggedIn
+          ? (
+            <span className="tt-ai-model__auth tt-ai-model__auth--logged-in">
+              ログイン済（
+              <a
+                className="tt-ai-model__auth--login-link"
+                href={auth.loginUrl || LOGIN_URLS[name]}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={handleLoginClick}
+              >再ログイン</a>
+              ）
+            </span>
+          )
+          : <a
+            className="tt-ai-model__auth tt-ai-model__auth--login-link"
+            href={auth.loginUrl || LOGIN_URLS[name]}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={handleLoginClick}
+          >未ログイン</a>}
       </div>
-      <input
-        className="tt-settings-input"
-        aria-label={`${label}の${isGnb ? 'Notebook ID' : 'モデル'}（CSV）`}
-        placeholder={isGnb ? 'Notebook IDをカンマ区切りで入力' : 'モデルIDをカンマ区切りで入力'}
-        value={draft}
-        onChange={e => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={e => {
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit();
-        }}
-      />
-      {isGnb && (
-        <div className="tt-ai-model__notebook-title" aria-live="polite">
-          <a
-            className="tt-ai-model__notebook-title-link"
-            href={notebookHref}
-            onClick={handleTitleClick}
-          >タイトル</a>：{notebookTitle}
-        </div>
+      {!isGnb && (
+        <input
+          className="tt-settings-input"
+          aria-label={`${label}のモデル（CSV）`}
+          placeholder="モデルIDをカンマ区切りで入力"
+          value={draft}
+          onChange={e => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit();
+          }}
+        />
       )}
     </div>
   );
@@ -199,7 +121,6 @@ function ProviderModels({
 export function AiModelSettingsPanel() {
   const [, rerender] = useReducer((x: number) => x + 1, 0);
   const [authStatus, setAuthStatus] = useState<ElectronAiAuthStatus>(DEFAULT_AUTH_STATUS);
-  const [gnbRefreshCount, setGnbRefreshCount] = useState(0);
   const [discovering, setDiscovering] = useState(false);
   const [discoverMessage, setDiscoverMessage] = useState<string | null>(null);
   useEffect(() => onModelNamesChange(rerender), []);
@@ -247,17 +168,9 @@ export function AiModelSettingsPanel() {
 
   useEffect(() => {
     void refreshAuthStatus();
-    const onFocus = () => {
-      void refreshAuthStatus();
-      setGnbRefreshCount(c => c + 1);
-    };
+    const onFocus = () => { void refreshAuthStatus(); };
     window.addEventListener('focus', onFocus);
-    const unsubscribeAuthChanged = window.electronAPI?.ai?.onAuthChanged?.(payload => {
-      void refreshAuthStatus();
-      if (!payload?.provider || payload.provider === 'GNB') {
-        setGnbRefreshCount(c => c + 1);
-      }
-    });
+    const unsubscribeAuthChanged = window.electronAPI?.ai?.onAuthChanged?.(() => { void refreshAuthStatus(); });
     return () => {
       window.removeEventListener('focus', onFocus);
       unsubscribeAuthChanged?.();
@@ -274,9 +187,6 @@ export function AiModelSettingsPanel() {
     try {
       await login(name);
       await refreshAuthStatus();
-      if (name === 'GNB') {
-        setGnbRefreshCount(c => c + 1);
-      }
     } catch {
       window.open(LOGIN_URLS[name], '_blank', 'noopener,noreferrer');
     }
@@ -289,7 +199,7 @@ export function AiModelSettingsPanel() {
       {canDiscover && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px' }}>
           <span style={{ fontSize: 'calc(10.5px * var(--tt-font-scale, 1))', opacity: 0.8 }} role="status" aria-live="polite">
-            {discoverMessage ?? 'APIキー不要で各CLIから候補を取得'}
+            {discoverMessage ?? '先頭値がDEFAULT AIとして使われます'}
           </span>
           <button
             type="button"
@@ -308,7 +218,6 @@ export function AiModelSettingsPanel() {
           label={p.label}
           auth={authStatus[p.name]}
           onLogin={startLogin}
-          refreshCount={p.name === 'GNB' ? gnbRefreshCount : 0}
         />
       ))}
     </div>

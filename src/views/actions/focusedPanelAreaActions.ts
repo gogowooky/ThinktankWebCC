@@ -12,6 +12,7 @@ import { getFocusName } from '../../utils/getFocusName';
 import { TTUIStateManager, type ConfigKey } from '../TTUIStateManager';
 import type { AreaWidthMode } from '../../utils/panelAreaWidth';
 import { setPanelSectionsAll, isAnyPanelSectionOpen, type SectionsPanelId } from '../../hooks/usePanelSectionsSetAll';
+import { focusSubPanelAfterModeChange } from './subPanelFocusActions';
 
 // ── パネルごとの ViewMode 順序定義 ───────────────────────────────────────────
 
@@ -196,6 +197,8 @@ export function registerFocusedPanelAreaActions(app: TTApplication): void {
       const idx = modes.indexOf(panel.ViewMode);
       const prev = modes[(idx - 1 + modes.length) % modes.length];
       panel.SetViewMode(prev);
+      // 表示が消えた部品にフォーカスが残らないよう、新しいサブパネルへフォーカスを移す
+      focusSubPanelAfterModeChange(app, app.FocusedColumn);
       item.Result = prev;
     },
   });
@@ -210,6 +213,8 @@ export function registerFocusedPanelAreaActions(app: TTApplication): void {
       const idx = modes.indexOf(panel.ViewMode);
       const next = modes[(idx + 1) % modes.length];
       panel.SetViewMode(next);
+      // 表示が消えた部品にフォーカスが残らないよう、新しいサブパネルへフォーカスを移す
+      focusSubPanelAfterModeChange(app, app.FocusedColumn);
       item.Result = next;
     },
   });

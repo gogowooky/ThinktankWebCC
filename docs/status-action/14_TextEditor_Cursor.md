@@ -49,8 +49,4 @@ description:    カーソルを行末→テキスト末尾の順に移動する�
 　　キャレットを置きます（unfoldRegionsHidingLine）。隠れていなければ折畳状態は変えません。
 ## Status：　260629　TextEditor.CurrentEditor.CursorPos
 description:    現在のエディタのカーソルのOffset位置
-key:            TextEditor.CurrentEditor.CursorPos
-current:        0
 default:        0
-type:           string
-candidates:      .*
