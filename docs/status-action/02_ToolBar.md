@@ -8,7 +8,6 @@ description:    ToolBarのモードを前の値に切り替える（循環）
 ## Status：　260613　ToolBar.Mode.Name
 
 description:    ToolBarのモード
-key:            ToolBar.Mode.Name
 default:        KeyAction
 
 　Q：設定値を記載してください。
@@ -23,7 +22,6 @@ default:        KeyAction
 
 ## Status：　260614　ToolBar.StatusMode.Text
 description:    ステータスIDのテキスト
-key:            ToolBar.StatusMode.Text
 default:
 
 　ToolBarがStatusモードのPanelには、EditBoxとTextBoxを配置し、PanelにフォーカスがあるときはEditBoxが、FocusがはずれるとTextBoxが表示されます。
@@ -31,13 +29,11 @@ default:
 　TextBoxのときには、ToolBar.StatusMode.TextをCSV形式のStatusIDとして読み取り、「StatusID1:{値1}」、「StatusID2:{値2}」...「StatusIDn:{値n}」というフォーマットで表示します。
 ## Status：　260625　ToolBar.ReminderMode.Text
 description:    リマインダーの入力テキスト
-key:            ToolBar.ReminderMode.Text
 default:
 
 
 ## Status：　260625　ToolBar.SearchMode.Text
 description:    キーワード検索の入力テキスト
-key:            ToolBar.SearchMode.Text
 default:
 
 　（261013）ToolBar の Translate（翻訳）モードを Search（キーワード検索）モードに改めました。
@@ -73,7 +69,6 @@ FocusedPaneの選択テキストの内容をToolBar.SearchMode.Textに設定す�
 ## Status：　261013　ToolBar.SearchMode.Text:SearchID
 docs\DefaultSearchTag.mdに登録されている検索サイトの「ID」。
 description:    入力文字の検索サイトID
-key:            ToolBar.SearchMode.Text:SearchID
 default:
 
 　A（261013実装）：TTWorkingPanel.SearchSiteID（既定 Google）を実体とし、
@@ -110,7 +105,6 @@ description:    入力テキストを検索する
 
 ## Status：　260625　ToolBar.HighlighterMode.Text
 description:    ハイライターの入力テキスト
-key:            ToolBar.HighlighterMode.Text
 default:
 ## Status：　260906　ToolBar.HighlighterMode.Text:AddContentSearchKeywordFlag
 　各パネルの「Think一覧」「AI相談」に設定されているの「コンテンツで絞込み」を実行したときの Keywordを、ToolBar.HighlighterMode.Text に追加するかどうかのフラグです。
@@ -121,7 +115,6 @@ default:
 　　ThinktankArea・SeedsArea・ThinktankChatMemoPicker からの呼び出しがいずれも現存。変更なし。
 
 description:    コンテンツで絞込みのキーワードをハイライトする
-key:            ToolBar.HighlighterMode.Text:AddContentSearchKeywordFlag
 default:        'true'
 
 　A（260814実装）：TTWorkingPanel.AddContentSearchKeywordFlag（既定true）として実体を追加し、
@@ -146,7 +139,6 @@ default:        'true'
 　　ThinktankArea・SeedsArea・ThinktankChatMemoPicker からの呼び出しがいずれも現存。変更なし。
 
 description:    タイトルで絞込みのキーワードをハイライトする
-key:            ToolBar.HighlighterMode.Text:AddTitleSearchKeywordFlag
 default:        'true'
 
 　A（260814実装）：TTWorkingPanel.AddTitleSearchKeywordFlag（既定true）として実体を追加し、
@@ -184,21 +176,18 @@ ToolBar.HighlighterMode.Textに文字入力するためにFocusする。その�
 
 ## Status 完了：　261021　ToolBar.HighlighterMode.MatchCase
 description:    ハイライターの大文字小文字を区別する (aA)
-key:            ToolBar.HighlighterMode.MatchCase
 default:        'false'
 ## Action 完了：　261021　ToolBar.HighlighterMode.MatchCase:Toggle
 description:    ハイライターの大文字小文字区別モードを切り替える
 
 ## Status 完了：　261021　ToolBar.HighlighterMode.IsRegex
 description:    ハイライターの正規表現モード (.*)
-key:            ToolBar.HighlighterMode.IsRegex
 default:        'false'
 ## Action 完了：　261021　ToolBar.HighlighterMode.IsRegex:Toggle
 description:    ハイライターの正規表現モードを切り替える
 
 ## Status 完了：　261021　ToolBar.HighlighterMode.MatchWidth
 description:    ハイライターの全角半角を区別する (全半)
-key:            ToolBar.HighlighterMode.MatchWidth
 default:        'false'
 ## Action 完了：　261021　ToolBar.HighlighterMode.MatchWidth:Toggle
 description:    ハイライターの全角半角区別モードを切り替える
@@ -206,7 +195,6 @@ description:    ハイライターの全角半角区別モードを切り替え�
 
 ## Status：　260625　ToolBar.CommandMode.Text
 description:    コマンドラインの入力テキスト
-key:            ToolBar.CommandMode.Text
 default:
 ## Action：　260728　ToolBar.CommandMode.Text:Unfocus
 description:    ToolBarのCommand入力欄から元の位置に戻る

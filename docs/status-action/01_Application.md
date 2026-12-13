@@ -1,12 +1,10 @@
 # Application ======================================================================================================
 ## Status 完了：　261128　Thinktank.KeyFocused.Panel
 description:    キーボードフォーカスのあるパネル
-key:            Thinktank.KeyFocused.Panel
 default:        None
 
 ## Status 完了：　261128　Thinktank.KeyFocused.SubPanel
 description:    キーボードフォーカスのあるサブパネル（Working は Pane タイトル）
-key:            Thinktank.KeyFocused.SubPanel
 default:        None
 
 Thinktank: Filer, Project, AIView, AIChat, Config, None
@@ -18,7 +16,6 @@ ToolBar: Status, Highlighter, KeyAction, Command, Search, Reminder, Copyright, N
 
 ## Status 完了：　261128　Thinktank.KeyFocused.UIComponent
 description:    キー入力を受ける UI 部品
-key:            Thinktank.KeyFocused.UIComponent
 default:        None
 
 ToolBar の Status 欄に以下を入力すると、フォーカスの移動に合わせて3つの現在値を確認できる。
@@ -29,18 +26,15 @@ Thinktank.KeyFocused.Panel,Thinktank.KeyFocused.SubPanel,Thinktank.KeyFocused.UI
 　IDをApplication.CheckedItem.IDs に変更します。
 
 description:    Think一覧のチェックされたアイテムID
-key:            Application.CheckedItem.IDs
 default:        ''
 
 ## Status：　260709　Application.Synchronization.Status
 　アプリケーションの同期状態を示す状態変数です。
 description:    
-key:            Application.Synchronization.Status
 default:        synced
 ## Status：　260709　Application.Execution.Status
 　アプリケーションの起動モードを示す状態変数です。
 description:    
-key:            Application.Execution.Status
 default:        PWA
 
 
@@ -50,7 +44,6 @@ description:    パネル表示モードをEditにする
 description:    パネル表示モードをThinkにする
 ## Status：　260708　Application.PanelDisplay.Mode
 description:    
-key:            Application.PanelDisplay.Mode
 default:        Think
 
 ## Action：　260827　Application.Display.Zoom:ZoomIn
@@ -66,7 +59,6 @@ description:    縮小表示
 　表示文字サイズを 10% 縮小する（下限 50%）。
 ## Status：　260827　Application.Display.Zoom
 description:    表示文字サイズの倍率（％。50〜200、10刻み）
-key:            Application.Display.Zoom
 default:        100
 
 ## Action：　260911　Application.Resource.RollbackFocusedThink
@@ -95,7 +87,6 @@ description:    フォーカスカラムを次のパネルに移動する
 description:    フォーカスカラムを前のパネルに移動する
 ## Status：　260615　Application.FocusedPanel.Name
 description:    フォーカスカラム
-key:            Application.FocusedPanel.Name
 default:        Seeds
 
 　Q：設定値を記載してください。
@@ -116,7 +107,6 @@ description:    拡張モードをExOptに設定する
 description:    拡張モードをNoneに設定する
 ## Status：　260619　Application.Status.ExMode
 description:    拡張モード
-key:            Application.Status.ExMode
 default:        None
 
 　Q：登録されていないでしょうか？
@@ -135,7 +125,6 @@ description:    フォーカスエリアを前に切り替える
 　ActionIDの接尾辞は小文字（:next / :prev）で登録されている。
 ## Status：　260615　Application.FocusedArea.Name
 description:    フォーカスエリア
-key:            Application.FocusedArea.Name
 default:        None
 
 　StatusBarKeyActionPanelのTextBox中にあるFOCUSにその値を表示してください。　

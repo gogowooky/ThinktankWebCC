@@ -581,7 +581,8 @@ function csvEscape(v: string): string {
 }
 
 /**
- * Markdownから「## Status」で始まるセクションを抽出し、TableSection互換の構造に変換する
+ * Markdownから「## Status」で始まるセクションを抽出し、TableSection互換の構造に変換する。
+ * StatusID は見出しの最後の語（key 行があればそちらを優先する。旧形式との互換）
  */
 export function parseMarkdownStatus(content: string): TableSection {
   const lines = content.split('\n');
@@ -591,12 +592,13 @@ export function parseMarkdownStatus(content: string): TableSection {
   for (const line of lines) {
     const trimmed = line.trim();
 
-    // 見出し (## または #) が来たら、前のブロックに key があれば保存し、常に新しいブロックを開始する
+    // 見出し (## または #) が来たら、前のブロックに key があれば保存し、常に新しいブロックを開始する。
+    // 「## Status …　StatusID」の見出しは最後の語を key にする（docs/status-action/ は key 行を書かない）
     if (trimmed.startsWith('## ') || trimmed.startsWith('# ')) {
       if (currentItem && currentItem.key) {
         items.push(currentItem);
       }
-      currentItem = {};
+      currentItem = /^## Status/.test(trimmed) ? { key: trimmed.split(/[\s\u3000]+/).pop() ?? '' } : {};
       continue;
     }
 

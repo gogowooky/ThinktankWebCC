@@ -7,13 +7,11 @@ description:    Think一覧のカーソル位置のチェック状態をトグ�
 　↓ カーソル位置のチェック状態をトグルする　→　終了
 ## Status：　260714　SeedsPanel.Filter.CursorPosID
 description:    Seeds>Think一覧のカーソル位置のID
-key:            SeedsPanel.Filter.CursorPosID
 default:        ''
 ## Status：　260714　SeedsPanel.Filter.CursorPos
 値0は表示されていない、1以上はカーソルの行番号
 
 description:    Seeds>Think一覧のカーソル位置
-key:            SeedsPanel.Filter.CursorPos
 default:        0
 ## Action：　260714　SeedsPanel.Filter.CursorPos:PrevLine
 description:    Think一覧のカーソルを1行前に移動する
@@ -29,16 +27,13 @@ description:    Think一覧のカーソルを1行後に移動する
 ## Status：　260917　SeedsPanel.Area.OpenWidth
 keyの意味はThinktankPanel.Area.OpenWidthと同じ
 description:    SeedsパネルOpen時の幅
-key:            SeedsPanel.Area.OpenWidth
 ## Status：　260619　SeedsPanel.Area.IsOpen
 
 description:    上部パネル表示
-key:            SeedsPanel.Area.IsOpen
 default:        false
 ## Status：　260613　SeedsPanel.Mode.Name
 
 description:    上部パネルモード
-key:            SeedsPanel.Mode.Name
 default:        Datagrid
 
 　Q：設定値を記載してください。
@@ -49,7 +44,6 @@ default:        Datagrid
 　　- Settings （設定）
 ## Status：　260711　SeedsPanel.CurrentItem.ID
 description:    Seeds>Think一覧のカーソル位置アイテムID
-key:            SeedsPanel.CurrentItem.ID
 default:        ''
 ## Status：　260624　SeedsPanel.Project.ID
 　本StatusIDの中身
@@ -57,5 +51,4 @@ default:        ''
 　※ 起動時のロードおよびD&Dドロップ時の即時反映対応完了。
 
 description:    SeedsパネルのProjectファイルID
-key:            SeedsPanel.Project.ID
 default:        none

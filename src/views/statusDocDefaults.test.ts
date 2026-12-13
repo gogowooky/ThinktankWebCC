@@ -2,11 +2,11 @@
 // jsdom を使う理由: TTUIStateManager / TTApplication が services/storage/apiClient を読み込み、
 // apiClient がモジュール評価時に `window` を参照するため。
 //
-// docs/status-action/ の Status 節は default 行が起動時の初期値になり、current・type・candidates 行は書かない。
+// docs/status-action/ の Status 節は default 行が起動時の初期値になり、StatusID は見出しの最後の語で、current・key・type・candidates 行は書かない。
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { STATUS_ACTION_BINDING } from './statusActionBinding';
 import { TTApplication } from './TTApplication';
-import { TTUIStateManager } from './TTUIStateManager';
+import { parseMarkdownStatus, TTUIStateManager } from './TTUIStateManager';
 import type { TTVault } from '../models/TTVault';
 
 beforeEach(() => { localStorage.clear(); TTApplication.resetInstance(); });
@@ -33,20 +33,11 @@ it('保存済みの値があればそちらを優先する', async () => {
   expect(manager.getProperty('SeedsPanel.Area.IsOpen')).toBe('true');
 });
 
-it('docs/status-action/ の Status 節に type・candidates 行を書かず、どの Status 節にも key 行がある', () => {
-  const lines = STATUS_ACTION_BINDING.split(/\r?\n/);
-  expect(lines.filter(line => /^\s*(type|candidates)\s*[:：]/i.test(line))).toEqual([]);
-  const noKey: string[] = [];
-  let heading: string | null = null;
-  let hasKey = false;
-  for (const line of [...lines, '# end']) {
-    if (/^#{1,3} /.test(line.trim())) {
-      if (heading && !hasKey) noKey.push(heading);
-      heading = line.trim().startsWith('## Status') ? line.trim() : null;
-      hasKey = false;
-    } else if (/^\s*key\s*[:：]/i.test(line)) {
-      hasKey = true;
-    }
-  }
-  expect(noKey).toEqual([]);
+it('docs/status-action/ の Status 節に key・type・candidates 行を書かない', () => {
+  expect(STATUS_ACTION_BINDING.split(/\r?\n/).filter(line => /^\s*(key|type|candidates)\s*[:：]/i.test(line))).toEqual([]);
+});
+
+it('Status 節の見出しの最後の語を StatusID として読む', () => {
+  const section = parseMarkdownStatus('# 領域\n## Status 完了：　261213　SeedsPanel.Area.IsOpen\ndescription:    上部パネル表示\ndefault:        false\n## Action：　261213　SeedsPanel.Area.IsOpen:Toggle\ndescription:    切り替える\n');
+  expect(section.rows).toEqual([['上部パネル表示', 'SeedsPanel.Area.IsOpen', '', 'false', '', '']]);
 });

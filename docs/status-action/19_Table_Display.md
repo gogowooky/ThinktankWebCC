@@ -1,13 +1,11 @@
 # Table Display
 ## Status 完了：　261018　Table.CellContent.Display
 description:    テーブルのセル表示方法
-key:            Table.CellContent.Display
 default:        Line
 ## Action 完了：　261018　Table.CellContent.Display:Toggle
 description:    テーブルのセル表示方法をトグルする
 ## Status 完了：　261018　Table.CellContent.Position
 description:    テーブルのセル表示位置
-key:            Table.CellContent.Position
 default:        Left
 ## Action 完了：　261018　Table.CellContent.Position:Toggle
 description:    テーブルのセルの表示位置をトグルする

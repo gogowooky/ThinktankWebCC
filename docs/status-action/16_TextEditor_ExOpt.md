@@ -16,25 +16,19 @@ description:    括弧の色分けをトグルする
 
 ## Status：　260613　TextEditor.LineNumbers.IsVisible
 description:    行番号表示
-key:            TextEditor.LineNumbers.IsVisible
 default:        false
 ## Status：　260613　TextEditor.WordWrap.IsVisible
 description:    折り返し
-key:            TextEditor.WordWrap.IsVisible
 default:        false
 ## Status：　260613　TextEditor.Minimap.IsVisible
 description:    ミニマップ表示
-key:            TextEditor.Minimap.IsVisible
 default:        false
 ## Status：　260613　TextEditor.FullWidthSpace.IsVisible
 description:    全角スペース強調表示
-key:            TextEditor.FullWidthSpace.IsVisible
 default:        false
 ## Status：　260613　TextEditor.UnicodeHighlight.IsVisible
 description:    Unicode文字強調表示
-key:            TextEditor.UnicodeHighlight.IsVisible
 default:        false
 ## Status：　260613　TextEditor.BracketPairColorization.IsVisible
 description:    括弧の色分け
-key:            TextEditor.BracketPairColorization.IsVisible
 default:        true

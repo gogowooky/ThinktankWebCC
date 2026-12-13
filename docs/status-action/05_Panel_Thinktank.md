@@ -7,13 +7,11 @@ description:    Think一覧のカーソル位置のチェック状態をトグ�
 　↓ カーソル位置のチェック状態をトグルする　→　終了
 ## Status：　260714　ThinktankPanel.Filter.CursorPosID
 description:    Thinktank>Think一覧のカーソル位置のID
-key:            ThinktankPanel.Filter.CursorPosID
 default:        ''
 ## Status：　260714　ThinktankPanel.Filter.CursorPos
 値0は表示されていない、1以上はカーソルの行番号
 
 description:    Thinktank>Think一覧のカーソル位置
-key:            ThinktankPanel.Filter.CursorPos
 default:        0
 ## Action：　260714　ThinktankPanel.Filter.CursorPos:PrevLine
 description:    Think一覧のカーソルを1行前に移動する
@@ -29,14 +27,11 @@ keyの意味
 　（縦タブバー・Splitter を含めたパネル全体の幅。割合は src\utils\panelAreaWidth.ts の FOR_EDIT_RATIO）
 
 description:    ThinktankパネルOpen時の幅
-key:            ThinktankPanel.Area.OpenWidth
 ## Status：　260619　ThinktankPanel.Area.IsOpen
 description:    左パネル表示
-key:            ThinktankPanel.Area.IsOpen
 default:        true
 ## Status：　260613　ThinktankPanel.Mode.Name
 description:    左パネルモード
-key:            ThinktankPanel.Mode.Name
 default:        Filter
 
 
@@ -47,5 +42,4 @@ default:        Filter
 　　- Settings （設定）
 ## Status：　260711　ThinktankPanel.CurrentItem.ID
 description:    Thinktank>Think一覧のカーソル位置アイテムID
-key:            ThinktankPanel.CurrentItem.ID
 default:        ''

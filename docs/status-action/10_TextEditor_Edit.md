@@ -74,11 +74,9 @@ description:    クリップボードを貼り付ける（Markdownなら見出�
 　TextEditor.Bullet.StyleNum はこのCSVのアイテム数から自動で決まるため、ここでは定義しません。
 
 description:    箇条書きのマーク
-key:            TextEditor.Bullet.Marks
 default:        ・,-,*,■,●,=,↓,→,[✓]
 ## Status：　260911　TextEditor.Bullet.StyleNum
 description:    箇条書きスタイルの登録数（TextEditor.Bullet.Marks のアイテム数）
-key:            TextEditor.Bullet.StyleNum
 default:        9
 　読み取り専用。TextEditor.Bullet.Marks のCSVアイテム数そのものなので直接は書き換えられない
 　（登録数を変えるには Marks を編集する）。
@@ -88,11 +86,9 @@ default:        9
 　TextEditor.Comment.StyleNum はこのCSVのアイテム数から自動で決まるため、ここでは定義しません。
 
 description:    コメントのマーク
-key:            TextEditor.Comment.Marks
 default:        >,>>,>>>,;,|,//
 ## Status：　260911　TextEditor.Comment.StyleNum
 description:    コメントスタイルの登録数（TextEditor.Comment.Marks のアイテム数）
-key:            TextEditor.Comment.StyleNum
 default:        6
 　読み取り専用。TextEditor.Comment.Marks のCSVアイテム数そのものなので直接は書き換えられない
 　（登録数を変えるには Marks を編集する）。

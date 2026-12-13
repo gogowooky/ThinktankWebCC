@@ -9,17 +9,14 @@ keyの意味はThinktankPanel.Area.OpenWidthと同じ
 　Splitter で幅を変更すると user に切り替わります。
 
 description:    WorkingパネルOpen時の幅
-key:            WorkingSettingPanel.Area.OpenWidth
 default:        init
 ## Status：　260619　WorkingSettingPanel.Area.IsOpen
 
 description:    Working設定パネル表示
-key:            WorkingSettingPanel.Area.IsOpen
 default:        false
 ## Status：　260613　WorkingSettingPanel.Mode.Name
 
 description:    Working設定パネルモード
-key:            WorkingSettingPanel.Mode.Name
 default:        Working
 
 
@@ -38,7 +35,6 @@ description:    フォーカスペインの表示モードを次に切り替え�
 description:    フォーカスペインの表示モードを前に切り替える
 ## Status：　260619　WorkingPanel.FocusedPane.Mode
 description:    Workingパネルの表示モード
-key:            WorkingPanel.FocusedPane.Mode
 default:        Texteditor
 
 　Next/Prevを設定して変更される値は、すべての設定値ではなく、FocusedPaneに表示されているThinkファイル種別ごとに取り得る範囲が変わります。
@@ -121,27 +117,21 @@ description:    フォーカスペインのファイル履歴をメニューで�
 　フォーカスがあるPaneでLoadしたファイルの履歴（古い順・最大30件）をCSVで返す読み取り専用Statusです。
 
 description:    フォーカスがあるペインのLoadファイル履歴（古い順・最大30件のCSV）
-key:            WorkingPanel.FocusedPane.FileHistory
 default:        ''
 ## Status：　260814　WorkingPanel.FocusedPane.FileHistoryPos
 description:    フォーカスがあるペインのファイル履歴の現在位置（1始まり。0=履歴なし）
-key:            WorkingPanel.FocusedPane.FileHistoryPos
 default:        0
 ## Status：　260814　WorkingPanel.FocusedPane.FileHistoryMax
 description:    フォーカスがあるペインのファイル履歴の件数（最大30）
-key:            WorkingPanel.FocusedPane.FileHistoryMax
 default:        0
 
 ## Status：　260911　WorkingPanel.Panes.Count
 description:    表示されているペインの数
-key:            WorkingPanel.Panes.Count
 default:        0
 　読み取り専用（isConst）。WorkingPanel.Areas の数から算出するため直接は書き換えられない。
 ## Status：　260706　WorkingPanel.Panes.Layout
 description:    Paneレイアウト構造(JSON)
-key:            WorkingPanel.Panes.Layout
 default:        null
 ## Status：　260706　WorkingPanel.Panes.Display
 description:    各Paneのロード状態(JSON)
-key:            WorkingPanel.Panes.Display
 default:        []

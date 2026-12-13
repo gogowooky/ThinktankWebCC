@@ -16,7 +16,6 @@ description:    見出し行を段階的に閉じる（Open→Close、Close→�
 ## Status：　260621　TextEditor.CurrentFolding.HeadingOffset
 
 description:    カーソル位置が属する見出し行の開始位置（先頭文字位置）
-key:            TextEditor.CurrentFolding.HeadingOffset
 default:        0
 
 　現在の実装は廃止します。
@@ -24,7 +23,6 @@ default:        0
 ## Status：　260621　TextEditor.CurrentFolding.HeadingNumber
 
 description:    カーソル位置が属する見出し行の番号(例: 1.3.4)
-key:            TextEditor.CurrentFolding.HeadingNumber
 default:        None
 
 　現在の実装は廃止します。

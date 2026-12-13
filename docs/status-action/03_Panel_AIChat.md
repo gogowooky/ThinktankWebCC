@@ -2,52 +2,42 @@
 ## Status：　261012　AIChat.ModelNames.Claude
 Thinktank>設定>AIモデルで入力したモデル名（CSV）で、その1番目を送信に使う。既定は空（None）。
 description:    各パネルのAIChatがClaudeのときのモデルID（CSV。先頭が選択中）
-key:            AIChat.ModelNames.Claude
 default:        None
 ## Status：　261012　AIChat.ModelNames.OpenAI
 Thinktank>設定>AIモデルで入力したモデル名（CSV）で、その1番目を送信に使う。既定は空（None）。
 description:    各パネルのAIChatがOpenAIのときのモデルID（CSV。先頭が選択中）
-key:            AIChat.ModelNames.OpenAI
 default:        None
 ## Status：　261012　AIChat.ModelNames.Gemini
 Thinktank>設定>AIモデルで入力したモデル名（CSV）で、その1番目を送信に使う。既定は空（None）。
 description:    各パネルのAIChatがGeminiのときのモデルID（CSV。先頭が選択中）
-key:            AIChat.ModelNames.Gemini
 default:        None
 ## Status：　261030　AIChat.ModelNames.GNB
 Thinktank>設定>AIモデルで入力したGemini NotebookのNotebook ID（CSV）で、その1番目を送信とリンクに使う。既定は空（None）。
 description:    各パネルのAIChatがGNBのときのNotebook ID（CSV。先頭が選択中）
-key:            AIChat.ModelNames.GNB
 default:        None
 ## Status：　261012　AIChat.ModelNames.Local
 Thinktank>設定>AIモデルで入力したモデル名（CSV）で、その1番目を送信に使う。既定は空（None）。現時点でLocal AIは送信に使えない。
 description:    各パネルのAIChatがLocalのときのモデルID（CSV。先頭が選択中）
-key:            AIChat.ModelNames.Local
 default:        None
 ## Status：　261012　ThinktankPanel.AIChat.ModelName
 AIChatでは、Status変数 "AIChat.ModelNames.{本ModelName}" からモデル名を取得して API通信する。
 description:    ThinktankPanelのAIChatで用いるAIモデル名
-key:            ThinktankPanel.AIChat.ModelName
 default:        Claude
 ## Status：　261012　SeedsPanel.AIChat.ModelName
 AIChatでは、Status変数 "AIChat.ModelNames.{本ModelName}" からモデル名を取得して API通信する。
 description:    SeedsPanelのAIChatで用いるAIモデル名
-key:            SeedsPanel.AIChat.ModelName
 default:        Claude
 ## Status：　261012　WorkingSettingPanel.AIChat.ModelName
 AIChatでは、Status変数 "AIChat.ModelNames.{本ModelName}" からモデル名を取得して API通信する。
 description:    WorkingSettingPanelのAIChatで用いるAIモデル名
-key:            WorkingSettingPanel.AIChat.ModelName
 default:        Claude
 ## Status：　261012　WorkingPanel.AIChat.ModelName
 AIChatでは、Status変数 "AIChat.ModelNames.{本ModelName}" からモデル名を取得して API通信する。
 description:    WorkingPanelのAIChatで用いるAIモデル名
-key:            WorkingPanel.AIChat.ModelName
 default:        Claude
 ## Status：　261012　HarvestPanel.AIChat.ModelName
 AIChatでは、Status変数 "AIChat.ModelNames.{本ModelName}" からモデル名を取得して API通信する。
 description:    HarvestPanelのAIChatで用いるAIモデル名
-key:            HarvestPanel.AIChat.ModelName
 default:        Claude
 
 　A（261012実装）：
