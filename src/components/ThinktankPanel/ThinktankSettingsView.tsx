@@ -1,6 +1,6 @@
 /**
  * ThinktankSettingsView.tsx
- * Thinktank>設定。表示・AIモデル・Default AI・モード切替・Firebase・Google Drive API・Vault を並べる。
+ * Thinktank>設定。表示・AIモデル・Default AI・モード切替・Firebase・Google Drive API・GAS・Vault を並べる。
  */
 
 import { useState, useCallback, useRef, useImperativeHandle, forwardRef } from 'react';
@@ -13,8 +13,7 @@ import { FirebaseSettingsPanel } from './FirebaseSettingsPanel';
 import { McpHttpSettingsPanel } from './McpHttpSettingsPanel';
 import { KinakoTokenRelaySettingsPanel } from './KinakoTokenRelaySettingsPanel';
 import { GoogleDriveSettingsPanel } from './GoogleDriveSettingsPanel';
-import { LinkTitleGasSettingsPanel } from './LinkTitleGasSettingsPanel';
-import { GoogleWorkspaceGasSettingsPanel } from './GoogleWorkspaceGasSettingsPanel';
+import { GasSettingsPanel } from './GasSettingsPanel';
 import { StorageModeSettingsPanel } from './StorageModeSettingsPanel';
 import { isLocalStorageMode } from '../../services/storage/storageMode';
 import './ThinktankSettingsView.css';
@@ -146,8 +145,7 @@ export const ThinktankSettingsView = forwardRef<ThinktankSettingsViewRef, Props>
       <McpHttpSettingsPanel />
       <KinakoTokenRelaySettingsPanel />
       {!localMode && <GoogleDriveSettingsPanel />}
-      <LinkTitleGasSettingsPanel />
-      <GoogleWorkspaceGasSettingsPanel />
+      <GasSettingsPanel />
 
       {/* ── Vault ── */}
       {!localMode && <section className="tt-settings-section">

@@ -19,7 +19,7 @@ Thinktank 側の権限追加や Google の審査は要らない。
 | `scripts/gas/linkTitle.gs` / `appsscript.json` | GAS 本体。合言葉が一致した要求にだけ名前・件名を返す |
 | `src/services/linkTitleService.ts` | URL から ID を取り出して GAS に問い合わせる |
 | `TTVault.GetOrCreateLinksThink` | linkファイルを新しく作るとき、ドラッグ情報にタイトルが無ければ GAS に問い合わせる |
-| 設定 > リンクタイトル取得（GAS） | GAS の公開URLと合言葉の入力・接続テスト（端末ごとに localStorage へ保存） |
+| 設定 > GAS > リンクタイトル取得 | GAS の公開URLと合言葉の入力・接続テスト（端末ごとに localStorage へ保存） |
 
 - 問い合わせは POST（本文 `text/plain` の JSON）。`{ token, kind, id }` を送り、`{ ok, title }` を受け取る。
   `text/plain` にするのは CORS のプリフライトを避けるため（GAS のウェブアプリは OPTIONS に応答しない）。
@@ -57,7 +57,7 @@ Thinktank 側の権限追加や Google の審査は要らない。
    値に推測されにくい長い文字列（英数字30文字以上など）を入れて「スクリプト プロパティを保存」する。
 6. 「デプロイ」→「新しいデプロイ」→ 種類「ウェブアプリ」。
    「次のユーザーとして実行: 自分」「アクセスできるユーザー: 全員」でデプロイし、ウェブアプリの URL を控える。
-7. Thinktank の 設定 > リンクタイトル取得（GAS） に URL と合言葉を入れて「接続テスト」→「保存」。
+7. Thinktank の 設定 > GAS > リンクタイトル取得 に URL と合言葉を入れて「接続テスト」→「保存」。
    PC版とブラウザ版は保存先が別なので、それぞれで入力する。
 
 スクリプトを書き換えたときは「デプロイを管理」で新しいバージョンを選び直す（URL は変わらない）。

@@ -30,7 +30,7 @@ GCP での OAuth アプリ作成や新たな Google アカウント設定は不�
    - **アクセスできるユーザー**: `全員`
    - 「デプロイ」を押し、表示された **ウェブアプリの URL**（`https://script.google.com/macros/s/.../exec`）を控える。
 7. **Thinktank に登録する**:
-   - Thinktank の `Thinktank > 設定 > Google Workspace 連携（GAS）` に URL と合言葉を入力し、「接続テスト」→「保存」を押す。
+   - Thinktank の `Thinktank > 設定 > GAS > GOOGLE WORKSPACE連携` に URL と合言葉を入力し、「接続テスト」→「保存」を押す。
 
 ---
 
