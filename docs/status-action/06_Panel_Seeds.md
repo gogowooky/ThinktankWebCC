@@ -27,7 +27,7 @@ description:    Think一覧のカーソルを1行後に移動する
 　　Action は Ctrl+N / Ctrl+P に割当てました（docs\DefaultShortcut.md）。
 　　行番号0（カーソル未表示）からの移動は、PrevLine/NextLineとも1行目へ移動します。
 ## Status：　260917　SeedsPanel.Area.OpenWidth
-key:の意味はThinktankPanel.Area.OpenWidthと同じ
+keyの意味はThinktankPanel.Area.OpenWidthと同じ
 description:    SeedsパネルOpen時の幅
 key:            SeedsPanel.Area.OpenWidth
 ## Status：　260619　SeedsPanel.Area.IsOpen

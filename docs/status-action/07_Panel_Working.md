@@ -1,6 +1,6 @@
 # Panel Working ====================================================================================================
 ## Status：　261009　WorkingSettingPanel.Area.OpenWidth
-key:の意味はThinktankPanel.Area.OpenWidthと同じ
+keyの意味はThinktankPanel.Area.OpenWidthと同じ
 　（旧記載の WorkingPanel.Area.OpenWidth は未登録のIDだったため、実装上の StatusID であるこちらに統合しました）
 　Working設定パネル（WorkingSetting：垂直タブバー＋設定トレイ）を開いたときの幅のモードです。
 　実体は TTWorkingPanel.AreaWidthMode で、px は panelAreaWidth.ts が導出します。

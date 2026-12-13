@@ -30,6 +30,7 @@ description:    フォーカスパネルのエリアを段階的に閉じる
 　　- 注意：開閉ボタンはエリアを開くと閉ボタンに変わるため、ボタンからは OpenStepwise の2段目
 　　　（下位項目をすべて開く）に届きません。2段目はキー割当や TTActions.Execute から実行できます。
 　　- テスト：src\views\TTPanelAreaStepwise.test.ts
+
 ## Action：　260917　FocusedPanel.Area.IsOpen:Toggle
 エリアを開くときはFocusedPanel.Area.OpenWidth:Userの位置で開く
 description:    フォーカスパネルのエリア開閉をUser位置でトグルする
