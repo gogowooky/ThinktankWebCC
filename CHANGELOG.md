@@ -2,6 +2,14 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.41 docs: status-action 仕様の key 表記を整え、全体像と将来像の HTML 資料を追加
+
+- 日付: 2026-12-13
+
+- `docs/status-action/`（`04_Panel_Focused.md`〜`08_Panel_Harvest.md`）の説明文にあった `key:の意味` を `keyの意味` に改め、項目行（`key:`）と紛れないようにした。
+- Thinktank の構成図・4つのパネル・AI の手順書と道具・今後の開発順序を1ページにまとめた説明資料 `docs/261212/全体像と将来像.html` を追加。
+- あわせて直前の変更（Thinktank>設定の AIモデル・Default AI・モード切替の表記簡素化）を含む版を v2.7.41 とする。
+
 ### v2.7.40 feat: Working に「Skill設定」サブパネルを置き、TextEditor設定の「Skill」をそちらへ移す
 
 - 日付: 2026-12-12

@@ -1,6 +1,6 @@
 # Panel Harvest ====================================================================================================
 ## Status：　260917　HarvestPanel.Area.OpenWidth
-key:の意味はThinktankPanel.Area.OpenWidthと同じ
+keyの意味はThinktankPanel.Area.OpenWidthと同じ
 description:    HarvestパネルOpen時の幅
 key:            HarvestPanel.Area.OpenWidth
 type:           string

@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thinktank 全体像と将来像</title>
+<meta name="claude:search" content="デスクトップとWebで動く思考メモアプリの全体像を、構成図・表・流れ図でまとめた説明資料。データの置き場、4つのパネル、AIが手順書と道具で成果物を作るしくみ、安全の柵、今後の作る順番と未決の項目を1ページで見渡せる。小さめの文字で図表が中心のアーキテクチャ概観。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Noto+Serif+JP:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e4eaea);--mute:light-dark(#5b6466,#9aa7a9);
+--rule:light-dark(#d9dede,#2b3739);--soft:light-dark(#f2f6f6,#142023);--teal:light-dark(#0b5d63,#62bcc3);
+--tealbg:light-dark(#e3f0f0,#12302f);--todo:light-dark(#a8520a,#f0a35a);--todobg:light-dark(#fbeee2,#33240f);
+--band:light-dark(#0b5d63,#0f3a3d);--bandink:#f1f7f7}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:56px}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.6 "Noto Sans JP","Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,3vw,40px);padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Noto Serif JP","Yu Mincho",serif;font-weight:700;line-height:1.15;margin:0}
+h1{font-size:clamp(28px,4vw,42px)}
+h2{font-size:21px;margin-bottom:4px}
+h3{font-size:13.5px;margin:14px 0 6px}
+p{margin:4px 0 8px}
+.lede{max-width:70em;color:var(--mute);margin-top:8px}
+.sub{color:var(--mute);margin:0 0 14px}
+header.band{background:var(--band);color:var(--bandink);padding-bottom:18px}
+header .lede{color:#cfe3e3}
+.kpis{display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:16px}
+.kpis div{font-size:12px;color:#cfe3e3}
+.kpis b{display:block;font-size:24px;line-height:1.1;color:#fff;font-family:"Noto Serif JP",serif}
+nav.scroll{display:flex;gap:4px;padding:8px max(4vw,16px);border-bottom:1px solid var(--rule);background:var(--bg);position:sticky;top:0;z-index:5}
+nav a{flex:none;color:var(--ink);text-decoration:none;padding:6px 10px;border-radius:4px;font-size:12.5px}
+nav a:hover,nav a:focus-visible{background:var(--tealbg);color:var(--teal);outline:none}
+@media(max-width:900px){nav.scroll{position:static}}
+section{border-bottom:1px solid var(--rule)}
+section:nth-of-type(even){background:var(--soft)}
+.scroll,pre{overflow-x:auto}
+figure{margin:0}
+figcaption{color:var(--mute);font-size:12px;margin-top:6px}
+svg{display:block;width:100%;height:auto}
+.wide{min-width:960px}
+svg text{fill:currentColor;font-size:12px;font-family:"Noto Sans JP",sans-serif}
+svg .t{font-weight:700;font-size:13px}
+svg .s{font-size:11px;fill:var(--mute)}
+svg .lab{font-size:11px;fill:var(--teal)}
+svg .box{fill:var(--bg);stroke:currentColor;stroke-width:1}
+svg .key{fill:var(--tealbg);stroke:var(--teal);stroke-width:1.6}
+svg .grp{fill:none;stroke:var(--rule);stroke-width:1.2}
+svg .grp2{fill:var(--soft);stroke:var(--rule)}
+svg .ln{stroke:currentColor;stroke-width:1.2;fill:none}
+svg .dl{stroke:var(--teal);stroke-width:1.4;fill:none;stroke-dasharray:5 4}
+table{border-collapse:collapse;width:100%;font-size:12px;background:var(--bg)}
+th,td{border-bottom:1px solid var(--rule);padding:5px 8px;text-align:left;vertical-align:top}
+th{font-weight:700;background:var(--soft);white-space:nowrap}
+section:nth-of-type(even) th{background:var(--tealbg)}
+td code,p code,li code{font-size:11.5px;background:var(--soft);padding:0 3px;border-radius:3px}
+.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:22px}
+.g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.s1,.s2,.s3{display:inline-block;font-size:11px;line-height:1;padding:3px 6px;border-radius:3px;font-weight:700;white-space:nowrap}
+.s1{background:var(--tealbg);color:var(--teal)}
+.s2{background:var(--todobg);color:var(--todo)}
+.s3{border:1px dashed var(--mute);color:var(--mute);font-weight:500}
+.panels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media(max-width:760px){.panels{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pn{background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:10px 12px}
+.pn h4{margin:0;font-size:14px}
+.pn .role{color:var(--teal);font-weight:700;font-size:12px;margin:2px 0 6px}
+.pn ul{margin:0;padding-left:16px;font-size:12px}
+.pn dl{margin:8px 0 0;font-size:12px;border-top:1px solid var(--rule);padding-top:6px}
+.pn dt{color:var(--mute);font-size:11px}
+.pn dd{margin:0 0 4px}
+.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:0}
+.st{flex:1 1 150px;background:var(--bg);border:1px solid var(--rule);padding:8px 10px;position:relative;margin-right:14px;margin-bottom:8px;border-radius:4px}
+.st:not(:last-child)::after{content:"";position:absolute;right:-12px;top:50%;border:6px solid transparent;border-left-color:var(--teal);transform:translateY(-50%)}
+.st b{display:block;font-size:12.5px;margin-bottom:2px}
+.st small{display:block;color:var(--mute);font-size:11.5px;line-height:1.5}
+.bars{display:grid;gap:5px}
+.bar{display:grid;grid-template-columns:9.5em minmax(0,1fr) 5em;gap:8px;align-items:center;font-size:12px}
+.bar i{display:block;height:14px;background:var(--teal);border-radius:2px}
+.bar span:last-child{text-align:right;color:var(--mute);font-variant-numeric:tabular-nums}
+.bar em{font-style:normal;color:var(--mute);font-size:11px;display:block;line-height:1.3}
+.proj{font:12px/1.65 ui-monospace,Consolas,"BIZ UDGothic",monospace;background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:10px 12px;white-space:pre;margin:0}
+.proj b{color:var(--teal)}
+ol.road{list-style:none;margin:0;padding:0;counter-reset:r}
+ol.road li{display:grid;grid-template-columns:3.2em minmax(0,1fr);gap:8px;padding:6px 0;border-bottom:1px solid var(--rule);font-size:12px}
+ol.road li>span:first-child{text-align:center}
+.note{font-size:11.5px;color:var(--mute)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11.5px;color:var(--mute);margin:6px 0 12px}
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px}
+.cmp>div{background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:10px 12px}
+.cmp>div.on{border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
+.cmp h4{margin:0 0 6px;font-size:13px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;font-size:12px}
+.split div{border-radius:4px;padding:8px 10px}
+.split .ai{background:var(--todobg)}
+.split .tt{background:var(--tealbg)}
+.split h5{margin:0 0 4px;font-size:12px}
+.split ul{margin:0;padding-left:16px}
+@media(max-width:600px){table{font-size:12px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flow-root;border:0;padding:2px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+<div class="in">
+<h1>Thinktank 全体像と将来像</h1>
+<p class="lede">記録は Thinktank が持ち、進め方は AI に任せる。いまの開発（ブランチ <code style="background:#0f4c51;color:#fff">TTWebCC261207NoHarness</code>）は、アプリ内で AI の進行を管理する「ハーネス」をやめ、Thinktank の役目を <b style="color:#fff">記録を持つ・AI が読み書きできる範囲を守る・結果を見せる</b> の3つに絞る方向で進んでいる。2026-12-12 時点。</p>
+<div class="kpis">
+<div><b>v2.7.40</b>現在の版</div>
+<div><b>4</b>パネル</div>
+<div><b>8</b>Think の種別</div>
+<div><b>21</b>AI が使える道具（MCP）</div>
+<div><b>D1–D25</b>NoHarness 方針の決定</div>
+<div><b>約 5.8 万行</b>テストを除くコード</div>
+</div>
+</div>
+</header>
+
+<nav class="scroll" aria-label="章">
+<a href="#arch">構成</a><a href="#modes">運用モード</a><a href="#panels">画面</a><a href="#data">データ</a><a href="#ai">AI のしくみ</a><a href="#fence">安全の柵</a><a href="#shift">方向転換</a><a href="#future">将来像</a><a href="#code">コード地図</a><a href="#history">歩み</a>
+</nav>
+
+<!-- ============ 構成 ============ -->
+<section class="band" id="arch"><div class="in">
+<h2>正本は Firestore、AI は PC の上で動く</h2>
+<p class="sub">Think の本文は Firestore、外部資料は Google Drive、PC の <code>.md</code> は復旧用。AI CLI は PC 版の中からだけ起動し、Web 版は Firestore 経由の暗号化した中継で PC の AI を借りる。</p>
+<figure>
+<div class="scroll">
+<svg class="wide" viewBox="0 0 1160 540" role="img" aria-label="Web版とPC版がFirestore正本を共有し、PC版のメインプロセスがAI CLIとMCPの道具を仲立ちする構成図">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+<marker id="at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--teal)"/></marker></defs>
+
+<!-- top row -->
+<rect class="box" x="20" y="20" width="220" height="90" rx="6"/>
+<text class="t" x="34" y="44">Web 版（ブラウザ・スマホ）</text>
+<text x="34" y="64">Firebase Hosting で配信</text>
+<text class="s" x="34" y="82">PC連携ON時だけ PC の AI を使う</text>
+<text class="s" x="34" y="98">（Device ID・Pairing Secret）</text>
+
+<rect class="key" x="330" y="20" width="320" height="100" rx="6"/>
+<text class="t" x="346" y="44">Firestore（Think の正本）</text>
+<text x="346" y="64">users/{uid}/vaults/{vaultId}/thinks/{id}</text>
+<text class="s" x="346" y="82">削除は tombstone・同時編集は updateTime で検出</text>
+<text class="s" x="346" y="98">1 MiB 近い Think は payloadParts に分割</text>
+<text class="s" x="346" y="114">PC連携の依頼・応答（AES-256-GCM）も置く</text>
+
+<rect class="box" x="740" y="20" width="180" height="90" rx="6"/>
+<text class="t" x="754" y="44">Google Drive</text>
+<text x="754" y="64">外部資料</text>
+<text class="s" x="754" y="82">PDF・画像・Office 文書</text>
+
+<rect class="box" x="960" y="20" width="180" height="90" rx="6"/>
+<text class="t" x="974" y="44">きなこ</text>
+<text x="974" y="64">クラウド側の AI</text>
+<text class="s" x="974" y="82">MCP の入口から Vault を使う</text>
+
+<path class="ln" d="M240 65H326" marker-end="url(#ar)" marker-start="url(#ar)"/>
+<text class="lab" x="250" y="58">直接読み書き</text>
+<path class="ln" d="M650 65H736" marker-end="url(#ar)"/>
+<text class="lab" x="658" y="58">リンクだけ持つ</text>
+
+<!-- PC box -->
+<rect class="grp" x="20" y="160" width="790" height="365" rx="8"/>
+<text class="t" x="34" y="182">PC 版（Electron）</text>
+
+<rect class="box" x="40" y="205" width="190" height="105" rx="6"/>
+<text class="t" x="54" y="228">画面（React）</text>
+<text x="54" y="248">4 パネル・TextEditor</text>
+<text x="54" y="266">DataGrid・HtmlMedia</text>
+<text class="s" x="54" y="286">Web 版と同じコード</text>
+<text class="s" x="54" y="302">一覧は IndexedDB から先に表示</text>
+
+<rect class="box" x="246" y="236" width="80" height="44" rx="6"/>
+<text class="t" x="262" y="256">preload</text>
+<text class="s" x="268" y="272">IPC</text>
+<path class="ln" d="M230 258H244M326 258H346" marker-end="url(#ar)"/>
+
+<rect class="grp2" x="350" y="195" width="445" height="315" rx="6"/>
+<text class="s" x="362" y="212">メインプロセス（electron/*.cjs、CJS 固定）</text>
+
+<rect class="box" x="362" y="222" width="190" height="64" rx="6"/>
+<text class="t" x="376" y="244">relayAgent</text>
+<text class="s" x="376" y="262">PC連携の依頼を受けて実行</text>
+<text class="s" x="376" y="277">queued→running を取った分だけ</text>
+
+<rect class="box" x="590" y="222" width="190" height="64" rx="6"/>
+<text class="t" x="604" y="244">aiCliRunner</text>
+<text class="s" x="604" y="262">AI CLI を起動・中断・時間切れ</text>
+<text class="s" x="604" y="277">道具は Thinktank の MCP だけ</text>
+<path class="ln" d="M552 254H586" marker-end="url(#ar)"/>
+
+<rect class="box" x="362" y="312" width="190" height="74" rx="6"/>
+<text class="t" x="376" y="334">VaultEngine</text>
+<text class="s" x="376" y="352">.md バックアップ・ローカル索引</text>
+<text class="s" x="376" y="367">スナップショット・ゴミ箱</text>
+<text class="s" x="376" y="381">electron/vault/*.cjs</text>
+
+<rect class="key" x="590" y="312" width="190" height="74" rx="6"/>
+<text class="t" x="604" y="334">mcpBridge</text>
+<text class="s" x="604" y="352">書き込み範囲の柵（writableIds）</text>
+<text class="s" x="604" y="367">書き換え前にスナップショット</text>
+<text class="s" x="604" y="381">外部の道具を呼ぶ</text>
+<path class="ln" d="M588 349H556" marker-end="url(#ar)"/>
+
+<rect class="box" x="362" y="420" width="418" height="70" rx="6"/>
+<text class="t" x="376" y="442">mcpHttpServer（POST /mcp）</text>
+<text class="s" x="376" y="460">きなこ向けの唯一の HTTP 入口。既定 OFF・127.0.0.1 のみ</text>
+<text class="s" x="376" y="476">PC ごとの Bearer トークン・ローカル運用モードでは起動しない</text>
+<path class="ln" d="M685 418V390" marker-end="url(#ar)"/>
+
+<rect class="box" x="40" y="400" width="190" height="105" rx="6"/>
+<text class="t" x="54" y="422">ローカルフォルダ</text>
+<text x="54" y="442">thinks/ の .md</text>
+<text class="s" x="54" y="462">ふだん: 復旧用バックアップ</text>
+<text class="s" x="54" y="478">ローカル運用モード: 正本</text>
+<text class="s" x="54" y="494">snapshots/・trash/・system/</text>
+<path class="ln" d="M360 360L234 430" marker-end="url(#ar)"/>
+<text class="lab" x="262" y="384">保存のあとに</text>
+<text class="lab" x="262" y="398">書く（best-effort）</text>
+
+<!-- Firestore links -->
+<path class="ln" d="M390 122L160 203" marker-end="url(#ar)" marker-start="url(#ar)"/>
+<text class="lab" x="200" y="150">正本の読み書き</text>
+<path class="dl" d="M470 122V218" marker-end="url(#at)" marker-start="url(#at)"/>
+<text class="lab" x="478" y="160">PC連携 ON：暗号化した</text>
+<text class="lab" x="478" y="174">依頼・応答をリスナーで受ける</text>
+
+<!-- right column -->
+<rect class="box" x="840" y="205" width="300" height="70" rx="6"/>
+<text class="t" x="854" y="228">AI CLI（ローカル）</text>
+<text x="854" y="248">Claude Code・Codex・Antigravity（agy）</text>
+<text class="s" x="854" y="266">自分のループで仕事を進める</text>
+<path class="ln" d="M780 246H836" marker-end="url(#ar)"/>
+<text class="lab" x="790" y="240">起動</text>
+<path class="ln" d="M870 277L784 330" marker-end="url(#ar)"/>
+<text class="lab" x="836" y="312">MCP の道具を呼ぶ</text>
+
+<rect class="grp2" x="840" y="330" width="300" height="160" rx="6"/>
+<text class="t" x="854" y="352">外部の道具（mcpBridge から）</text>
+<text x="854" y="376">Google Workspace（GAS 経由）</text>
+<text class="s" x="866" y="392">Gmail・Calendar・Tasks・Drive</text>
+<text x="854" y="416">NotebookLM（nlm コマンド）</text>
+<text class="s" x="866" y="432">一覧・作成・ソース追加・生成</text>
+<text x="854" y="456">Web ページ（net.fetch）</text>
+<text class="s" x="866" y="472">人が作った link ファイルの先だけ</text>
+<path class="ln" d="M780 372H836" marker-end="url(#ar)"/>
+
+<path class="ln" d="M1050 112V180H800V455H784" marker-end="url(#ar)"/>
+<text class="lab" x="1058" y="150">POST /mcp（既定 OFF）</text>
+</svg>
+</div>
+<figcaption>強調の枠は「正本」と「柵」。破線は PC連携を ON にしたときだけ使う経路。</figcaption>
+</figure>
+</div></section>
+
+<!-- ============ 運用モード ============ -->
+<section class="band" id="modes"><div class="in">
+<h2>同じアプリを3つの形で使う</h2>
+<p class="sub">PC 版の運用モードは起動時に1度だけ決まり、切り替えは再起動で反映する。保存先が混ざらないよう、モードが変わると画面のキャッシュを消してから読み込む。</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>項目</th><th>PC 版・Firestore で使う（既定）</th><th>Web 版</th><th>PC 版・ローカル運用モード</th></tr></thead>
+<tbody>
+<tr><td>Think の正本</td><td>Firestore</td><td>Firestore（直接接続）</td><td>ThinkファイルFolder の <code>.md</code></td></tr>
+<tr><td>ローカルの <code>.md</code></td><td>復旧用バックアップ（保存成功のあと）</td><td>なし</td><td>正本（一時ファイル→置き換えで保存）</td></tr>
+<tr><td>AI CLI</td><td>自分の PC で実行</td><td>PC連携 ON のとき PC のものを借りる</td><td>自分の PC で実行</td></tr>
+<tr><td>Firebase・Drive</td><td>使う</td><td>使う</td><td>接続しない（設定も出さない）</td></tr>
+<tr><td>PC連携・きなこの入口</td><td>使える（既定 OFF）</td><td>接続側（client）</td><td>起動しない</td></tr>
+<tr><td>スナップショット</td><td>Firestore</td><td>Firestore</td><td><code>snapshots/&lt;id&gt;/</code>（同じ契約）</td></tr>
+<tr><td>向いている使い方</td><td>ふだん使い・複数端末</td><td>スマホ・外出先</td><td>Firebase を使わない・Dropbox 等の同期フォルダ</td></tr>
+</tbody></table>
+</div>
+<p class="note">モード間の移行（Firestore⇄ローカル）は「updatedAt の新しい方を残し、負けた版を trash/ に退避」。同時編集の衝突そのものはローカル運用では扱わず、ファイルが消えないことだけを守る。</p>
+</div></section>
+
+<!-- ============ 画面 ============ -->
+<section class="band" id="panels"><div class="in">
+<h2>4つのパネルは project の一生に沿って並ぶ</h2>
+<p class="sub">Seeds で project を始め（Start）、Working でファイルを直し、Harvest で終える（Goal）。Working・Harvest は Seeds でロードしている project に従う。AIChat はパネルごとに「読める範囲」が違う（D5）。</p>
+<div class="panels">
+<div class="pn"><h4>Thinktank</h4><div class="role">Vault 全体を扱う</div>
+<ul><li>一覧・検索・フィルタ</li><li>root project（タイトル「Thinktank」）</li><li>サブパネル: project・AIView・AIChat・Think一覧</li></ul>
+<dl><dt>AIChat が読める範囲</dt><dd>Vault 全体</dd><dt>前提として渡す</dt><dd>全体を運用する project</dd></dl></div>
+<div class="pn"><h4>Seeds</h4><div class="role">project を始める（Start）</div>
+<ul><li>材料を D&amp;D で集める</li><li>ほかの project のファイルは自動で <code># 参照</code> へ</li><li>project の外は探さない（D12）</li></ul>
+<dl><dt>AIChat が読める範囲</dt><dd>project の材料（<code># 対象</code>・<code># 参照</code>）</dd><dt>パネルが持つ操作</dt><dd>足りない情報を示す。足すのは人</dd></dl></div>
+<div class="pn"><h4>Working</h4><div class="role">ファイルを開いて見る・直す</div>
+<ul><li>Pane（ファイルごと）を並べて入れ替え</li><li>リボン: 版の保存・比較・戻し（20件）</li><li>Skill の Pane:「この Skill を実行」</li><li>設定: AIView・AIChat・TextEditor・Skill</li></ul>
+<dl><dt>AIChat が読める範囲</dt><dd>Pane で開いているファイルだけ</dd><dt>Pane 内の AIChat</dt><dd>Vault は読めない。Gemini Notebook など Web の AI も選べる</dd></dl></div>
+<div class="pn"><h4>Harvest</h4><div class="role">project を終える（Goal）</div>
+<ul><li>振り返り</li><li>継続・完了・中止の意思決定（D7）</li><li>選んだ結果はアプリが <code># 状態</code> に書く</li></ul>
+<dl><dt>AIChat が読める範囲</dt><dd>Seeds と同じ ＋ project の chat（読むだけ）</dd><dt>パネルが持つ操作</dt><dd>判断材料のまとめ・状態変更のボタン <span class="s2">未</span></dd></dl></div>
+</div>
+<p class="note">「読める範囲」は今は依頼文の上の約束で、仕組みで絞れているのは書き込みだけ。読める範囲を MCP で絞るのは D10 <span class="s2">未</span>。画面の状態と操作の仕様は <code>docs/status-action/</code>（01〜20 の領域別ファイル、起動時に読み込む）。</p>
+</div></section>
+
+<!-- ============ データ ============ -->
+<section class="band" id="data"><div class="in">
+<h2>Vault は8種類の Think と、それを束ねる project でできている</h2>
+<p class="sub">1件の Think ＝ Thinkファイル。project ファイルの見出しに参照タグ（<code>[種別:ID]</code>）を書くことで束ねる。</p>
+<div class="g2">
+<div>
+<h3>Think の種別</h3>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>種別</th><th>表すもの</th><th>画面での表示</th><th>AI が作る</th></tr></thead>
+<tbody>
+<tr><td><b>memo</b></td><td>意味（文章）: 考え・経緯・調査の報告</td><td>TextEditor</td><td>○</td></tr>
+<tr><td><b>table</b></td><td>対応構造（行と列）: 一覧・比較・関係者</td><td>DataGrid</td><td>○</td></tr>
+<tr><td><b>html</b></td><td>視覚（配置・図）: 1枚の要約・関係図</td><td>HtmlMedia</td><td>○</td></tr>
+<tr><td><b>project</b></td><td>束ね役: 対象・状態・AI の設定</td><td>TextEditor</td><td>─</td></tr>
+<tr><td><b>chat</b></td><td>AI との対話の記録</td><td>ChatMedia</td><td>─</td></tr>
+<tr><td><b>links</b></td><td>URL・Drive・Gmail・Notebook などへのリンク</td><td>LinkTargetMedia</td><td>Notebook 作成時</td></tr>
+<tr><td><b>skill</b></td><td>AI に渡す手順書（SKILL.md のまま）</td><td>TextEditor</td><td>─</td></tr>
+<tr><td><b>aiview</b></td><td>AIWork: AI の要約。今後は AI 機能の設定の置き場（D3）</td><td>読み取り専用</td><td>要約</td></tr>
+</tbody></table>
+</div>
+<p class="note">memo・table・html の使い分けは D4。3つを参照タグでつなぐ（table の行から memo など）のは <span class="s3">案</span>。</p>
+</div>
+<div>
+<h3>project ファイルの中身</h3>
+<pre class="proj">メールのまとめ                      <span class="note">← タイトル</span>
+==============================
+<b># 見通し</b>   テーマ                  <span class="note">ビジョン〜アクション</span>
+<b># 状態</b>     進行中                  <span class="note">未着手・進行中・待機・保留・完了・中止…</span>
+<b># 対象</b>     [memo:…]: 現状          <span class="note">ここに載る＝所属（1つだけ）</span>
+           [table:…]: 関係者
+<b># 参照</b>     [memo:…]: 共通辞書      <span class="note">使うだけ。所属は移らない</span>
+<b># 条件</b>     …                       <span class="note">AI に前提として渡す</span>
+<b># setting</b>  AI: claude              <span class="note">アプリだけが読む</span>
+           定刻: 毎日 08:00 [skill:…]
+<b># AIまとめ</b> [aiview:…]              <span class="note">要約の書き込み先</span>
+<b># AIView</b>   [chat:…]                <span class="note">この project の会話</span></pre>
+<h3>所属のきまり</h3>
+<figure>
+<svg viewBox="0 0 520 150" role="img" aria-label="Thinkの所属は対象に載せた1つのprojectだけで、ほかのprojectからは参照で使う">
+<defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+<marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--teal)"/></marker></defs>
+<rect class="box" x="10" y="15" width="150" height="50" rx="5"/><text class="t" x="24" y="37">project A</text><text class="s" x="24" y="54"># 対象 に載せる</text>
+<rect class="box" x="10" y="88" width="150" height="50" rx="5"/><text class="t" x="24" y="110">project B</text><text class="s" x="24" y="127"># 参照 に載せる</text>
+<rect class="key" x="300" y="50" width="200" height="54" rx="5"/><text class="t" x="314" y="72">Think（memo など）</text><text class="s" x="314" y="90">parentProjectid ＝ A</text>
+<path class="ln" d="M160 40L296 68" marker-end="url(#a2)"/><text class="lab" x="196" y="44">所属（1つだけ）</text>
+<path class="dl" d="M160 113L296 88" marker-end="url(#a3)"/><text class="lab" x="196" y="122">使うだけ</text>
+</svg>
+<figcaption>最初に組み込んだ project が親になり、別の project に載せても置き換わらない（D19）。開くときに所属を確かめるのは D17 <span class="s2">未</span>。</figcaption>
+</figure>
+</div>
+</div>
+</div></section>
+
+<!-- ============ AI ============ -->
+<section class="band" id="ai"><div class="in">
+<h2>AI は「Skill の手順 × 道具」で成果物を作る</h2>
+<p class="sub">4つの目標（D21）はすべて同じ形に収まるので、進行を制御するハーネスは要らない。</p>
+<div class="flow">
+<div class="st"><b>1. 起動</b><small>定刻（<code># setting</code>）<span class="s1">済</span><br>今すぐ（Skill の Pane）<span class="s1">済</span><br>AIChat から <span class="s2">未</span></small></div>
+<div class="st"><b>2. Skill（手順書）</b><small>Think の種別 skill。タイトル・description・手順を AI に渡す <span class="s1">済</span></small></div>
+<div class="st"><b>3. AI CLI</b><small>自分のループで進める。使える道具は Thinktank の MCP だけ</small></div>
+<div class="st"><b>4. 道具（MCP）</b><small>Vault・Gmail・カレンダー・Drive・Web・Notebook</small></div>
+<div class="st"><b>5. 成果物</b><small>memo・table・html を作る／直す。直す前の版を自動で残す <span class="s1">済</span></small></div>
+<div class="st"><b>6. 置き場と表示</b><small>project の <code># 対象</code>（AIChat 由来の自動追加 <span class="s2">未</span>）・AIView に表示 <span class="s2">未</span></small></div>
+</div>
+
+<div class="g2" style="margin-top:14px">
+<div>
+<h3>4つの目標</h3>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>目標</th><th>始まり</th><th>使う道具</th><th>結果が出る場所</th></tr></thead>
+<tbody>
+<tr><td><b>メールのまとめ</b></td><td>定刻</td><td>Gmail（1回50件・本文1.2万字まで）</td><td>memo（現状）・table（関係者）</td></tr>
+<tr><td><b>今日の予定と準備</b></td><td>毎朝の定刻</td><td>カレンダー・Gmail・Vault</td><td>今日の html 1枚</td></tr>
+<tr><td><b>サイトの更新</b></td><td>定刻</td><td>Web ページを読む（link ファイルごと）</td><td>ページの写し ＋ 増えた行を清書した memo</td></tr>
+<tr><td><b>Gemini Notebook</b></td><td>定刻・今すぐ</td><td>Notebook の道具（nlm）</td><td>NotebookLM の中の生成物と <code>[gnb:ID]</code></td></tr>
+</tbody></table>
+</div>
+<p class="note">道具は4つとも揃った（D22 の1〜4番目 <span class="s1">済</span>）。実際の AI CLI での通し試験はまだ（次の作業）。</p>
+</div>
+<div>
+<h3>AI が使える道具（21個）</h3>
+<div class="bars">
+<div class="bar"><span>Vault</span><i style="width:100%"></i><span>8</span></div>
+<div class="bar"><span><em>search・get_record・list_meta・create_think・update_think・get_project_context・add_promotion_candidate(s)</em></span><span></span><span></span></div>
+<div class="bar"><span>Google（GAS）</span><i style="width:87.5%"></i><span>7</span></div>
+<div class="bar"><span><em>gmail_search・gmail_read・calendar_events・tasks_list・drive_search・drive_read・drive_write</em></span><span></span><span></span></div>
+<div class="bar"><span>Notebook（nlm）</span><i style="width:62.5%"></i><span>5</span></div>
+<div class="bar"><span><em>list・get・create・add_source・generate（削除・共有は置かない）</em></span><span></span><span></span></div>
+<div class="bar"><span>Web ページ</span><i style="width:12.5%"></i><span>1</span></div>
+<div class="bar"><span><em>web_read_page（引数は link ファイルの ID だけ）</em></span><span></span><span></span></div>
+</div>
+<p class="note">定義は <code>shared/mcp/toolDefinitions.ts</code>。名前の先頭はすべて <code>thinktank_</code>。</p>
+</div>
+</div>
+</div></section>
+
+<!-- ============ 柵 ============ -->
+<section class="band" id="fence"><div class="in">
+<h2>AI に任せるぶん、柵はアプリが持つ</h2>
+<p class="sub">「お願い」ではなく仕組みで守る（D10）。どの経路（AIChat・Skill・PC連携・きなこ）から書き換えても、MCP の <code>thinktank_update_think</code> を必ず通る。</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>柵</th><th>何を防ぐか</th><th>しくみ</th><th>状態</th></tr></thead>
+<tbody>
+<tr><td>書き込み範囲</td><td>対象外のファイルの書き換え</td><td><code>writableIds</code>・<code>allowCreate</code>（mcpBridge）</td><td><span class="s1">済</span></td></tr>
+<tr><td>書き換え前の版</td><td>AI の書き換えで内容を失う</td><td>書く直前にスナップショット。1件20版まで、最古は起点として残す（D16・D18）</td><td><span class="s1">済</span></td></tr>
+<tr><td>定刻の実行</td><td>人が見ていない間の書き換え</td><td>新しいファイルを作ることだけ許す</td><td><span class="s1">済</span></td></tr>
+<tr><td>外へ送る URL</td><td>Vault の内容を URL に載せて第三者へ送る</td><td>Web・Notebook の URL は人が作った link ファイルの ID でだけ受ける（D25）</td><td><span class="s1">済</span></td></tr>
+<tr><td>AI CLI の道具</td><td>AI が勝手に Web や PC を触る</td><td>起動時に道具を Thinktank の MCP だけに絞る</td><td><span class="s1">済</span></td></tr>
+<tr><td>読める範囲</td><td>パネルの範囲を超えた読み取り</td><td>MCP に読める ID の一覧を渡し、取得・検索・一覧を絞る（D10）</td><td><span class="s2">未</span></td></tr>
+<tr><td>project の状態</td><td>AI が継続・完了・中止を決める</td><td>人がボタンで選び、アプリが <code># 状態</code> に書く（D7）</td><td><span class="s2">未</span></td></tr>
+</tbody></table>
+</div>
+<p class="note">注意（方針 §3.1）: AI CLI 自身のファイル操作で、PC の <code>.md</code> バックアップを読める可能性がある。実行場所と許可の設定も確かめる必要がある。</p>
+</div></section>
+
+<!-- ============ 方向転換 ============ -->
+<section class="band" id="shift"><div class="in">
+<h2>2026-12-07、ハーネスをやめて案③へ</h2>
+<p class="sub">「変わりやすい部分は AI 側に、変わりにくい部分は Thinktank に」という仕分け（<code>docs/261207/AI機能の方向性_比較検討.md</code>）。</p>
+<div class="cmp">
+<div><h4>① ハーネスを Thinktank に実装（〜12/06）</h4>
+<p>アプリが文脈を組み立て、AI CLI を1回ずつ呼び、応答 JSON を読んで次を決める。1回の開始で最大5ターン。</p>
+<p class="note"><code>src/services/harness/</code> に約3,400行（テスト除く）が残っている。外す順番は未決。</p></div>
+<div><h4>② 全部を AI に委譲</h4>
+<p>AI CLI が計画から記録まで持つ。Thinktank は表示だけ。</p>
+<p class="note">AI を替えると状態が引き継げない・柵が AI 側の設定次第になる、で不採用。</p></div>
+<div class="on"><h4>③ 採用: ② ＋ 正本と柵は Thinktank</h4>
+<p>AI CLI が自分のループで進め、状態は MCP 経由で Thinktank に読み書きする。</p>
+<p class="note">ハーネスを「アプリ内のエンジン」から「Thinktank と AI の間の契約（MCP の道具と書式）」に変える。</p></div>
+</div>
+<div class="split" style="margin-top:12px">
+<div class="ai"><h5>AI 側へ（変わりやすい）</h5><ul><li>進行の制御（ループ・分担・検証・指示文・応答の形）</li><li>文脈の選び方（必要な分を MCP で読む）</li></ul></div>
+<div class="tt"><h5>Thinktank に残す（変わりにくい）</h5><ul><li>記録の書式・柵・承認・計測</li><li>起動（定刻）・表示（memo・table・html・版の比較）</li></ul></div>
+</div>
+<p class="note">③ を見直す条件（比較検討 §7）: PC連携なしの Web 版で自動実行したい／弱いモデル・ローカルモデルで動かす／手順の再現性を成果物の質より優先する。</p>
+</div></section>
+
+<!-- ============ 将来像 ============ -->
+<section class="band" id="future"><div class="in">
+<h2>次は「読める範囲 → ハーネスなしの AIChat → AIView」の順</h2>
+<p class="sub">方針の文書が推す順番（§12）。<span class="s1">済</span> 実装済み　<span class="s2">未</span> 決めたがまだ作っていない　<span class="s3">案</span> まだ決めていない</p>
+<div class="g2">
+<div>
+<h3>作る順番</h3>
+<ol class="road">
+<li><span><span class="s1">済</span></span><span><b>skill 種別</b> と SKILL.md の読み込み・書き出し（v2.7.32）</span></li>
+<li><span><span class="s1">済</span></span><span><b>定刻の起動をハーネスから切り離す</b>（v2.7.33）</span></li>
+<li><span><span class="s1">済</span></span><span><b>Web ページを読む道具</b>（v2.7.36）</span></li>
+<li><span><span class="s1">済</span></span><span><b>Notebook を操作する道具</b>（v2.7.38）・<b>書き換え前のスナップショット</b>（v2.7.39）</span></li>
+<li><span><span class="s2">次</span></span><span><b>実際の AI CLI で4つの目標を試して直す</b>。サイトの更新・朝の準備・Notebook を利用者の PC で通す</span></li>
+<li><span><span class="s2">未</span></span><span><b>D10 読める範囲を MCP で絞る</b>。search・get_record・list_meta の結果をパネルの範囲に限る</span></li>
+<li><span><span class="s2">未</span></span><span><b>ハーネスなしの AIChat</b>。今のパネルの AIChat は HarnessLoop を通っている</span></li>
+<li><span><span class="s2">未</span></span><span><b>D8 AIView に memo・table・html を出す</b>（種類に合わせて表示を切り替える）</span></li>
+<li><span><span class="s2">未</span></span><span>D15 AIChat が作ったファイルを project の <code># 対象</code> へ自動で加える／D17 開くときに所属を確かめる／D7 Harvest の状態変更ボタン</span></li>
+<li><span><span class="s3">案</span></span><span><b>ハーネスのコードを外す</b>（<code>src/services/harness/</code>・<code># 状態</code>「進行中」で動き出す結びつき）。順番は未決</span></li>
+</ol>
+</div>
+<div>
+<h3>まだ決めていないこと</h3>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>問い</th><th>いま挙がっている案</th></tr></thead>
+<tbody>
+<tr><td>AIChat で Skill をどう選ぶか</td><td>依頼文に <code>[skill:ID]</code>／一覧から選ぶ／説明を渡して AI に選ばせる</td></tr>
+<tr><td>AIView に複数のファイルがあるとき何を出すか</td><td>最新を出す／一覧から選ぶ</td></tr>
+<tr><td>開くときに確かめた所属を何に使うか</td><td>chat なら作ったファイルの行き先。それ以外は Working の前提 project をファイルの所属に合わせるか</td></tr>
+<tr><td>AIWork（aiview）を設定の置き場に残すか</td><td>skill 種別ができたので、D3 を残すかを決め直す</td></tr>
+<tr><td>AIWork の設定の書式</td><td>1つの AIWork ＝ 1つの AI 機能の設定（役割・依頼の仕方・使う AI・出力の形）</td></tr>
+<tr><td>ハーネスのコードを外す順番</td><td>─</td></tr>
+</tbody></table>
+</div>
+<h3>分かっている問題</h3>
+<table class="stack">
+<thead><tr><th>問題</th><th>影響</th></tr></thead>
+<tbody>
+<tr><td>2台の PC で同時に開くと、同じ定刻に2回実行されることがある</td><td>成果物が重なる</td></tr>
+<tr><td>定刻の行の時刻が読めなくても警告が出ない</td><td>動かないことに気づきにくい</td></tr>
+<tr><td>payloadParts の古い版が消えずに増える可能性（未確認）</td><td>Firestore の容量</td></tr>
+<tr><td>JavaScript で後から描くページは読めない</td><td>サイトの更新の対象が限られる</td></tr>
+<tr><td>Notebook の道具は nlm（非公開の仕組み）に頼る（D23）</td><td>NotebookLM 側の変更で壊れうる</td></tr>
+</tbody></table>
+</div>
+</div>
+
+<h3 style="margin-top:22px">もっと先の構想（コンセプト時点の案。決定ではない）</h3>
+<p class="note" style="margin-top:0">目的は「日々の興味を持続・深化させ、別方向へ目を向けるきっかけを作る」こと。土台は信頼できる自分メモアプリで、その上に3本の柱を AI を共通のエンジンとして載せる、という構想がある。パネル名は構想時の旧名を今の名前に読み替えた。</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>柱</th><th>構想の中身</th><th>いまあるもの</th><th>差</th></tr></thead>
+<tbody>
+<tr><td><b>追体験</b><br><span class="note">束ね × 振り返り</span></td><td>Think ごとの更新履歴と、まとまりごとの期間ダイジェストを時系列のタイムラインで見る</td><td>Think ごとの版（20件）と版の比較・戻し</td><td>期間のダイジェスト・タイムライン表示は無い。最大の差</td></tr>
+<tr><td><b>再アクセス</b></td><td>Think 間の「近さ」をグラフで見せ、切り替えられる近さの物差し（意味・作業日時・文書内リンク）で再浮上させる</td><td>Working に GraphMedia がある</td><td>構想どおりの物差しの切り替えかは、この資料では確かめていない</td></tr>
+<tr><td><b>思考補完</b></td><td>聞いたときだけ、AI が自分の見解・過去メモの解釈・ネットの情報を控えめに差し出す</td><td>パネルごとの AIChat、Skill と道具</td><td>ハーネスなしの AIChat ができてから組み込む余地</td></tr>
+</tbody></table>
+</div>
+</div></section>
+
+<!-- ============ コード ============ -->
+<section class="band" id="code"><div class="in">
+<h2>コードの半分は画面、AI の窓口は electron と shared</h2>
+<p class="sub">テストを除いた行数（.ts・.tsx・.cjs）。1ファイルが500行を超えたら役割ごとに分けるのが決まり。</p>
+<div class="g2">
+<div class="bars" id="codebars"></div>
+<div>
+<table class="stack">
+<thead><tr><th>置き場</th><th>役割</th></tr></thead>
+<tbody>
+<tr><td><code>src/components/</code></td><td>パネルごとのフォルダ（Panel・Area・Ribbon・MenuRibbon ＋ 同名 CSS）。AiPanels・ThoughtSupport も</td></tr>
+<tr><td><code>src/views/</code></td><td>アクション（<code>src/views/actions/</code>）と画面の状態</td></tr>
+<tr><td><code>src/services/</code></td><td>skill の実行・AI への依頼・版・ハーネス（外す予定）</td></tr>
+<tr><td><code>src/models/</code></td><td>TTVault（Store → Projects → Creation → Vault の継承）</td></tr>
+<tr><td><code>src/platform/</code></td><td>Firestore の読み書き（FirestoreStorageBackend など）</td></tr>
+<tr><td><code>electron/</code></td><td>main・ipc（窓口ごと）・aiCli・vault・mcpBridge・notebook・webPage・relayAgent</td></tr>
+<tr><td><code>shared/</code></td><td>画面と electron の両方で使う型・検証・MCP の処理（CJS 版を shared-dist に作る）</td></tr>
+<tr><td><code>e2e/</code></td><td>Electron をローカル運用モードで起動する画面の自動テスト</td></tr>
+</tbody></table>
+</div>
+</div>
+</div></section>
+
+<!-- ============ 歩み ============ -->
+<section class="band" id="history"><div class="in">
+<h2>9か月で約1,140コミット、秋から構成と AI の作り直しが続く</h2>
+<p class="sub">月ごとのコミット数（このリポジトリの git log）と、主なブランチ・設計の節目。</p>
+<div class="g2">
+<div class="bars" id="histbars"></div>
+<ol class="road">
+<li><span class="note">03-01</span><span>ThinktankWeb から分かれて ThinktankWebCC を始める</span></li>
+<li><span class="note">08</span><span>大規模レビュー（未保存データの損失・同時編集の上書き・テスト0 を課題に）</span></li>
+<li><span class="note">10-19</span><span>v2.6: Firestore を正本に、PC連携（E2EE 中継）へ。Express・Cloud Run を廃止</span></li>
+<li><span class="note">10-28</span><span>パネル名を Discuss → Working に改名（旧名の読み替えは残す）</span></li>
+<li><span class="note">10-30</span><span>project ファイル・link ファイルの仕様</span></li>
+<li><span class="note">11-03</span><span>ローカル運用モード</span></li>
+<li><span class="note">11-22</span><span>AI ハーネスの実装（Phase 0〜5）、相談から project を作る</span></li>
+<li><span class="note">12-07</span><span>ハーネス開発を中止し NoHarness ブランチへ（D1）</span></li>
+<li><span class="note">12-08〜12</span><span>skill 種別・定刻・Web・Notebook・書き換え前の版（v2.7.32〜v2.7.40）</span></li>
+</ol>
+</div>
+<p class="note">出典: <code>docs/261207/NoHarness開発方針.md</code>・<code>AI機能の全体像.md</code>・<code>AI機能の方向性_比較検討.md</code>・<code>docs/261019/</code>・<code>docs/261103/</code>・<code>docs/261030/</code>・CHANGELOG.md・コードの集計（2026-12-12）。</p>
+</div></section>
+
+<script>
+{
+const code=[["src/components",17525,"画面の部品"],["src/views",9229,"アクション"],["electron",8253,"メインプロセス"],["src/services",7670,"サービス"],["src/utils",5829,"書式・補助"],["shared",5332,"共通の型・MCP"],["src/platform",2287,"Firestore"],["src/models",1742,"Vault"],["e2e",401,"画面テスト"]];
+const mx=code[0][1];
+document.getElementById('codebars').innerHTML=code.map(([n,v,d])=>`<div class="bar"><span>${n}<em>${d}</em></span><i style="width:${(v/mx*100).toFixed(1)}%"></i><span>${v.toLocaleString()}</span></div>`).join('');
+const hist=[["2026-03",62],["2026-04",150],["2026-05",154],["2026-06",158],["2026-07",152],["2026-08",109],["2026-09",122],["2026-10",96],["2026-11",82],["2026-12",55]];
+const hm=Math.max(...hist.map(h=>h[1]));
+document.getElementById('histbars').innerHTML=hist.map(([m,v])=>`<div class="bar"><span>${m}${m==="2026-12"?"<em>12日まで</em>":""}</span><i style="width:${(v/hm*100).toFixed(1)}%"></i><span>${v}</span></div>`).join('');
+}
+</script>
+</body>
+</html>
