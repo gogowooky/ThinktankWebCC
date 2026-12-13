@@ -8,7 +8,6 @@ description:    Think一覧のカーソル位置のチェック状態をトグ�
 ## Status：　260714　ThinktankPanel.Filter.CursorPosID
 description:    Thinktank>Think一覧のカーソル位置のID
 key:            ThinktankPanel.Filter.CursorPosID
-current:        ''
 default:        ''
 type:           string
 candidates:      .*
@@ -17,7 +16,6 @@ candidates:      .*
 
 description:    Thinktank>Think一覧のカーソル位置
 key:            ThinktankPanel.Filter.CursorPos
-current:        0
 default:        0
 type:           string
 candidates:      .*
@@ -41,14 +39,12 @@ candidates:     (init|user|foredit)
 ## Status：　260619　ThinktankPanel.Area.IsOpen
 description:    左パネル表示
 key:            ThinktankPanel.Area.IsOpen
-current:        true
 default:        true
 type:           boolean
 candidates:     ^(true|false)$
 ## Status：　260613　ThinktankPanel.Mode.Name
 description:    左パネルモード
 key:            ThinktankPanel.Mode.Name
-current:        Filter
 default:        Filter
 type:           string
 candidates:     ^(Filter|Chat|Settings)$
@@ -62,7 +58,6 @@ candidates:     ^(Filter|Chat|Settings)$
 ## Status：　260711　ThinktankPanel.CurrentItem.ID
 description:    Thinktank>Think一覧のカーソル位置アイテムID
 key:            ThinktankPanel.CurrentItem.ID
-current:        ''
 default:        ''
 type:           string
 candidates:     ^\d{4}\-\d{2}\-\d{2}\-\d{6}$

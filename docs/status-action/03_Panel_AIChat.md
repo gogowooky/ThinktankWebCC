@@ -3,7 +3,6 @@
 Thinktank>設定>AIモデルで入力したモデル名（CSV）で、その1番目を送信に使う。既定は空（None）。
 description:    各パネルのAIChatがClaudeのときのモデルID（CSV。先頭が選択中）
 key:            AIChat.ModelNames.Claude
-current:        None
 default:        None
 type:           string
 candidates:     ^[^,]+(,[^,]+)*$
@@ -11,7 +10,6 @@ candidates:     ^[^,]+(,[^,]+)*$
 Thinktank>設定>AIモデルで入力したモデル名（CSV）で、その1番目を送信に使う。既定は空（None）。
 description:    各パネルのAIChatがOpenAIのときのモデルID（CSV。先頭が選択中）
 key:            AIChat.ModelNames.OpenAI
-current:        None
 default:        None
 type:           string
 candidates:     ^[^,]+(,[^,]+)*$
@@ -19,7 +17,6 @@ candidates:     ^[^,]+(,[^,]+)*$
 Thinktank>設定>AIモデルで入力したモデル名（CSV）で、その1番目を送信に使う。既定は空（None）。
 description:    各パネルのAIChatがGeminiのときのモデルID（CSV。先頭が選択中）
 key:            AIChat.ModelNames.Gemini
-current:        None
 default:        None
 type:           string
 candidates:     ^[^,]+(,[^,]+)*$
@@ -27,7 +24,6 @@ candidates:     ^[^,]+(,[^,]+)*$
 Thinktank>設定>AIモデルで入力したGemini NotebookのNotebook ID（CSV）で、その1番目を送信とリンクに使う。既定は空（None）。
 description:    各パネルのAIChatがGNBのときのNotebook ID（CSV。先頭が選択中）
 key:            AIChat.ModelNames.GNB
-current:        None
 default:        None
 type:           string
 candidates:     ^[^,]+(,[^,]+)*$
@@ -35,7 +31,6 @@ candidates:     ^[^,]+(,[^,]+)*$
 Thinktank>設定>AIモデルで入力したモデル名（CSV）で、その1番目を送信に使う。既定は空（None）。現時点でLocal AIは送信に使えない。
 description:    各パネルのAIChatがLocalのときのモデルID（CSV。先頭が選択中）
 key:            AIChat.ModelNames.Local
-current:        None
 default:        None
 type:           string
 candidates:     ^[^,]+(,[^,]+)*$
@@ -43,7 +38,6 @@ candidates:     ^[^,]+(,[^,]+)*$
 AIChatでは、Status変数 "AIChat.ModelNames.{本ModelName}" からモデル名を取得して API通信する。
 description:    ThinktankPanelのAIChatで用いるAIモデル名
 key:            ThinktankPanel.AIChat.ModelName
-current:        Claude
 default:        Claude
 type:           string
 candidates:     ^(Claude|OpenAI|Gemini|GNB|Local)$
@@ -51,7 +45,6 @@ candidates:     ^(Claude|OpenAI|Gemini|GNB|Local)$
 AIChatでは、Status変数 "AIChat.ModelNames.{本ModelName}" からモデル名を取得して API通信する。
 description:    SeedsPanelのAIChatで用いるAIモデル名
 key:            SeedsPanel.AIChat.ModelName
-current:        Claude
 default:        Claude
 type:           string
 candidates:     ^(Claude|OpenAI|Gemini|GNB|Local)$
@@ -59,7 +52,6 @@ candidates:     ^(Claude|OpenAI|Gemini|GNB|Local)$
 AIChatでは、Status変数 "AIChat.ModelNames.{本ModelName}" からモデル名を取得して API通信する。
 description:    WorkingSettingPanelのAIChatで用いるAIモデル名
 key:            WorkingSettingPanel.AIChat.ModelName
-current:        Claude
 default:        Claude
 type:           string
 candidates:     ^(Claude|OpenAI|Gemini|GNB|Local)$
@@ -67,7 +59,6 @@ candidates:     ^(Claude|OpenAI|Gemini|GNB|Local)$
 AIChatでは、Status変数 "AIChat.ModelNames.{本ModelName}" からモデル名を取得して API通信する。
 description:    WorkingPanelのAIChatで用いるAIモデル名
 key:            WorkingPanel.AIChat.ModelName
-current:        Claude
 default:        Claude
 type:           string
 candidates:     ^(Claude|OpenAI|Gemini|GNB|Local)$
@@ -75,7 +66,6 @@ candidates:     ^(Claude|OpenAI|Gemini|GNB|Local)$
 AIChatでは、Status変数 "AIChat.ModelNames.{本ModelName}" からモデル名を取得して API通信する。
 description:    HarvestPanelのAIChatで用いるAIモデル名
 key:            HarvestPanel.AIChat.ModelName
-current:        Claude
 default:        Claude
 type:           string
 candidates:     ^(Claude|OpenAI|Gemini|GNB|Local)$

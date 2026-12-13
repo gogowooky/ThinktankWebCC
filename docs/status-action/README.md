@@ -45,8 +45,9 @@
 ・各節のプロパティ（番号付きファイルはアプリに取り込まれ、起動時に読み込まれます）
 　Action 節：ActionID は見出しの最後の語です（「key」行は書きません）。
 　　「description」行の値が、そのActionの説明としてアプリで使われます（コード側の説明より優先）。
-　Status 節：「key」行が StatusID です。「current」行の値が起動時の初期値になり、保存済みの値があればそちらが優先されます。
-　　読み取り専用の Status は「default」行の値が使われます。「description」「type」「candidates」はコード側の定義が使われます。
+　Status 節：「key」行が StatusID です。「default」行の値が起動時の初期値になり、保存済みの値があればそちらが優先されます。
+　　読み取り専用の Status は常に「default」行の値です。「current」行は書きません（保存済みの値は localStorage に保存され、このフォルダには書き戻しません）。
+　　「description」「type」「candidates」はコード側の定義が使われます。
 　説明文の中で、行頭（字下げを除いて）に「key:」「description:」などのプロパティ名を書くと、プロパティとして読まれるので避けてください。
 　
 

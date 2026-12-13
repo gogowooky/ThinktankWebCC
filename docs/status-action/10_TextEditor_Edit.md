@@ -75,14 +75,12 @@ description:    クリップボードを貼り付ける（Markdownなら見出�
 
 description:    箇条書きのマーク
 key:            TextEditor.Bullet.Marks
-current:        ・,-,*,■,●,=,↓,→,[✓]
 default:        ・,-,*,■,●,=,↓,→,[✓]
 type:           string
 candidates:     .*
 ## Status：　260911　TextEditor.Bullet.StyleNum
 description:    箇条書きスタイルの登録数（TextEditor.Bullet.Marks のアイテム数）
 key:            TextEditor.Bullet.StyleNum
-current:        9
 default:        9
 type:           integer
 candidates:     ^[0-9]+$
@@ -95,14 +93,12 @@ candidates:     ^[0-9]+$
 
 description:    コメントのマーク
 key:            TextEditor.Comment.Marks
-current:        >,>>,>>>,;,|,//
 default:        >,>>,>>>,;,|,//
 type:           string
 candidates:     .*
 ## Status：　260911　TextEditor.Comment.StyleNum
 description:    コメントスタイルの登録数（TextEditor.Comment.Marks のアイテム数）
 key:            TextEditor.Comment.StyleNum
-current:        6
 default:        6
 type:           integer
 candidates:     ^[0-9]+$

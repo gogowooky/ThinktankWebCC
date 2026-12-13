@@ -9,15 +9,13 @@ candidates:     (init|user|foredit)
 
 description:    右パネル表示
 key:            HarvestPanel.Area.IsOpen
-current:        false
-default:        true
+default:        false
 type:           boolean
 candidates:     ^(true|false)$
 ## Status：　260613　HarvestPanel.Mode.Name
 
 description:    右パネルモード
 key:            HarvestPanel.Mode.Name
-current:        Chat
 default:        Chat
 type:           string
 candidates:     ^(Chat|Settings)$
