@@ -138,27 +138,8 @@
   color: var(--text-muted);
 }
 
-.tt-ai-model__auth--unset {
-  color: var(--text-muted);
-}
-
 .tt-ai-model__auth--login-link {
   color: var(--accent-color, #1a73e8);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-
-.tt-ai-model__notebook-title {
-  color: var(--text-muted);
-  font-size: calc(10px * var(--tt-font-scale, 1));
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tt-ai-model__notebook-title-link {
-  color: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
