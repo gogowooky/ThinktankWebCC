@@ -47,7 +47,9 @@
 　　「description」行の値が、そのActionの説明としてアプリで使われます（コード側の説明より優先）。
 　Status 節：「key」行が StatusID です。「default」行の値が起動時の初期値になり、保存済みの値があればそちらが優先されます。
 　　読み取り専用の Status は常に「default」行の値です。「current」行は書きません（保存済みの値は localStorage に保存され、このフォルダには書き戻しません）。
-　　「description」「type」「candidates」はコード側の定義が使われます。
+　　「type」「candidates」行は書きません（型と候補の正規表現はコード側 src/views/settings/*Specs.ts の定義が使われます）。
+　　「description」行はコード側の定義が使われます（このフォルダの値は参照用）。
+　　「key」行の無い Status 節は読まれないので書きません。
 　説明文の中で、行頭（字下げを除いて）に「key:」「description:」などのプロパティ名を書くと、プロパティとして読まれるので避けてください。
 　
 

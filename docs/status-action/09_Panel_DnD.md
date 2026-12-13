@@ -147,8 +147,6 @@ description:    DropされたThinkファイルを[memo:{ID}]タグとしてコ�
 description:    WorkingパネルにDropされたThinkファイルのID
 key:            WorkingPanel.DroppedFile.ID
 default:        ''
-type:           string
-candidates:     .*
 
 　A（260724実装）：TTUIStateManager に読み取り専用（isConst）のStatusとして登録しました。
 　　実体は TTWorkingPanel.DroppedFileID（新設フィールド）で、WorkingPanel.DroppedFile.ID:Load /

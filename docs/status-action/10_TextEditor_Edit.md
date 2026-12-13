@@ -76,14 +76,10 @@ description:    クリップボードを貼り付ける（Markdownなら見出�
 description:    箇条書きのマーク
 key:            TextEditor.Bullet.Marks
 default:        ・,-,*,■,●,=,↓,→,[✓]
-type:           string
-candidates:     .*
 ## Status：　260911　TextEditor.Bullet.StyleNum
 description:    箇条書きスタイルの登録数（TextEditor.Bullet.Marks のアイテム数）
 key:            TextEditor.Bullet.StyleNum
 default:        9
-type:           integer
-candidates:     ^[0-9]+$
 　読み取り専用。TextEditor.Bullet.Marks のCSVアイテム数そのものなので直接は書き換えられない
 　（登録数を変えるには Marks を編集する）。
 ## Status：　260816　TextEditor.Comment.Marks
@@ -94,14 +90,10 @@ candidates:     ^[0-9]+$
 description:    コメントのマーク
 key:            TextEditor.Comment.Marks
 default:        >,>>,>>>,;,|,//
-type:           string
-candidates:     .*
 ## Status：　260911　TextEditor.Comment.StyleNum
 description:    コメントスタイルの登録数（TextEditor.Comment.Marks のアイテム数）
 key:            TextEditor.Comment.StyleNum
 default:        6
-type:           integer
-candidates:     ^[0-9]+$
 　読み取り専用。TextEditor.Comment.Marks のCSVアイテム数そのものなので直接は書き換えられない
 　（登録数を変えるには Marks を編集する）。
 
@@ -122,36 +114,3 @@ candidates:     ^[0-9]+$
 
 　パネル間ボーダー（スプリッター）のマウスオーバー中／ドラッグ中の色は
 　docs/DefaultColor.md の FocusingBorder.Theme.Color で定義します（BgColor / Attrs は未使用）。
-
-## Status：　261009　エディタ基本色のUI（WorkingSettingPanel>TextEditor設定>文字色）
-　（261009）旧「文字設定」を上下2つに分けました。上側の基本色（下記）を「文字色」、
-　下側のセクション１〜６（TextEditor.Heading.Style(1..6).*）を「セクション色」として別セクションにしています。
-　TextEditor設定の色関係のセクションは、上から次の順です（各行は 文字色・B・U・BG で編集）。
-　　文字色     … 基本/選択/出現/折畳 ＋ Url/File/Tag（TextEditor.(Url|Filepath|Tag).Style.*。旧「タグ色」を統合）
-　　コメント色 … TextEditor.Comment.Marks の各記号 → TextEditor.Comment.Style(n).*
-　　項目色 … TextEditor.Bullet.Marks の各記号 → TextEditor.Bullet.Style(n).*
-　　セクション色 … TextEditor.Heading.Style(1..6).*
-　　字下げ色 … TextEditor.Indent.Style(1..6).*（261114追加）
-　　　行頭の TAB の数 n の行で、字下げの後ろの文字に Style(n) を付けます。TAB 6個以上は Style6。
-　　　スペースの字下げは数えません。Bullet/Comment の行・見出し行には付けません（そちらの色を優先）。
-　　　既定はすべて undefined（色なし）です。
-　　ハイライト色 … TextEditor.Highlighter.Style(1..6).*
-　（261013）パネル色は WorkingSettingPanel>Pane設定 の「アクション」の下へ移しました。
-　　パネル色   … (Thinktank|Seeds|Working|Harvest|ToolBar).Theme.Color（基礎色のみ）、
-　　　　　　　　 Border（FocusingBorder.Theme.Color）、Added/Divided/Replaced（DDGhost.*.Theme.Color）
-　「文字設定」先頭にあった 背景色 / 文字色 / 選択色 / 一致色 の4項目（旧 TextEditor.Color.*）は廃止し、
-　同じ位置で以下のStatusIDを直接編集するUIに置き換えました。Color と BgColor のみを扱い、Attrs のUIは持ちません。
-　　基本 … TextEditor.Text.(Color,BgColor)
-　　選択 … TextEditor.Selection.Theme.Color
-　　出現 … TextEditor.Occurrence.Theme.Color
-　　折畳 … TextEditor.FoldingHeader.Theme.Color
-　（261013）選択・出現・折畳は TextEditor.(Selection|Occurrence|FoldingHeader).* から .Theme.* へ改名し、
-　背景色を BgColor から Color へ移しました（BgColor と Color の役割を入れ替え。Color だけを使います）。
-　旧名の保存値と、旧形式で書き戻された ThinktankColorBinding メモは読込時に新しい名前へ読み替えます。
-　文字色のUIを持つのは基本だけです。選択は Monaco が選択中の文字色（editor.selectionForeground）を
-　高コントラストテーマでしか適用せず、出現は wordHighlight に前景色のテーマ項目がないため、いずれも反映できません。
-　選択範囲と出現が重なった部分は選択の色を手前に表示します。
-　なお TextEditor.Selection.Theme.Color は、エディタのフォーカスの有無にかかわらず同じ色になります。
-　Monaco の既定では非フォーカス時に同色の50%（editor.inactiveSelectionBackground の既定値）になるため、
-　テーマ側で editor.inactiveSelectionBackground にも同じ値を明示しています。
-　既定値の定義元は他と同じく docs/DefaultColor.md で、専用フィールドを廃止したため値の実体は ColorStatus に一本化されました。

@@ -278,5 +278,3 @@ description:    文字選択中は選択文字をタグで囲み、選択して�
 description:    現在のエディタのカーソル位置のテキスト（URL、ファイルパス、タグなど）
 key:            TextEditor.CurrentEditor.TextOnCursorPos
 default:
-type:           string
-candidates:     .*

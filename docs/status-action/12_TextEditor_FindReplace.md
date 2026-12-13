@@ -38,11 +38,3 @@ description:    置換オプション「大文字小文字を保持」をトグ�
 　A：値は WorkingPanel.TextEditor.FindOption / ReplaceOption に永続化されます。
 　　検索/置換ダイアログが表示中の場合は、トグルと同時に開いているダイアログのチェック
 　　ボックス状態にも即座に反映されます。
-## Status：　260715　TextEditor.FindOption.MatchCase
-　検索オプションの値
-## Status：　260715　TextEditor.FindOption.MatchWholeWord
-　検索オプションの値
-## Status：　260715　TextEditor.FindOption.UseRexp
-　検索オプションの値
-## Status：　260715　TextEditor.ReplaceOption.PreserveCase
-　置換オプションの

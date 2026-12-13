@@ -9,16 +9,12 @@ description:    Think一覧のカーソル位置のチェック状態をトグ�
 description:    Thinktank>Think一覧のカーソル位置のID
 key:            ThinktankPanel.Filter.CursorPosID
 default:        ''
-type:           string
-candidates:      .*
 ## Status：　260714　ThinktankPanel.Filter.CursorPos
 値0は表示されていない、1以上はカーソルの行番号
 
 description:    Thinktank>Think一覧のカーソル位置
 key:            ThinktankPanel.Filter.CursorPos
 default:        0
-type:           string
-candidates:      .*
 ## Action：　260714　ThinktankPanel.Filter.CursorPos:PrevLine
 description:    Think一覧のカーソルを1行前に移動する
 　↓ カーソルを１行前に移動する　→　終了
@@ -34,20 +30,14 @@ key:の意味
 
 description:    ThinktankパネルOpen時の幅
 key:            ThinktankPanel.Area.OpenWidth
-type:           string
-candidates:     (init|user|foredit)
 ## Status：　260619　ThinktankPanel.Area.IsOpen
 description:    左パネル表示
 key:            ThinktankPanel.Area.IsOpen
 default:        true
-type:           boolean
-candidates:     ^(true|false)$
 ## Status：　260613　ThinktankPanel.Mode.Name
 description:    左パネルモード
 key:            ThinktankPanel.Mode.Name
 default:        Filter
-type:           string
-candidates:     ^(Filter|Chat|Settings)$
 
 
 　Q：設定値を記載してください。
@@ -59,5 +49,3 @@ candidates:     ^(Filter|Chat|Settings)$
 description:    Thinktank>Think一覧のカーソル位置アイテムID
 key:            ThinktankPanel.CurrentItem.ID
 default:        ''
-type:           string
-candidates:     ^\d{4}\-\d{2}\-\d{2}\-\d{6}$

@@ -10,8 +10,6 @@ description:    ToolBarのモードを前の値に切り替える（循環）
 description:    ToolBarのモード
 key:            ToolBar.Mode.Name
 default:        KeyAction
-type:           string
-candidates:     ^(Status|Highlighter|KeyAction|Command|Search|Reminder|Copyright)$
 
 　Q：設定値を記載してください。
 　A：設定可能な値は以下の7つです。
@@ -27,8 +25,6 @@ candidates:     ^(Status|Highlighter|KeyAction|Command|Search|Reminder|Copyright
 description:    ステータスIDのテキスト
 key:            ToolBar.StatusMode.Text
 default:
-type:           string
-candidates:     .*
 
 　ToolBarがStatusモードのPanelには、EditBoxとTextBoxを配置し、PanelにフォーカスがあるときはEditBoxが、FocusがはずれるとTextBoxが表示されます。
 　EditBoxに入力された値が、このToolBar.StatusMode.Textに保存されます。
@@ -37,16 +33,12 @@ candidates:     .*
 description:    リマインダーの入力テキスト
 key:            ToolBar.ReminderMode.Text
 default:
-type:           string
-candidates:     .*
 
 
 ## Status：　260625　ToolBar.SearchMode.Text
 description:    キーワード検索の入力テキスト
 key:            ToolBar.SearchMode.Text
 default:
-type:           string
-candidates:     .*
 
 　（261013）ToolBar の Translate（翻訳）モードを Search（キーワード検索）モードに改めました。
 　　- モード名 Translate → Search（ToolBar.Mode.Name）、フォーカス名 ToolBar.Translate → ToolBar.Search
@@ -83,8 +75,6 @@ docs\DefaultSearchTag.mdに登録されている検索サイトの「ID」。
 description:    入力文字の検索サイトID
 key:            ToolBar.SearchMode.Text:SearchID
 default:
-type:           string
-candidates:     .*
 
 　A（261013実装）：TTWorkingPanel.SearchSiteID（既定 Google）を実体とし、
 　　src\views\settings\toolbarSpecs.ts に Status として登録しました。
@@ -122,8 +112,6 @@ description:    入力テキストを検索する
 description:    ハイライターの入力テキスト
 key:            ToolBar.HighlighterMode.Text
 default:
-type:           string
-candidates:     .*
 ## Status：　260906　ToolBar.HighlighterMode.Text:AddContentSearchKeywordFlag
 　各パネルの「Think一覧」「AI相談」に設定されているの「コンテンツで絞込み」を実行したときの Keywordを、ToolBar.HighlighterMode.Text に追加するかどうかのフラグです。
 
@@ -135,8 +123,6 @@ candidates:     .*
 description:    コンテンツで絞込みのキーワードをハイライトする
 key:            ToolBar.HighlighterMode.Text:AddContentSearchKeywordFlag
 default:        'true'
-type:           bool
-candidates:     ^(true|false)^$
 
 　A（260814実装）：TTWorkingPanel.AddContentSearchKeywordFlag（既定true）として実体を追加し、
 　　TTUIStateManagerにStatusとして登録しました。実行判定は共通ユーティリティ
@@ -162,8 +148,6 @@ candidates:     ^(true|false)^$
 description:    タイトルで絞込みのキーワードをハイライトする
 key:            ToolBar.HighlighterMode.Text:AddTitleSearchKeywordFlag
 default:        'true'
-type:           bool
-candidates:     ^(true|false)^$
 
 　A（260814実装）：TTWorkingPanel.AddTitleSearchKeywordFlag（既定true）として実体を追加し、
 　　TTUIStateManagerにStatusとして登録しました。追加判定は addContentSearchKeywordToHighlighter
@@ -202,8 +186,6 @@ ToolBar.HighlighterMode.Textに文字入力するためにFocusする。その�
 description:    ハイライターの大文字小文字を区別する (aA)
 key:            ToolBar.HighlighterMode.MatchCase
 default:        'false'
-type:           bool
-candidates:     ^(true|false)$
 ## Action 完了：　261021　ToolBar.HighlighterMode.MatchCase:Toggle
 description:    ハイライターの大文字小文字区別モードを切り替える
 
@@ -211,8 +193,6 @@ description:    ハイライターの大文字小文字区別モードを切り�
 description:    ハイライターの正規表現モード (.*)
 key:            ToolBar.HighlighterMode.IsRegex
 default:        'false'
-type:           bool
-candidates:     ^(true|false)$
 ## Action 完了：　261021　ToolBar.HighlighterMode.IsRegex:Toggle
 description:    ハイライターの正規表現モードを切り替える
 
@@ -220,8 +200,6 @@ description:    ハイライターの正規表現モードを切り替える
 description:    ハイライターの全角半角を区別する (全半)
 key:            ToolBar.HighlighterMode.MatchWidth
 default:        'false'
-type:           bool
-candidates:     ^(true|false)$
 ## Action 完了：　261021　ToolBar.HighlighterMode.MatchWidth:Toggle
 description:    ハイライターの全角半角区別モードを切り替える
 
@@ -230,8 +208,6 @@ description:    ハイライターの全角半角区別モードを切り替え�
 description:    コマンドラインの入力テキスト
 key:            ToolBar.CommandMode.Text
 default:
-type:           string
-candidates:     .*
 ## Action：　260728　ToolBar.CommandMode.Text:Unfocus
 description:    ToolBarのCommand入力欄から元の位置に戻る
 　ToolBarのCommand入力欄から元の位置に戻る

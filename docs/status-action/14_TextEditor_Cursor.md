@@ -51,5 +51,3 @@ description:    カーソルを行末→テキスト末尾の順に移動する�
 description:    現在のエディタのカーソルのOffset位置
 key:            TextEditor.CurrentEditor.CursorPos
 default:        0
-type:           string
-candidates:      .*
