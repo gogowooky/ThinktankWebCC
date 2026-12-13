@@ -15,6 +15,14 @@ Keyboard Shortcuts
 *              , *         , *         , [ExApp] Shift+Q         , FocusedPanel.Area.IsOpen:ToggleForEdit               , パネル幅の切替
 *              , *         , *         , [ExApp] W               , FocusedPanel.Mode.Name:Prev                          , パネルモード上
 *              , *         , *         , [ExApp] S               , FocusedPanel.Mode.Name:Next                          , パネルモード下
+*              , *         , *         , [ExApp] E               , FocusedPanel.SubPanel:Focus                          , サブパネルへフォーカス
+*              , *         , *         , [ExApp] F               , FocusedPanel.SubPanel.Component:Next                 , サブパネル内の次の部品へ
+*              , *         , *         , [ExApp] Shift+F         , FocusedPanel.SubPanel.Component:Prev                 , サブパネル内の前の部品へ
+
+; 設定画面（Config と WorkingSetting の各設定）のセクション。WorkingSetting では下の Working* の N/P より優先する
+Thinktank|Seeds|Harvest|WorkingSetting, *Config   , *         , [ExApp] N               , FocusedPanel.Config.Section:Next                     , 設定の次のセクションへ
+Thinktank|Seeds|Harvest|WorkingSetting, *Config   , *         , [ExApp] P               , FocusedPanel.Config.Section:Prev                     , 設定の前のセクションへ
+Thinktank|Seeds|Harvest|WorkingSetting, *Config   , *         , [ExApp] Enter           , FocusedPanel.Config.Section:Toggle                   , 設定のセクションを開閉
 
 Thinktank|Seeds, Filer     , *         , [ExApp] N               , FocusedPanel.Filter.CursorPos:NextLine               , Think一覧のカーソル下
 Thinktank|Seeds, Filer     , *         , [ExApp] P               , FocusedPanel.Filter.CursorPos:PrevLine               , Think一覧のカーソル上
