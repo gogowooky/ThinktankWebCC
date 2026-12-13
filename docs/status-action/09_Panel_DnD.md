@@ -146,7 +146,6 @@ description:    DropされたThinkファイルを[memo:{ID}]タグとしてコ�
 
 description:    WorkingパネルにDropされたThinkファイルのID
 key:            WorkingPanel.DroppedFile.ID
-current:        ''
 default:        ''
 type:           string
 candidates:     .*

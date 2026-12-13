@@ -9,7 +9,6 @@ description:    ToolBarのモードを前の値に切り替える（循環）
 
 description:    ToolBarのモード
 key:            ToolBar.Mode.Name
-current:        KeyAction
 default:        KeyAction
 type:           string
 candidates:     ^(Status|Highlighter|KeyAction|Command|Search|Reminder|Copyright)$
@@ -27,8 +26,7 @@ candidates:     ^(Status|Highlighter|KeyAction|Command|Search|Reminder|Copyright
 ## Status：　260614　ToolBar.StatusMode.Text
 description:    ステータスIDのテキスト
 key:            ToolBar.StatusMode.Text
-current:        
-default:        
+default:
 type:           string
 candidates:     .*
 
@@ -38,8 +36,7 @@ candidates:     .*
 ## Status：　260625　ToolBar.ReminderMode.Text
 description:    リマインダーの入力テキスト
 key:            ToolBar.ReminderMode.Text
-current:        
-default:        
+default:
 type:           string
 candidates:     .*
 
@@ -47,8 +44,7 @@ candidates:     .*
 ## Status：　260625　ToolBar.SearchMode.Text
 description:    キーワード検索の入力テキスト
 key:            ToolBar.SearchMode.Text
-current:        
-default:        
+default:
 type:           string
 candidates:     .*
 
@@ -86,8 +82,7 @@ FocusedPaneの選択テキストの内容をToolBar.SearchMode.Textに設定す�
 docs\DefaultSearchTag.mdに登録されている検索サイトの「ID」。
 description:    入力文字の検索サイトID
 key:            ToolBar.SearchMode.Text:SearchID
-current:        
-default:        Google
+default:
 type:           string
 candidates:     .*
 
@@ -126,8 +121,7 @@ description:    入力テキストを検索する
 ## Status：　260625　ToolBar.HighlighterMode.Text
 description:    ハイライターの入力テキスト
 key:            ToolBar.HighlighterMode.Text
-current:        
-default:        
+default:
 type:           string
 candidates:     .*
 ## Status：　260906　ToolBar.HighlighterMode.Text:AddContentSearchKeywordFlag
@@ -140,7 +134,6 @@ candidates:     .*
 
 description:    コンテンツで絞込みのキーワードをハイライトする
 key:            ToolBar.HighlighterMode.Text:AddContentSearchKeywordFlag
-current:        'true'
 default:        'true'
 type:           bool
 candidates:     ^(true|false)^$
@@ -168,7 +161,6 @@ candidates:     ^(true|false)^$
 
 description:    タイトルで絞込みのキーワードをハイライトする
 key:            ToolBar.HighlighterMode.Text:AddTitleSearchKeywordFlag
-current:        'true'
 default:        'true'
 type:           bool
 candidates:     ^(true|false)^$
@@ -209,7 +201,6 @@ ToolBar.HighlighterMode.Textに文字入力するためにFocusする。その�
 ## Status 完了：　261021　ToolBar.HighlighterMode.MatchCase
 description:    ハイライターの大文字小文字を区別する (aA)
 key:            ToolBar.HighlighterMode.MatchCase
-current:        'false'
 default:        'false'
 type:           bool
 candidates:     ^(true|false)$
@@ -219,7 +210,6 @@ description:    ハイライターの大文字小文字区別モードを切り�
 ## Status 完了：　261021　ToolBar.HighlighterMode.IsRegex
 description:    ハイライターの正規表現モード (.*)
 key:            ToolBar.HighlighterMode.IsRegex
-current:        'false'
 default:        'false'
 type:           bool
 candidates:     ^(true|false)$
@@ -229,7 +219,6 @@ description:    ハイライターの正規表現モードを切り替える
 ## Status 完了：　261021　ToolBar.HighlighterMode.MatchWidth
 description:    ハイライターの全角半角を区別する (全半)
 key:            ToolBar.HighlighterMode.MatchWidth
-current:        'false'
 default:        'false'
 type:           bool
 candidates:     ^(true|false)$
@@ -240,8 +229,7 @@ description:    ハイライターの全角半角区別モードを切り替え�
 ## Status：　260625　ToolBar.CommandMode.Text
 description:    コマンドラインの入力テキスト
 key:            ToolBar.CommandMode.Text
-current:        
-default:        
+default:
 type:           string
 candidates:     .*
 ## Action：　260728　ToolBar.CommandMode.Text:Unfocus

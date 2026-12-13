@@ -18,8 +18,8 @@ export type { ConfigKey, ConfigListener } from './settings/types';
  * 列構成: description, key, current, default, type, candidates
  *   description:説明
  *   key:        変数名
- *   current:    現在値（編集→保存でUIに反映）
- *   default:    デフォルト値（参照用）
+ *   current:    現在値（編集→保存でUIに反映）。docs/status-action/ には書かない
+ *   default:    デフォルト値。docs/status-action/ の default 行は起動時の初期値になる
  *   type:       データ型 (boolean/string/color/json)
  *   candidates: 正規表現（値変更前の照合に使用）。特別な値: toggle, next, prev
  */
@@ -100,7 +100,7 @@ export class TTUIStateManager {
    * Vault 読み込み完了後に呼ぶ。UIState Think を作成/同期する。
    */
   async ensureThinkExists(_vault: TTVault): Promise<void> {
-    this._applyContent(localStatusContent);
+    this._applyDocInitialValues();
     const stored = localStorage.getItem(TTUIStateManager.LS_KEY);
     if (stored) {
       this._applyContent(stored);
@@ -328,11 +328,20 @@ export class TTUIStateManager {
   }
 
   /**
+   * docs/status-action/ の各 Status 節の default 行を起動時の初期値として適用する。
+   * docs には current 行を書かない（保存済みの値は localStorage にあり、docs には書き戻さない）。
+   */
+  private _applyDocInitialValues(): void {
+    this._applyContent(localStatusContent, 'default');
+  }
+
+  /**
    * テーブル形式のコンテンツを解析して全プロパティを適用する。
-   * current 列を優先し、旧 value 列にフォールバック（後方互換）。
+   * 保存済みの値（localStorage・UIState Think）は current 列を優先し、旧 value 列にフォールバック（後方互換）。
+   * docs/status-action/ の初期値は default 列を使う（valueColumn = 'default'）。
    * 影響パネルをまとめて NotifyUpdated() することで無駄な再レンダリングを防ぐ。
    */
-  private _applyContent(content: string): void {
+  private _applyContent(content: string, valueColumn: 'current' | 'default' = 'current'): void {
     if (!this._app) return;
     this._applying = true;
     try {
@@ -391,7 +400,7 @@ export class TTUIStateManager {
       const curIdx = section.columns.findIndex(c => c === 'current');
       const defIdx = section.columns.findIndex(c => c === 'default');
       const valIdx = section.columns.findIndex(c => c === 'value');
-      const applyIdx = curIdx >= 0 ? curIdx : valIdx; // current 優先、旧 value にフォールバック
+      const applyIdx = valueColumn === 'default' ? defIdx : (curIdx >= 0 ? curIdx : valIdx); // current 優先、旧 value にフォールバック
       if (keyIdx < 0 || applyIdx < 0) return;
 
       const updatedKeys = new Set<ConfigKey>();
@@ -410,7 +419,7 @@ export class TTUIStateManager {
       const oldHighlighters: Record<number, { color?: string; bgColor?: string; attrs?: string; }> = {};
       const oldHeadings: Record<number, { color?: string; bgColor?: string; attrs?: string; }> = {};
 
-      // 2nd pass: 通常エントリ → current 列の値を適用
+      // 2nd pass: 通常エントリ → current 列（docs は default 列）の値を適用
       for (const row of section.rows) {
         const key = canonicalStateKey(row[keyIdx]?.trim() ?? '');
         const val = canonicalStateValue(key, row[applyIdx] ?? '');
@@ -555,7 +564,7 @@ export class TTUIStateManager {
     if (stored) {
       this._applyContent(stored);
     } else {
-      this._applyContent(localStatusContent);
+      this._applyDocInitialValues();
     }
   }
 }

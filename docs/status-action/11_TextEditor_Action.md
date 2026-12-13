@@ -277,7 +277,6 @@ description:    文字選択中は選択文字をタグで囲み、選択して�
 ## Status：　260629　TextEditor.CurrentEditor.TextOnCursorPos
 description:    現在のエディタのカーソル位置のテキスト（URL、ファイルパス、タグなど）
 key:            TextEditor.CurrentEditor.TextOnCursorPos
-current:        
-default:        
+default:
 type:           string
 candidates:     .*

@@ -10,7 +10,6 @@ keyの意味はThinktankPanel.Area.OpenWidthと同じ
 
 description:    WorkingパネルOpen時の幅
 key:            WorkingSettingPanel.Area.OpenWidth
-current:        init
 default:        init
 type:           string
 candidates:     ^(init|user|foredit)$
@@ -18,15 +17,13 @@ candidates:     ^(init|user|foredit)$
 
 description:    Working設定パネル表示
 key:            WorkingSettingPanel.Area.IsOpen
-current:        false
-default:        true
+default:        false
 type:           boolean
 candidates:     ^(true|false)$
 ## Status：　260613　WorkingSettingPanel.Mode.Name
 
 description:    Working設定パネルモード
 key:            WorkingSettingPanel.Mode.Name
-current:        Working
 default:        Working
 type:           string
 candidates:     ^(Working|Texteditor|Markdown|Datagrid|Card|Graph)$
@@ -48,7 +45,6 @@ description:    フォーカスペインの表示モードを前に切り替え�
 ## Status：　260619　WorkingPanel.FocusedPane.Mode
 description:    Workingパネルの表示モード
 key:            WorkingPanel.FocusedPane.Mode
-current:        Texteditor
 default:        Texteditor
 type:           string
 candidates:     ^(Texteditor|Markdown|Datagrid|Card|Graph|Chat)$
@@ -144,21 +140,18 @@ description:    フォーカスペインのファイル履歴をメニューで�
 
 description:    フォーカスがあるペインのLoadファイル履歴（古い順・最大30件のCSV）
 key:            WorkingPanel.FocusedPane.FileHistory
-current:        ''
 default:        ''
 type:           string
 candidates:     .*
 ## Status：　260814　WorkingPanel.FocusedPane.FileHistoryPos
 description:    フォーカスがあるペインのファイル履歴の現在位置（1始まり。0=履歴なし）
 key:            WorkingPanel.FocusedPane.FileHistoryPos
-current:        0
 default:        0
 type:           string
 candidates:     ^[0-9]+$
 ## Status：　260814　WorkingPanel.FocusedPane.FileHistoryMax
 description:    フォーカスがあるペインのファイル履歴の件数（最大30）
 key:            WorkingPanel.FocusedPane.FileHistoryMax
-current:        0
 default:        0
 type:           string
 candidates:     ^[0-9]+$
@@ -168,7 +161,6 @@ candidates:     ^[0-9]+$
 ## Status：　260911　WorkingPanel.Panes.Count
 description:    表示されているペインの数
 key:            WorkingPanel.Panes.Count
-current:        0
 default:        0
 type:           string
 candidates:     ^[0-9]+$
@@ -176,14 +168,12 @@ candidates:     ^[0-9]+$
 ## Status：　260706　WorkingPanel.Panes.Layout
 description:    Paneレイアウト構造(JSON)
 key:            WorkingPanel.Panes.Layout
-current:        null
 default:        null
 type:           json
 candidates:     .*
 ## Status：　260706　WorkingPanel.Panes.Display
 description:    各Paneのロード状態(JSON)
 key:            WorkingPanel.Panes.Display
-current:        []
 default:        []
 type:           json
 candidates:     .*

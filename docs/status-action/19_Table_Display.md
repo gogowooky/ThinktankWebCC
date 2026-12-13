@@ -2,7 +2,6 @@
 ## Status 完了：　261018　Table.CellContent.Display
 description:    テーブルのセル表示方法
 key:            Table.CellContent.Display
-current:        Line
 default:        Line
 type:           string
 candidates:     ^(Line|FitToColumn)$
@@ -11,7 +10,6 @@ description:    テーブルのセル表示方法をトグルする
 ## Status 完了：　261018　Table.CellContent.Position
 description:    テーブルのセル表示位置
 key:            Table.CellContent.Position
-current:        Left
 default:        Left
 type:           string
 candidates:     ^(Left|Center|Right)$

@@ -8,7 +8,6 @@ description:    Think一覧のカーソル位置のチェック状態をトグ�
 ## Status：　260714　SeedsPanel.Filter.CursorPosID
 description:    Seeds>Think一覧のカーソル位置のID
 key:            SeedsPanel.Filter.CursorPosID
-current:        ''
 default:        ''
 type:           string
 candidates:      .*
@@ -17,7 +16,6 @@ candidates:      .*
 
 description:    Seeds>Think一覧のカーソル位置
 key:            SeedsPanel.Filter.CursorPos
-current:        0
 default:        0
 type:           string
 candidates:      .*
@@ -42,15 +40,13 @@ candidates:     (init|user|foredit)
 
 description:    上部パネル表示
 key:            SeedsPanel.Area.IsOpen
-current:        false
-default:        true
+default:        false
 type:           boolean
 candidates:     ^(true|false)$
 ## Status：　260613　SeedsPanel.Mode.Name
 
 description:    上部パネルモード
 key:            SeedsPanel.Mode.Name
-current:        Datagrid
 default:        Datagrid
 type:           string
 candidates:     ^(Datagrid|Graph|Chat|Settings)$
@@ -64,7 +60,6 @@ candidates:     ^(Datagrid|Graph|Chat|Settings)$
 ## Status：　260711　SeedsPanel.CurrentItem.ID
 description:    Seeds>Think一覧のカーソル位置アイテムID
 key:            SeedsPanel.CurrentItem.ID
-current:        ''
 default:        ''
 type:           string
 candidates:     ^\d{4}\-\d{2}\-\d{2}\-\d{6}$
@@ -75,7 +70,6 @@ candidates:     ^\d{4}\-\d{2}\-\d{2}\-\d{6}$
 
 description:    SeedsパネルのProjectファイルID
 key:            SeedsPanel.Project.ID
-current:        none
 default:        none
 type:           string
 candidates:     .*

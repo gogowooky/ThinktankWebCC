@@ -2,7 +2,6 @@
 ## Status 完了：　261128　Thinktank.KeyFocused.Panel
 description:    キーボードフォーカスのあるパネル
 key:            Thinktank.KeyFocused.Panel
-current:        None
 default:        None
 type:           string
 candidates:     ^(Thinktank|Seeds|WorkingSetting|Working|Harvest|ToolBar|None)$
@@ -10,7 +9,6 @@ candidates:     ^(Thinktank|Seeds|WorkingSetting|Working|Harvest|ToolBar|None)$
 ## Status 完了：　261128　Thinktank.KeyFocused.SubPanel
 description:    キーボードフォーカスのあるサブパネル（Working は Pane タイトル）
 key:            Thinktank.KeyFocused.SubPanel
-current:        None
 default:        None
 type:           string
 candidates:     .*
@@ -25,7 +23,6 @@ ToolBar: Status, Highlighter, KeyAction, Command, Search, Reminder, Copyright, N
 ## Status 完了：　261128　Thinktank.KeyFocused.UIComponent
 description:    キー入力を受ける UI 部品
 key:            Thinktank.KeyFocused.UIComponent
-current:        None
 default:        None
 type:           string
 candidates:     ^(TextEditor|MarkdownViewer|AIChatTextBox|ThinkFiler|DataGrid|Graph|Card|Html|Menu|Dialog|None)$
@@ -39,7 +36,6 @@ Thinktank.KeyFocused.Panel,Thinktank.KeyFocused.SubPanel,Thinktank.KeyFocused.UI
 
 description:    Think一覧のチェックされたアイテムID
 key:            Application.CheckedItem.IDs
-current:        ''
 default:        ''
 type:           string
 candidates:     ^(\d{4}\-\d{2}\-\d{2}\-\d{6},)*\d{4}\-\d{2}\-\d{2}\-\d{6}$|^$
@@ -48,7 +44,6 @@ candidates:     ^(\d{4}\-\d{2}\-\d{2}\-\d{6},)*\d{4}\-\d{2}\-\d{2}\-\d{6}$|^$
 　アプリケーションの同期状態を示す状態変数です。
 description:    
 key:            Application.Synchronization.Status
-current:        synced
 default:        synced
 type:           string
 candidates:      ^(synced|syncing|pending|error|offline)$
@@ -56,7 +51,6 @@ candidates:      ^(synced|syncing|pending|error|offline)$
 　アプリケーションの起動モードを示す状態変数です。
 description:    
 key:            Application.Execution.Status
-current:        PWA
 default:        PWA
 type:           string
 candidates:      ^(PWA|Local|Electron)$
@@ -69,7 +63,6 @@ description:    パネル表示モードをThinkにする
 ## Status：　260708　Application.PanelDisplay.Mode
 description:    
 key:            Application.PanelDisplay.Mode
-current:        Think
 default:        Think
 type:           string
 candidates:      ^(Think|Edit)$
@@ -88,7 +81,6 @@ description:    縮小表示
 ## Status：　260827　Application.Display.Zoom
 description:    表示文字サイズの倍率（％。50〜200、10刻み）
 key:            Application.Display.Zoom
-current:        100
 default:        100
 type:           integer
 candidates:      ^[0-9]{2,3}$
@@ -120,8 +112,7 @@ description:    フォーカスカラムを前のパネルに移動する
 ## Status：　260615　Application.FocusedPanel.Name
 description:    フォーカスカラム
 key:            Application.FocusedPanel.Name
-current:        Seeds
-default:        Thinktank
+default:        Seeds
 type:           string
 candidates:      ^(Thinktank|Seeds|WorkingSetting|Working|Harvest)$
 
@@ -144,7 +135,6 @@ description:    拡張モードをNoneに設定する
 ## Status：　260619　Application.Status.ExMode
 description:    拡張モード
 key:            Application.Status.ExMode
-current:        None
 default:        None
 type:           string
 candidates:      ^(None|ExApp|ExOpt)$
@@ -166,7 +156,6 @@ description:    フォーカスエリアを前に切り替える
 ## Status：　260615　Application.FocusedArea.Name
 description:    フォーカスエリア
 key:            Application.FocusedArea.Name
-current:        None
 default:        None
 type:           string
 candidates:      ^(None|Thinktank|Seeds|WorkingSetting|Working|Harvest)\..*$
