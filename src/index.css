@@ -394,34 +394,40 @@ details > summary:focus {
   outline-offset: -2px;
 }
 
-/* ── Seeds / Working / Harvest の背景絵 ─────────────────────────────
-   中身の多くは不透明な白地なので、背面に敷くと隠れてしまう。
-   絵は本体の上に重ねた層に置き、乗算で 20% だけ見せる（背景色を 20% 透過させたのと同じ見え方）。
-   操作は素通しにし、重ね順はヘッダー行の sticky(2) より上、ドロップ表示やトースト(10〜) より下に置く。 */
-.seeds-area__body,
-.harvest-area__chat {
-  position: relative;
-}
-
-.seeds-area__body::after,
-.harvest-area__chat::after,
-.working-panel .ContentsArea::after {
+/* ── Seeds / WorkingSetting / Harvest の背景絵 ──────────────────────
+   どのパネルもエリア全体（上端〜下端）に同じ規則で敷くので、円の中心の高さは全パネルでそろう。
+   円の直径はパネル幅の 193.2%（最初の表示＝幅の 84% の 2.3 倍）。中心は横が右から 1/3（左から 2/3）、
+   縦はエリアの中央。円の外にはみ出した分は層の枠で切れる。
+   横位置の 32.12% は background-position の割合指定（(幅−絵幅)×p が左端）から逆算した値:
+   (2/3 − 1.932/2) ÷ (1 − 1.932) ≈ 0.3212 */
+.seeds-area::after,
+.harvest-area::after,
+.working-setting-area::before {
   content: '';
   position: absolute;
   inset: 0;
-  z-index: 3;
   pointer-events: none;
-  box-sizing: border-box;
-  padding: 8%;
-  background-origin: content-box;
-  background-clip: content-box;
   background-repeat: no-repeat;
-  background-position: center;
-  background-size: contain;
+  background-size: 193.2% auto;
+  background-position: 32.12% 50%;
   opacity: var(--tt-panel-backdrop-opacity, 0.2);
+}
+
+/* Seeds・Harvest は中身の多くが不透明な白地で、背面に敷くと隠れる。
+   中身の上に重ねて乗算で見せる（背景色を 20% 透過させたのと同じ見え方）。操作は素通し。
+   重ね順はヘッダー行の sticky(2) より上、ドロップ表示やトースト(10〜) より下。 */
+.seeds-area::after,
+.harvest-area::after {
+  z-index: 3;
   mix-blend-mode: multiply;
 }
 
-.seeds-area__body::after    { background-image: url('./assets/panelBg/seeds.webp'); }
-.working-panel .ContentsArea::after { background-image: url('./assets/panelBg/working.webp'); }
-.harvest-area__chat::after  { background-image: url('./assets/panelBg/harvest.webp'); }
+/* WorkingSetting は濃い地色の上に透明な中身が載るので、地色と中身の間に敷く
+   （.working-setting-area は z-index を持つので、-1 はその中の最背面になる） */
+.working-setting-area::before {
+  z-index: -1;
+}
+
+.seeds-area::after           { background-image: url('./assets/panelBg/seeds.webp'); }
+.working-setting-area::before { background-image: url('./assets/panelBg/working.webp'); }
+.harvest-area::after         { background-image: url('./assets/panelBg/harvest.webp'); }
