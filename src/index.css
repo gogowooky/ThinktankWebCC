@@ -402,7 +402,8 @@ details > summary:focus {
    p = 2/3 に D/6 を足す: (W − D)·2/3 + D/6 = 2W/3 − D/2 */
 .seeds-area::after,
 .harvest-area::after,
-.working-setting-area::before {
+.working-setting-area::before,
+.working-setting-area::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -417,17 +418,21 @@ details > summary:focus {
    中身の上に重ねて乗算で見せる（背景色を 20% 透過させたのと同じ見え方）。操作は素通し。
    重ね順はヘッダー行の sticky(2) より上、ドロップ表示やトースト(10〜) より下。 */
 .seeds-area::after,
-.harvest-area::after {
+.harvest-area::after,
+.working-setting-area::after {
   z-index: 3;
   mix-blend-mode: multiply;
 }
 
-/* WorkingSetting は濃い地色の上に透明な中身が載るので、地色と中身の間に敷く
+/* WorkingSetting は濃い地色の上に透明な中身（設定）が載る場合と、白地の中身（AIChat など）が載る場合がある。
+   濃い地では乗算の層がほぼ見えないので、地色と中身の間にも同じ絵を敷く（::before）。
+   白地では ::before は隠れ、上に重ねた乗算の層（::after）が見える。
    （.working-setting-area は z-index を持つので、-1 はその中の最背面になる） */
 .working-setting-area::before {
   z-index: -1;
 }
 
 .seeds-area::after           { background-image: url('./assets/panelBg/seeds.webp'); }
-.working-setting-area::before { background-image: url('./assets/panelBg/working.webp'); }
+.working-setting-area::before,
+.working-setting-area::after { background-image: url('./assets/panelBg/working.webp'); }
 .harvest-area::after         { background-image: url('./assets/panelBg/harvest.webp'); }
