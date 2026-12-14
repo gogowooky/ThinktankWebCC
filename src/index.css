@@ -396,7 +396,7 @@ details > summary:focus {
 
 /* ── Seeds / WorkingSetting / Harvest の背景絵 ──────────────────────
    どのパネルもエリア全体（上端〜下端）に同じ規則で敷くので、円の中心の高さは全パネルでそろう。
-   円の直径は全パネル共通の固定値 --tt-panel-backdrop-size（既定 540px。最初の表示の約 2.3 倍）。
+   円の直径は全パネル共通の固定値 --tt-panel-backdrop-size（既定 75vh＝アプリの高さの 3/4）。
    中心は横が右から 1/3（左から 2/3）、縦はエリアの中央。円の外にはみ出した分は層の枠で切れる。
    background-position の割合 p は (枠幅 − 絵幅) × p で効くので、左端 = 2W/3 − D/2 となるよう
    p = 2/3 に D/6 を足す: (W − D)·2/3 + D/6 = 2W/3 − D/2 */
@@ -408,8 +408,8 @@ details > summary:focus {
   inset: 0;
   pointer-events: none;
   background-repeat: no-repeat;
-  background-size: var(--tt-panel-backdrop-size, 540px) var(--tt-panel-backdrop-size, 540px);
-  background-position: calc(66.667% + var(--tt-panel-backdrop-size, 540px) / 6) 50%;
+  background-size: var(--tt-panel-backdrop-size, 75vh) var(--tt-panel-backdrop-size, 75vh);
+  background-position: calc(66.667% + var(--tt-panel-backdrop-size, 75vh) / 6) 50%;
   opacity: var(--tt-panel-backdrop-opacity, 0.2);
 }
 
