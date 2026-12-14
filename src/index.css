@@ -393,3 +393,35 @@ details > summary:focus {
   outline: 2px solid rgba(120, 170, 255, 0.9);
   outline-offset: -2px;
 }
+
+/* ── Seeds / Working / Harvest の背景絵 ─────────────────────────────
+   中身の多くは不透明な白地なので、背面に敷くと隠れてしまう。
+   絵は本体の上に重ねた層に置き、乗算で 20% だけ見せる（背景色を 20% 透過させたのと同じ見え方）。
+   操作は素通しにし、重ね順はヘッダー行の sticky(2) より上、ドロップ表示やトースト(10〜) より下に置く。 */
+.seeds-area__body,
+.harvest-area__chat {
+  position: relative;
+}
+
+.seeds-area__body::after,
+.harvest-area__chat::after,
+.working-panel .ContentsArea::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  box-sizing: border-box;
+  padding: 8%;
+  background-origin: content-box;
+  background-clip: content-box;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  opacity: var(--tt-panel-backdrop-opacity, 0.2);
+  mix-blend-mode: multiply;
+}
+
+.seeds-area__body::after    { background-image: url('./assets/panelBg/seeds.webp'); }
+.working-panel .ContentsArea::after { background-image: url('./assets/panelBg/working.webp'); }
+.harvest-area__chat::after  { background-image: url('./assets/panelBg/harvest.webp'); }
