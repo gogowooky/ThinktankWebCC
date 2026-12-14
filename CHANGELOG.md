@@ -2,6 +2,16 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.42 feat: Seeds・WorkingSetting・Harvest に背景絵を敷き、設定の GAS 欄を1節にまとめる
+
+- 日付: 2026-12-14
+
+- Seeds・WorkingSetting・Harvest に、種まき・水やり・収穫のサークル絵を濃さ20%で敷いた。直径はアプリの高さの 3/4、中心は各パネルの右から 1/3・縦は中央で全パネルそろえた。白地・濃い地のどちらの中身でも見え、操作は素通しする（`src/assets/panelBg/`、`src/index.css`）。
+- Thinktank>設定の「リンクタイトル取得（GAS）」節を「GAS」に改め、その中に「リンクタイトル取得」「GOOGLE WORKSPACE連携」の2枠を置いた。
+- ExApp にサブパネルへのフォーカス・部品間・設定セクション間の移動を加えた。
+- Thinktank>設定>AIモデルから GNB の Notebook ID 欄・タイトル表示と Local 項を外した。
+- `docs/status-action` の Status 表記を整理した（current・type・candidates・key 行の廃止、default 行を起動時の初期値に）。
+
 ### v2.7.41 docs: status-action 仕様の key 表記を整え、全体像と将来像の HTML 資料を追加
 
 - 日付: 2026-12-13
