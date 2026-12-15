@@ -236,6 +236,11 @@
   opacity: 0.6;
 }
 
+.lite-status-bar__exmode {
+  font-weight: 600;
+  color: #ffe08a;
+}
+
 .lite-status-bar__version {
   opacity: 0.55;
 }

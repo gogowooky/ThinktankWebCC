@@ -5,6 +5,12 @@
 
 export type LiteViewMode = 'editor' | 'preview';
 
+/** エディタの表示オプション（[ExOpt] のキーで切り替える）。書いていないものは既定（docs/DefaultColor.md）のまま */
+export type LiteEditorOptions = Partial<Record<
+  'lineNumbers' | 'wordWrap' | 'minimap' | 'showFullWidthSpace' | 'unicodeHighlight' | 'bracketPairColorization', boolean>>;
+
+const EDITOR_OPTION_KEYS = ['lineNumbers', 'wordWrap', 'minimap', 'showFullWidthSpace', 'unicodeHighlight', 'bracketPairColorization'] as const;
+
 export interface LiteSettings {
   vaultRoot: string;
   /** 最近開いたフォルダ（新しい順） */
@@ -13,6 +19,7 @@ export interface LiteSettings {
   isListOpen: boolean;
   lastOpenId: string;
   viewMode: LiteViewMode;
+  editorOptions: LiteEditorOptions;
 }
 
 export const DEFAULT_LITE_SETTINGS: LiteSettings = {
@@ -22,6 +29,7 @@ export const DEFAULT_LITE_SETTINGS: LiteSettings = {
   isListOpen: true,
   lastOpenId: '',
   viewMode: 'editor',
+  editorOptions: {},
 };
 
 const MAX_RECENT = 8;
@@ -44,7 +52,19 @@ export function parseLiteSettings(text: string | null): LiteSettings {
     isListOpen: typeof o.isListOpen === 'boolean' ? o.isListOpen : true,
     lastOpenId: str(o.lastOpenId, ''),
     viewMode: o.viewMode === 'preview' ? 'preview' : 'editor',
+    editorOptions: parseEditorOptions(o.editorOptions),
   };
+}
+
+function parseEditorOptions(raw: unknown): LiteEditorOptions {
+  if (typeof raw !== 'object' || raw === null) return {};
+  const o = raw as Record<string, unknown>;
+  const options: LiteEditorOptions = {};
+  for (const key of EDITOR_OPTION_KEYS) {
+    const v = o[key];
+    if (typeof v === 'boolean') options[key] = v;
+  }
+  return options;
 }
 
 export function serializeLiteSettings(settings: LiteSettings): string {

@@ -18,6 +18,7 @@ import { getClosedHeadings, getCollapsedStartLines } from '../../../components/W
 import { FOLDING_HEADER_BG_CLASS, isUnset } from '../../../utils/defaultColor';
 import { clientPointToPosition } from '../../../utils/editorDropPosition';
 import { jumpPosition, type EditorJump } from '../../../utils/editorJump';
+import { TTShortcutManager } from '../../../views/TTShortcutManager';
 import { findTextOnCursor } from '../../../utils/textOnCursor';
 import { THINK_DRAG_TYPE } from '../../../utils/thinkDrag';
 import { formatDroppedPath } from '../../services/liteCursorTarget';
@@ -166,6 +167,9 @@ export const LiteTextEditor = forwardRef<LiteTextEditorHandle, Props>(function L
       openAt(e.target.position.lineNumber, e.target.position.column);
     }));
     disposables.current.push(editor.onDidBlurEditorText(() => { void save(); }));
+    // キー割り当てのアクション（本体の textEditor*Actions）は、このエディタを相手に動く
+    TTShortcutManager.instance.setActiveEditor(editor);
+    disposables.current.push(editor.onDidFocusEditorText(() => TTShortcutManager.instance.setActiveEditor(editor)));
 
     // 開いてすぐ打てるように（折り畳みの計算を待たない。空のメモは見出しが無く、計算の知らせが来ないことがある）
     if (propsRef.current.autoFocus) editor.focus();
@@ -219,6 +223,8 @@ export const LiteTextEditor = forwardRef<LiteTextEditorHandle, Props>(function L
   }, [settings, updateDecorations]);
 
   useEffect(() => () => {
+    const manager = TTShortcutManager.instance;
+    if (editorRef.current && manager.activeEditor === editorRef.current) manager.setActiveEditor(null);
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
     if (decorationTimer.current) clearTimeout(decorationTimer.current);
     disposables.current.forEach((d) => d.dispose());

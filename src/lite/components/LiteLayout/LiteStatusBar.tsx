@@ -13,10 +13,12 @@ interface Props {
   message: LiteMessage | null;
   count: number;
   version: string;
+  /** キー操作の拡張モード（ExDate・ExOpt）。本体のステータスバーと同じく、入っている間だけ出す */
+  exMode: string;
   onDismiss(): void;
 }
 
-export function LiteStatusBar({ vault, message, count, version, onDismiss }: Props) {
+export function LiteStatusBar({ vault, message, count, version, exMode, onDismiss }: Props) {
   return (
     <div className="lite-status-bar" role="status">
       <span className="lite-status-bar__item lite-status-bar__folder" data-tip={vault?.thinksDir ?? ''}>
@@ -29,6 +31,7 @@ export function LiteStatusBar({ vault, message, count, version, onDismiss }: Pro
           <button className="lite-status-bar__dismiss" aria-label="知らせを消す" onClick={onDismiss}><X size={10} /></button>
         )}
       </span>
+      {exMode && <span className="lite-status-bar__item lite-status-bar__exmode">[{exMode}]</span>}
       <span className="lite-status-bar__item">{vault ? `${count} 件` : ''}</span>
       <span className="lite-status-bar__item lite-status-bar__version">Thinktank Lite {version}</span>
     </div>

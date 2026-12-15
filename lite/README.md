@@ -35,7 +35,26 @@ exe のインストールは要らず、PowerShell スクリプト（ps1）か�
 | 保存 | Ctrl+S（ほかに、打つのを止めて3秒後・エディタから離れたとき・閉じるときに自動で保存） |
 | カーソルの位置のタグ・URL・パスを開く | 右クリック / Alt+Enter |
 | 畳む / 開く | 見出しの左の ∨ / Ctrl+Shift+[ ・ Ctrl+Shift+] |
-| 戻る / 進む | 上の ← → |
+| 戻る / 進む | 上の ← → / Alt+Backspace（戻る） |
+
+### キー割り当て
+
+エディタのキー割り当ては本体と同じです。本体の `docs/DefaultShortcut.md` の TextEditor の行を読み、
+簡易版にある機能の行だけを使います。主なもの:
+
+| 種類 | キー |
+| --- | --- |
+| カーソル | Ctrl+P / N（行）、Ctrl+B / F（ワード）、Ctrl+A / E（行頭・行末→全選択）、Ctrl+H（1文字消す） |
+| 見出し・折り畳み | Alt+↑↓ / Alt+P・N（見出しへ移動）、Alt+←→ / Alt+B・Shift+B（段階的に畳む・開く）、Alt+Shift+↑↓（兄弟の先頭・末尾）、Alt+Ctrl+P（親）、Alt+Shift+! " # $（全部畳む・Lv1・Lv2・全部開く）、Ctrl+I / Shift+Ctrl+I（折り畳みレベル） |
+| 編集 | Ctrl+/ ・ Shift+Ctrl+?（行頭の記号）、Ctrl+. ・ Shift+Ctrl+>（コメント記号）、Shift+Ctrl+V（Markdown の見出しを合わせて貼り付け）、Ctrl+Z / Y |
+| 検索 | Shift+Ctrl+F（検索）、Shift+Ctrl+H（置換） |
+| 日付（ExDate） | Alt+T で日付を入れ、Alt を押したまま Y・M・D・7（Shift で戻す）、T（書式）、W（曜日）、H（時刻）、N（今）、Q（元に戻す） |
+| 表示（ExOpt） | Alt+O のあと Alt を押したまま L（行番号）・W（折り返し）・M（ミニマップ）・F（全角スペース）・U（エラー文字）・B（括弧の色）。設定は次回も残ります |
+
+ExDate・ExOpt の間は、下の帯に `[ExDate]` などと出ます。修飾キーをすべて離すと終わります。
+本体と同じく、Vault に「ThinktankKeyBinding」という名前のメモがあれば、その表の行で既定を上書きします
+（本体の「キー設定」の Load と同じ形式。メモを直すとすぐ反映）。
+ツールバー（ハイライト・外部検索）・ペイン・パネル切り替えのキーは、簡易版に無い機能なので効きません。
 
 ### 開けるフォルダ
 

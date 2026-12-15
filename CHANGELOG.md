@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.33 feat: Thinktank Lite のエディタで本体と同じキー割り当てを使えるようにする
+
+- 日付: 2026-12-15
+
+- `docs/DefaultShortcut.md` の TextEditor の行を本体の TTShortcutManager で読み、簡易版にある機能の行だけを使う（カーソル・見出し移動・折り畳み・行頭記号・コメント・日付の ExDate・表示の ExOpt・検索・Undo/Redo・ファイル履歴）。
+- アクションは本体の views/actions/textEditor*Actions.ts をそのまま登録し、ツールバーやペインに頼るものだけ簡易版で同じ ActionID に作った。
+- Vault の「ThinktankKeyBinding」メモがあれば、本体の Load と同じく既定を上書きする。ExOpt の表示切り替えは設定に残す。
+- 単体テストと画面テスト（`lite/e2e/keybindings.spec.ts`）を追加。本体のコードは変えていない。
+
 ### v2.7.32 fix: Thinktank Lite の host フォルダが古いままのとき、分かる知らせを出す
 
 - 日付: 2026-12-15

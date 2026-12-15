@@ -11,6 +11,7 @@ import { LiteWorkingPanel } from './components/LiteWorkingPanel/LiteWorkingPanel
 import { buildLiteEditorSettings } from './components/LiteWorkingPanel/liteEditorStyles';
 import { LiteStatusBar } from './components/LiteLayout/LiteStatusBar';
 import { useLiteController } from './useLiteController';
+import { useLiteKeyBindings } from './keybindings/useLiteKeyBindings';
 import '../components/Layout/AppLayout.css';
 import './LiteApp.css';
 
@@ -19,7 +20,18 @@ applyPanelThemeCss(undefined);
 
 export function LiteApp({ host }: { host: LiteHost }) {
   const c = useLiteController(host);
-  const editorSettings = useMemo(() => buildLiteEditorSettings(), []);
+  const baseSettings = useMemo(() => buildLiteEditorSettings(), []);
+  const editorOptions = c.settings.editorOptions;
+  const editorSettings = useMemo(() => ({ ...baseSettings, ...editorOptions }), [baseSettings, editorOptions]);
+  const exMode = useLiteKeyBindings({
+    vault: c.vault,
+    metas: c.metas,
+    currentOption: (option) => editorSettings[option],
+    openText: (text) => { void c.openText(text); },
+    back: () => { void c.goBack(); },
+    forward: () => { void c.goForward(); },
+    updateSettings: c.updateSettings,
+  });
   const readOnly = c.vault?.readOnly ?? true;
 
   return (
@@ -81,6 +93,7 @@ export function LiteApp({ host }: { host: LiteHost }) {
         message={c.message}
         count={c.metas.length}
         version={c.hello?.version ?? ''}
+        exMode={exMode}
         onDismiss={() => c.setMessage(null)}
       />
     </div>
