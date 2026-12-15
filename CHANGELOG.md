@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.30 feat: ps1 で起動する簡易版 Thinktank Lite（閲覧・編集だけ）を追加
+
+- 日付: 2026-12-15
+
+- `lite/host/`：ps1 が起動時に C#（WebView2 のウィンドウとフォルダの読み書き）をコンパイルして動かす。exe・HTTP サーバーは使わない。
+- `src/lite/`：本体の部品・関数を使い、一覧・テキストエディタ（装飾・折り畳み）・リンクタグ・D&D・Markdown 表示だけの画面を作った。保存の形式・版の確かめ・索引シャードは本体と同じ。
+- `npm run lite:build` で `release-lite/ThinktankLite/` を作る（`scripts/build-lite.mjs`・`vite.lite.config.ts`）。本体のビルドと出力には触れない。
+- 本体の VaultEngine と食い違わないことを確かめる単体テストと、配布用ビルドを操作する画面テスト（`npm run lite:test:e2e`）を追加。使い方は `lite/README.md`。
+
 ### v2.7.29 fix: 初めての週次の見直しは、最も古いハーネス記録から7日以上たってから始める
 
 - 日付: 2026-12-07

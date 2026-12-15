@@ -1,0 +1,2 @@
+# Windows の cmd.exe は LF だけの .cmd を読み違えることがあるので CRLF で取り出す
+*.cmd text eol=crlf

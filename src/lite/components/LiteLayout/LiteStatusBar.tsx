@@ -1,0 +1,36 @@
+/**
+ * LiteStatusBar.tsx
+ * 画面下のステータスバー。開いているフォルダ・直近の知らせ・件数・版を出す。
+ */
+import { FolderOpen, X } from 'lucide-react';
+import type { VaultInfo, VaultKind } from '../../host/hostTypes';
+import type { LiteMessage } from '../../useLiteController';
+
+const KIND_LABELS: Record<VaultKind, string> = { local: 'ローカル運用', backup: 'バックアップ（閲覧のみ）', plain: '.md フォルダ' };
+
+interface Props {
+  vault: VaultInfo | null;
+  message: LiteMessage | null;
+  count: number;
+  version: string;
+  onDismiss(): void;
+}
+
+export function LiteStatusBar({ vault, message, count, version, onDismiss }: Props) {
+  return (
+    <div className="lite-status-bar" role="status">
+      <span className="lite-status-bar__item lite-status-bar__folder" data-tip={vault?.thinksDir ?? ''}>
+        <FolderOpen size={12} />
+        {vault ? `${vault.root}（${KIND_LABELS[vault.kind]}）` : 'フォルダ未選択'}
+      </span>
+      <span className={`lite-status-bar__item lite-status-bar__message${message?.level === 'error' ? ' lite-status-bar__message--error' : ''}`}>
+        {message?.text ?? ''}
+        {message && (
+          <button className="lite-status-bar__dismiss" aria-label="知らせを消す" onClick={onDismiss}><X size={10} /></button>
+        )}
+      </span>
+      <span className="lite-status-bar__item">{vault ? `${count} 件` : ''}</span>
+      <span className="lite-status-bar__item lite-status-bar__version">Thinktank Lite {version}</span>
+    </div>
+  );
+}

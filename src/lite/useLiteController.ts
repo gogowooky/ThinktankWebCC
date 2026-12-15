@@ -1,0 +1,329 @@
+/**
+ * useLiteController.ts
+ * 簡易版の画面全体の状態と操作（本体の TTApplication に当たる、ごく小さなもの）。
+ * フォルダを開く・一覧・Think を開く／保存する・戻る／進む・カーソル位置のタグを開く、を受け持つ。
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { EditorJump } from '../utils/editorJump';
+import { captionOfLinkFile, formatLinkTagWithCaption, linkTagOfFile, parseLinkFile } from '../utils/linkFormat';
+import type { HostHello, LiteHost } from './host/hostTypes';
+import { LiteVault, liteDeviceId, metaOfDoc, type LiteEditorState, type LiteThinkDoc, type LiteThinkMeta } from './models/LiteVault';
+import { classifyCursorText } from './services/liteCursorTarget';
+import {
+  DEFAULT_LITE_SETTINGS, parseLiteSettings, serializeLiteSettings, withRecentRoot, type LiteSettings, type LiteViewMode,
+} from './services/liteSettings';
+import type { LiteTextEditorHandle } from './components/LiteWorkingPanel/LiteTextEditor';
+import type { LiteThinktankView } from './components/LiteThinktankPanel/LiteThinktankPanel';
+
+export interface LiteMessage { text: string; level: 'info' | 'error' }
+
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+export function useLiteController(host: LiteHost) {
+  const [hello, setHello] = useState<HostHello | null>(null);
+  const [settings, setSettings] = useState<LiteSettings>(DEFAULT_LITE_SETTINGS);
+  const [vault, setVault] = useState<LiteVault | null>(null);
+  const [metas, setMetas] = useState<LiteThinkMeta[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [doc, setDoc] = useState<LiteThinkDoc | null>(null);
+  const [title, setTitle] = useState('');
+  const [dirty, setDirty] = useState(false);
+  const [jump, setJump] = useState<EditorJump | undefined>(undefined);
+  // 新しいメモやリンクから開いたときは、すぐ打てるようエディタにフォーカスを移す（一覧から開いたときは一覧に残す）
+  const [focusEditor, setFocusEditor] = useState(false);
+  const [editorKey, setEditorKey] = useState(0);
+  const [history, setHistory] = useState<{ back: string[]; forward: string[] }>({ back: [], forward: [] });
+  const [message, setMessage] = useState<LiteMessage | null>(null);
+  const [thinktankView, setThinktankView] = useState<LiteThinktankView>('list');
+  const [filter, setFilter] = useState('');
+  const editorRef = useRef<LiteTextEditorHandle>(null);
+  const docRef = useRef(doc);
+  docRef.current = doc;
+  const vaultRef = useRef(vault);
+  vaultRef.current = vault;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const startedRef = useRef(false);
+
+  const info = useCallback((text: string) => setMessage({ text, level: 'info' }), []);
+  const fail = useCallback((text: string) => setMessage({ text, level: 'error' }), []);
+  const updateSettings = useCallback((patch: Partial<LiteSettings> | ((s: LiteSettings) => LiteSettings)) => {
+    setSettings((s) => (typeof patch === 'function' ? patch(s) : { ...s, ...patch }));
+  }, []);
+
+  // 設定は変わるたびに少し待ってから書く（幅のドラッグ中に何度も書かない）
+  useEffect(() => {
+    if (!startedRef.current) return;
+    const timer = setTimeout(() => { void host.saveSettings(serializeLiteSettings(settings)).catch(() => {}); }, 500);
+    return () => clearTimeout(timer);
+  }, [host, settings]);
+
+  useEffect(() => {
+    void host.setTitle(doc ? `${title || '（無題）'} - Thinktank Lite` : 'Thinktank Lite').catch(() => {});
+  }, [host, doc, title]);
+
+  const flushEditor = useCallback(async () => {
+    try {
+      await editorRef.current?.flush();
+    } catch (err) {
+      fail(`保存できませんでした: ${errorText(err)}`);
+    }
+  }, [fail]);
+
+  const reloadList = useCallback(async (target: LiteVault | null = vaultRef.current) => {
+    if (!target) return [];
+    setLoading(true);
+    try {
+      const list = await target.list();
+      setMetas(list);
+      return list;
+    } catch (err) {
+      fail(`一覧を読めませんでした: ${errorText(err)}`);
+      return [];
+    } finally {
+      setLoading(false);
+    }
+  }, [fail]);
+
+  const showDoc = useCallback((loaded: LiteThinkDoc | null, nextJump?: EditorJump, focus = false) => {
+    setDoc(loaded);
+    docRef.current = loaded;
+    setTitle(loaded ? loaded.content.split('\n')[0] ?? '' : '');
+    setDirty(false);
+    setJump(nextJump);
+    setFocusEditor(focus);
+    setEditorKey((k) => k + 1);
+    updateSettings({ lastOpenId: loaded?.id ?? '' });
+  }, [updateSettings]);
+
+  const openThink = useCallback(async (id: string, nextJump?: EditorJump, pushHistory = true, focus = false) => {
+    const v = vaultRef.current;
+    if (!v) return;
+    await flushEditor();
+    try {
+      const loaded = await v.load(id);
+      if (!loaded) {
+        fail(`Think がありません: ${id}`);
+        return;
+      }
+      const prev = docRef.current?.id;
+      if (pushHistory && prev && prev !== id) setHistory((h) => ({ back: [...h.back, prev].slice(-50), forward: [] }));
+      showDoc(loaded, nextJump, focus);
+    } catch (err) {
+      fail(`開けませんでした: ${errorText(err)}`);
+    }
+  }, [fail, flushEditor, showDoc]);
+
+  const openVault = useCallback(async (root: string, create = false) => {
+    if (!root) return;
+    await flushEditor();
+    try {
+      const vaultInfo = await host.openVault(root, create);
+      const machine = hello?.machineName ?? (await host.hello()).machineName;
+      const next = new LiteVault(host, vaultInfo, liteDeviceId(machine));
+      setVault(next);
+      vaultRef.current = next;
+      showDoc(null);
+      setHistory({ back: [], forward: [] });
+      updateSettings((s) => withRecentRoot(s, vaultInfo.root));
+      setThinktankView('list');
+      const list = await reloadList(next);
+      info(next.readOnly
+        ? `Markdownバックアップを閲覧のみで開きました（${list.length} 件）`
+        : `${vaultInfo.root} を開きました（${list.length} 件）`);
+      return list;
+    } catch (err) {
+      fail(`フォルダを開けませんでした: ${errorText(err)}`);
+      setThinktankView('folder');
+      return null;
+    }
+  }, [fail, flushEditor, hello, host, info, reloadList, showDoc, updateSettings]);
+
+  // 起動: 前回のフォルダと Think を開き直す
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const h = await host.hello();
+        if (cancelled) return;
+        setHello(h);
+        const loaded = parseLiteSettings(h.settingsText);
+        setSettings(loaded);
+        settingsRef.current = loaded;
+        startedRef.current = true;
+        await host.ready();
+        if (!loaded.vaultRoot) {
+          setThinktankView('folder');
+          info('ThinkファイルFolder を選んでください');
+          return;
+        }
+        const list = await openVault(loaded.vaultRoot);
+        if (list && loaded.lastOpenId && list.some((m) => m.id === loaded.lastOpenId)) await openThink(loaded.lastOpenId, undefined, false);
+        if (h.isMainAppRunning) fail('本体（Thinktank）が起動しています。同じ Think を両方で編集すると、後から保存した側が先の変更を検出して止まります。');
+      } catch (err) {
+        fail(`起動できませんでした: ${errorText(err)}`);
+      }
+    })();
+    return () => { cancelled = true; };
+    // 起動時に一度だけ
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [host]);
+
+  const save = useCallback(async (id: string, content: string, state: LiteEditorState): Promise<boolean> => {
+    const v = vaultRef.current;
+    const current = docRef.current;
+    if (!v || !current || v.readOnly) return false;
+    // 別の Think へ移った後に、前のエディタが閉じぎわ（フォーカスが外れたとき）に保存しようとすることがある。
+    // 前の Think は移る前に flush 済みなので、ここで書くと今開いている Think を前の本文で上書きしてしまう
+    if (current.id !== id) return false;
+    try {
+      let outcome = await v.save(current, content, state);
+      if (outcome.kind === 'conflict') {
+        const overwrite = window.confirm(
+          `${outcome.reason}（${current.id}）。\n\nOK: この内容で上書きする（他の版は trash フォルダに残します）\nキャンセル: 保存しない（編集中の内容はエディタに残ります）`,
+        );
+        if (!overwrite) {
+          fail(`保存していません（${outcome.reason}）。必要なら一覧の「読み直す」のあと開き直してください`);
+          return false;
+        }
+        outcome = await v.save(current, content, state, true);
+      }
+      if (outcome.kind === 'saved') {
+        docRef.current = outcome.doc;
+        setDoc(outcome.doc);
+        const meta = metaOfDoc(outcome.doc);
+        setMetas((list) => [meta, ...list.filter((m) => m.id !== meta.id)].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+        if (content !== current.content) info(`保存しました（${new Date().toLocaleTimeString()}）`);
+      }
+      return outcome.kind !== 'conflict';
+    } catch (err) {
+      fail(`保存できませんでした: ${errorText(err)}`);
+      return false;
+    }
+  }, [fail, info]);
+
+  const openText = useCallback(async (text: string) => {
+    const target = classifyCursorText(text);
+    try {
+      switch (target.kind) {
+        case 'think':
+          await openThink(target.id, target.jump, true, true);
+          return;
+        case 'linkThink': {
+          const linkDoc = await vaultRef.current?.load(target.id);
+          const file = linkDoc ? parseLinkFile(linkDoc.content) : null;
+          if (file) {
+            await host.openExternal(file.link);
+            info(`開きました: ${file.link}`);
+          } else {
+            await openThink(target.id, undefined, true, true);
+          }
+          return;
+        }
+        case 'external':
+          await host.openExternal(target.target);
+          info(`開きました: ${target.target}`);
+          return;
+        case 'unsupported':
+          info(target.message);
+      }
+    } catch (err) {
+      fail(errorText(err));
+    }
+  }, [fail, host, info, openThink]);
+
+  /** 本体の thinkRefTag と同じ: linkファイルはリンク先に応じたタグ（Caption 付き）、それ以外は [memo:ID] */
+  const thinkTagFor = useCallback(async (id: string): Promise<string> => {
+    const meta = metas.find((m) => m.id === id);
+    if (meta?.category !== 'links') return `[memo:${id}]`;
+    const linkDoc = await vaultRef.current?.load(id);
+    const file = linkDoc ? parseLinkFile(linkDoc.content) : null;
+    return file ? formatLinkTagWithCaption(linkTagOfFile(file), id, captionOfLinkFile(file)) : `[link:${id}]`;
+  }, [metas]);
+
+  const createThink = useCallback(async () => {
+    const v = vaultRef.current;
+    if (!v) return;
+    await flushEditor();
+    try {
+      const id = await v.create(new Set(metas.map((m) => m.id)), '');
+      await reloadList(v);
+      setFilter('');
+      await openThink(id, undefined, true, true);
+      info('新しいメモを作りました。1行目がタイトルになります');
+    } catch (err) {
+      fail(`作れませんでした: ${errorText(err)}`);
+    }
+  }, [fail, flushEditor, info, metas, openThink, reloadList]);
+
+  const trashOpen = useCallback(async () => {
+    const v = vaultRef.current;
+    const current = docRef.current;
+    if (!v || !current) return;
+    if (!window.confirm(`「${title || '（無題）'}」を削除しますか？\n（ファイルは消さず、trash フォルダへ移します）`)) return;
+    try {
+      await v.trash(current.id);
+      setMetas((list) => list.filter((m) => m.id !== current.id));
+      showDoc(null);
+      info(`削除しました（trash へ移しました）: ${current.id}`);
+    } catch (err) {
+      fail(`削除できませんでした: ${errorText(err)}`);
+    }
+  }, [fail, info, showDoc, title]);
+
+  const closeThink = useCallback(async () => {
+    await flushEditor();
+    const prev = docRef.current?.id;
+    if (prev) setHistory((h) => ({ back: [...h.back, prev].slice(-50), forward: [] }));
+    showDoc(null);
+  }, [flushEditor, showDoc]);
+
+  const goBack = useCallback(async () => {
+    const target = history.back[history.back.length - 1];
+    if (!target) return;
+    const cur = docRef.current?.id;
+    setHistory((h) => ({ back: h.back.slice(0, -1), forward: cur ? [cur, ...h.forward] : h.forward }));
+    await openThink(target, undefined, false);
+  }, [history.back, openThink]);
+
+  const goForward = useCallback(async () => {
+    const target = history.forward[0];
+    if (!target) return;
+    const cur = docRef.current?.id;
+    setHistory((h) => ({ back: cur ? [...h.back, cur] : h.back, forward: h.forward.slice(1) }));
+    await openThink(target, undefined, false);
+  }, [history.forward, openThink]);
+
+  const setViewMode = useCallback(async (mode: LiteViewMode) => {
+    // 表示へ切り替える前に、エディタの変更を保存して最新の本文を表示に渡す
+    if (mode === 'preview') await flushEditor();
+    updateSettings({ viewMode: mode });
+  }, [flushEditor, updateSettings]);
+
+  const savePreviewFolding = useCallback(async (closedHeadings: string) => {
+    const current = docRef.current;
+    if (!current || vaultRef.current?.readOnly) return;
+    await save(current.id, current.content, { ...current.editorState, closedHeadings });
+  }, [save]);
+
+  const pickFolder = useCallback(async () => {
+    const picked = await host.pickFolder(settingsRef.current.vaultRoot).catch((err: unknown) => { fail(errorText(err)); return null; });
+    if (picked) await openVault(picked);
+  }, [fail, host, openVault]);
+
+  // 閉じる前に保存を済ませ、設定も書いてから閉じてよいと知らせる
+  useEffect(() => host.onBeforeClose(() => {
+    void (async () => {
+      await flushEditor();
+      await host.saveSettings(serializeLiteSettings(settingsRef.current)).catch(() => {});
+      await host.closeWindow();
+    })();
+  }), [flushEditor, host]);
+
+  return {
+    hello, settings, updateSettings, vault, metas, loading, doc, title, setTitle, dirty, setDirty, jump, focusEditor, editorKey,
+    history, message, setMessage, info, thinktankView, setThinktankView, filter, setFilter, editorRef,
+    openVault, reloadList, openThink, save, openText, thinkTagFor, createThink, trashOpen, closeThink,
+    goBack, goForward, setViewMode, savePreviewFolding, pickFolder,
+  };
+}

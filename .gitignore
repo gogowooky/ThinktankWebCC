@@ -7,6 +7,7 @@ electron/shared-dist/
 .staging_vault/
 release/
 release2/
+release-lite/
 
 # Reference code (backup)
 reference2/node_modules/

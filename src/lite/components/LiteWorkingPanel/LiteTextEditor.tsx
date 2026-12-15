@@ -1,0 +1,373 @@
+/**
+ * LiteTextEditor.tsx
+ * 簡易版のテキストエディタ（Monaco）。本体の TextEditorMedia から、本体の状態管理（TTApplication・
+ * ショートカット・Action）に依存しない部分だけを持ってきたもの。見出しの折り畳み・装飾・カーソル位置の
+ * タグ判定は本体と同じ部品を使う。
+ *
+ * - Ctrl+S で保存。入力が止まって3秒・フォーカスが外れたとき・別の Think へ移るときにも保存する
+ * - 右クリックか Alt+Enter で、その位置の URL・パス・タグを開く（本体の RIGHT1 / Alt+Enter と同じ）
+ * - 一覧の行を落とすと開き、Alt を押しながらだと参照タグを挿入する。Explorer のファイルはパスを挿入する
+ */
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import '../../../components/WorkingPanel/media/monacoSetup';
+import Editor, { type OnMount } from '@monaco-editor/react';
+import type { editor as MonacoEditor, IDisposable } from 'monaco-editor';
+import { registerHexColorProvider, registerMarkdownFolding } from '../../../components/WorkingPanel/media/texteditor/editorProviders';
+import { applyEditorDecorations } from '../../../components/WorkingPanel/media/texteditor/editorDecorations';
+import { getClosedHeadings, getCollapsedStartLines } from '../../../components/WorkingPanel/media/texteditor/editorFolding';
+import { FOLDING_HEADER_BG_CLASS, isUnset } from '../../../utils/defaultColor';
+import { clientPointToPosition } from '../../../utils/editorDropPosition';
+import { jumpPosition, type EditorJump } from '../../../utils/editorJump';
+import { findTextOnCursor } from '../../../utils/textOnCursor';
+import { THINK_DRAG_TYPE } from '../../../utils/thinkDrag';
+import { formatDroppedPath } from '../../services/liteCursorTarget';
+import type { LiteEditorState, LiteThinkDoc } from '../../models/LiteVault';
+import { injectLiteEditorStyles, type LiteEditorSettings } from './liteEditorStyles';
+import '../../../components/WorkingPanel/media/TextEditorMedia.css';
+
+const AUTO_SAVE_DELAY_MS = 3000;
+const DECORATION_DELAY_MS = 120;
+const THEME = 'thinktank-lite-markdown';
+
+export interface LiteTextEditorHandle {
+  /** 保存待ちの変更があれば保存する（別の Think へ移る前・閉じる前に呼ぶ） */
+  flush(): Promise<void>;
+  getEditorState(): LiteEditorState;
+  focus(): void;
+}
+
+interface Props {
+  doc: LiteThinkDoc;
+  readOnly: boolean;
+  settings: LiteEditorSettings;
+  jump?: EditorJump;
+  /** 開いたらエディタにフォーカスを移す */
+  autoFocus?: boolean;
+  onDirtyChange(dirty: boolean): void;
+  onTitleChange(title: string): void;
+  /** 保存できたら true。他で更新されていた等で保存しなかったら false。id はこのエディタで開いた Think */
+  onSave(id: string, content: string, state: LiteEditorState): Promise<boolean>;
+  onOpenText(text: string): void;
+  onOpenThink(id: string): void;
+  /** 一覧から Alt+ドロップしたときに挿入する参照タグ */
+  thinkTagFor(id: string): Promise<string>;
+  resolveDroppedPaths(files: File[]): Promise<string[]>;
+  onMessage(text: string): void;
+}
+
+interface FoldingModelLike {
+  regions?: { length: number };
+  onDidChange(listener: () => void): IDisposable;
+}
+
+function foldingModelOf(editor: MonacoEditor.IStandaloneCodeEditor): FoldingModelLike | null {
+  const contribution = editor.getContribution('editor.contrib.folding') as unknown as { foldingModel?: FoldingModelLike } | null;
+  return contribution?.foldingModel ?? null;
+}
+
+function parseLines(closedHeadings: string | undefined): number[] {
+  return (closedHeadings ?? '').split(',').map((s) => parseInt(s.trim(), 10)).filter((n) => Number.isFinite(n) && n > 0);
+}
+
+export const LiteTextEditor = forwardRef<LiteTextEditorHandle, Props>(function LiteTextEditor(props, ref) {
+  const { doc, readOnly, settings } = props;
+  const editorRef = useRef<MonacoEditor.IStandaloneCodeEditor | null>(null);
+  const monacoRef = useRef<Parameters<OnMount>[1] | null>(null);
+  const savedValueRef = useRef(doc.content);
+  const savedStateRef = useRef<LiteEditorState>(doc.editorState);
+  const propsRef = useRef(props);
+  propsRef.current = props;
+  const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const decorationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savingRef = useRef<Promise<void> | null>(null);
+  const disposables = useRef<IDisposable[]>([]);
+  const decorations = useRef<MonacoEditor.IEditorDecorationsCollection | null>(null);
+  const foldedDecorations = useRef<MonacoEditor.IEditorDecorationsCollection | null>(null);
+  const [dropHint, setDropHint] = useState<string | null>(null);
+
+  const currentState = useCallback((): LiteEditorState => {
+    const editor = editorRef.current;
+    if (!editor) return savedStateRef.current;
+    const pos = editor.getPosition();
+    return {
+      closedHeadings: getClosedHeadings(editor),
+      ...(pos ? { caret: { lineNumber: pos.lineNumber, column: pos.column } } : {}),
+    };
+  }, []);
+
+  const save = useCallback(async (): Promise<void> => {
+    const editor = editorRef.current;
+    if (!editor || propsRef.current.readOnly) return;
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+    // 保存中にもう一度呼ばれたら、前の保存を待ってから差分を見直す（同じ版を二重に書かない）
+    if (savingRef.current) await savingRef.current;
+    const value = editor.getValue();
+    const state = currentState();
+    const run = (async () => {
+      const ok = await propsRef.current.onSave(propsRef.current.doc.id, value, state);
+      if (ok) {
+        savedValueRef.current = value;
+        savedStateRef.current = state;
+        propsRef.current.onDirtyChange(editor.getValue() !== savedValueRef.current);
+      }
+    })();
+    savingRef.current = run;
+    try {
+      await run;
+    } finally {
+      if (savingRef.current === run) savingRef.current = null;
+    }
+  }, [currentState]);
+
+  useImperativeHandle(ref, () => ({
+    flush: save,
+    getEditorState: currentState,
+    focus: () => editorRef.current?.focus(),
+  }), [save, currentState]);
+
+  const updateDecorations = useCallback(() => {
+    applyEditorDecorations(editorRef.current, decorations.current, propsRef.current.settings);
+  }, []);
+
+  const updateFoldedDecorations = useCallback(() => {
+    const editor = editorRef.current;
+    const monaco = monacoRef.current;
+    if (!editor || !monaco || !foldedDecorations.current) return;
+    const style = propsRef.current.settings.foldingHeaderStyle;
+    const minimap = style && !isUnset(style.Color) ? { color: style.Color, position: monaco.editor.MinimapPosition.Inline } : undefined;
+    foldedDecorations.current.set(getCollapsedStartLines(editor).map((line) => ({
+      range: new monaco.Range(line, 1, line, 1),
+      options: { isWholeLine: true, className: FOLDING_HEADER_BG_CLASS, minimap },
+    })));
+  }, []);
+
+  const openAt = useCallback((lineNumber: number, column: number) => {
+    const model = editorRef.current?.getModel();
+    if (!model) return;
+    propsRef.current.onOpenText(findTextOnCursor(model.getLineContent(lineNumber), column));
+  }, []);
+
+  const handleMount: OnMount = useCallback((editor, monaco) => {
+    editorRef.current = editor;
+    monacoRef.current = monaco;
+    registerMarkdownFolding(monaco);
+    registerHexColorProvider(monaco);
+    decorations.current = editor.createDecorationsCollection();
+    foldedDecorations.current = editor.createDecorationsCollection();
+
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => { void save(); });
+    editor.addCommand(monaco.KeyMod.Alt | monaco.KeyCode.Enter, () => {
+      const pos = editor.getPosition();
+      if (pos) openAt(pos.lineNumber, pos.column);
+    });
+    disposables.current.push(editor.onMouseDown((e) => {
+      if (!e.event.rightButton || !e.target.position) return;
+      editor.setPosition(e.target.position);
+      openAt(e.target.position.lineNumber, e.target.position.column);
+    }));
+    disposables.current.push(editor.onDidBlurEditorText(() => { void save(); }));
+
+    // 開いてすぐ打てるように（折り畳みの計算を待たない。空のメモは見出しが無く、計算の知らせが来ないことがある）
+    if (propsRef.current.autoFocus) editor.focus();
+
+    // 折り畳み範囲が計算されてから、保存されていた畳み・カーソル・行き先を戻す
+    let restored = false;
+    const restore = () => {
+      // 待つ間に別の Think へ移ってエディタが閉じていたら何もしない
+      if (restored || !editor.getModel()) return;
+      restored = true;
+      const lines = parseLines(savedStateRef.current.closedHeadings);
+      if (lines.length > 0) editor.trigger('lite', 'editor.fold', { selectionLines: lines.map((l) => l - 1) });
+      const target = propsRef.current.jump ? jumpPosition(editor, propsRef.current.jump) : null;
+      const caret = target ?? savedStateRef.current.caret;
+      if (caret) {
+        editor.setPosition(caret);
+        editor.revealPositionInCenter(caret);
+      }
+      if (target || propsRef.current.autoFocus) editor.focus();
+    };
+    let tries = 0;
+    const waitFolding = () => {
+      if (!editor.getModel()) return;
+      const model = foldingModelOf(editor);
+      if (!model) {
+        // 折り畳みが使えない場合でも、カーソルの復元だけは行う
+        if (tries++ < 40) setTimeout(waitFolding, 50);
+        else restore();
+        return;
+      }
+      disposables.current.push(model.onDidChange(() => updateFoldedDecorations()));
+      if (model.regions && model.regions.length > 0) {
+        restore();
+        return;
+      }
+      const once = model.onDidChange(() => { once.dispose(); restore(); });
+      disposables.current.push(once);
+      // 見出しの無い Think では折り畳み範囲が空のまま知らせが来ないことがあるので、少し待ってカーソルだけでも戻す
+      setTimeout(restore, 500);
+    };
+    waitFolding();
+    updateDecorations();
+  }, [openAt, save, updateDecorations, updateFoldedDecorations]);
+
+  useEffect(() => {
+    const monaco = monacoRef.current;
+    injectLiteEditorStyles(settings);
+    monaco?.editor.defineTheme(THEME, themeOf(settings));
+    monaco?.editor.setTheme(THEME);
+    updateDecorations();
+  }, [settings, updateDecorations]);
+
+  useEffect(() => () => {
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+    if (decorationTimer.current) clearTimeout(decorationTimer.current);
+    disposables.current.forEach((d) => d.dispose());
+    disposables.current = [];
+  }, []);
+
+  const handleChange = useCallback((value: string | undefined) => {
+    const v = value ?? '';
+    const dirty = v !== savedValueRef.current;
+    propsRef.current.onDirtyChange(dirty);
+    propsRef.current.onTitleChange(v.split('\n')[0]?.replace(/\r$/, '') ?? '');
+    if (decorationTimer.current) clearTimeout(decorationTimer.current);
+    decorationTimer.current = setTimeout(updateDecorations, DECORATION_DELAY_MS);
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+    if (dirty && !propsRef.current.readOnly) autoSaveTimer.current = setTimeout(() => { void save(); }, AUTO_SAVE_DELAY_MS);
+  }, [save, updateDecorations]);
+
+  // ── D&D ─────────────────────────────────────────────────────────────
+  const dropKind = (e: React.DragEvent): 'think' | 'files' | 'url' | null => {
+    const types = e.dataTransfer.types;
+    if (types.includes(THINK_DRAG_TYPE)) return 'think';
+    if (readOnly) return null;
+    if (types.includes('Files')) return 'files';
+    if (types.includes('text/uri-list')) return 'url';
+    return null;
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    const kind = dropKind(e);
+    if (!kind) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const insertsTag = kind === 'think' && e.altKey && !readOnly;
+    e.dataTransfer.dropEffect = kind === 'think' && !insertsTag ? 'copy' : 'link';
+    if (kind !== 'think' || insertsTag) {
+      // 挿入する位置にカーソルを送って見せる（本体の Alt+Think ドロップと同じ）
+      const editor = editorRef.current;
+      const pos = editor ? clientPointToPosition(editor, e.clientX, e.clientY) : null;
+      if (editor && pos) editor.setPosition(pos);
+    }
+    setDropHint(kind === 'think'
+      ? (insertsTag ? 'ドロップで参照タグを挿入' : 'ドロップで開く（Alt: 参照タグを挿入）')
+      : kind === 'files' ? 'ドロップでパスを挿入' : 'ドロップで URL を挿入');
+  };
+
+  const insertAt = (clientX: number, clientY: number, text: string) => {
+    const editor = editorRef.current;
+    const monaco = monacoRef.current;
+    if (!editor || !monaco) return;
+    const pos = clientPointToPosition(editor, clientX, clientY) ?? editor.getPosition();
+    if (!pos) return;
+    editor.executeEdits('lite-drop', [{ range: new monaco.Range(pos.lineNumber, pos.column, pos.lineNumber, pos.column), text, forceMoveMarkers: true }]);
+    editor.focus();
+  };
+
+  const handleDrop = async (e: React.DragEvent) => {
+    const kind = dropKind(e);
+    setDropHint(null);
+    if (!kind) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const { clientX, clientY, altKey } = e;
+    if (kind === 'think') {
+      const id = e.dataTransfer.getData(THINK_DRAG_TYPE);
+      if (!id) return;
+      if (altKey && !readOnly) insertAt(clientX, clientY, await propsRef.current.thinkTagFor(id));
+      else propsRef.current.onOpenThink(id);
+      return;
+    }
+    if (kind === 'files') {
+      const files = Array.from(e.dataTransfer.files);
+      try {
+        const paths = await propsRef.current.resolveDroppedPaths(files);
+        if (paths.length > 0) insertAt(clientX, clientY, paths.map(formatDroppedPath).join('\n'));
+        else propsRef.current.onMessage('ファイルのパスを取得できませんでした');
+      } catch (err) {
+        propsRef.current.onMessage(`ファイルのパスを取得できませんでした: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      return;
+    }
+    const url = e.dataTransfer.getData('text/uri-list').split(/\r?\n/).find((l) => l && !l.startsWith('#'));
+    if (url) insertAt(clientX, clientY, url);
+  };
+
+  const options = useMemo((): MonacoEditor.IStandaloneEditorConstructionOptions => ({
+    minimap: { enabled: settings.minimap },
+    fontSize: 14,
+    lineHeight: 20,
+    lineNumbers: settings.lineNumbers ? 'on' : 'off',
+    wordWrap: settings.wordWrap ? 'on' : 'off',
+    scrollBeyondLastLine: false,
+    readOnly,
+    domReadOnly: readOnly,
+    fontFamily: "'JetBrains Mono', 'Consolas', 'Courier New', monospace",
+    padding: { top: 10, bottom: 10 },
+    renderLineHighlight: 'line',
+    smoothScrolling: true,
+    folding: true,
+    showFoldingControls: 'always',
+    foldingHighlight: false,
+    // 右クリックはタグを開くのに使う（本体の RIGHT1）
+    contextmenu: false,
+    // ドロップは上の D&D 処理で受ける（Monaco 標準の文字列挿入と二重にしない）
+    dropIntoEditor: { enabled: false },
+    unicodeHighlight: { ambiguousCharacters: settings.unicodeHighlight, invisibleCharacters: settings.unicodeHighlight },
+    bracketPairColorization: { enabled: settings.bracketPairColorization },
+    occurrencesHighlight: 'singleFile',
+  }), [settings, readOnly]);
+
+  return (
+    <div
+      className="text-editor-media lite-text-editor"
+      onDragOverCapture={handleDragOver}
+      onDragLeave={() => setDropHint(null)}
+      onDropCapture={(e) => { void handleDrop(e); }}
+    >
+      <Editor
+        defaultValue={doc.content}
+        language="markdown"
+        theme={THEME}
+        beforeMount={(monaco) => { monaco.editor.defineTheme(THEME, themeOf(settings)); }}
+        onMount={handleMount}
+        onChange={handleChange}
+        loading={<div className="text-editor-media__loading">エディタ読み込み中…</div>}
+        options={options}
+      />
+      {dropHint && (
+        <div className="text-editor-media__drop-overlay">
+          <span className="text-editor-media__drop-label">{dropHint}</span>
+        </div>
+      )}
+    </div>
+  );
+});
+
+function themeOf(settings: LiteEditorSettings): MonacoEditor.IStandaloneThemeData {
+  return {
+    // 本体と同じ土台（vs-dark の上に地色・文字色を明示して明るい地にする）
+    base: 'vs-dark',
+    inherit: true,
+    rules: [{ token: '', foreground: settings.foreground.replace('#', '') }],
+    colors: {
+      'editor.background': settings.background,
+      'editor.foreground': settings.foreground,
+      'editor.selectionBackground': settings.selectionBackground,
+      'editor.inactiveSelectionBackground': settings.selectionBackground,
+      'editor.wordHighlightBackground': settings.occurrenceBackground,
+      'editor.wordHighlightStrongBackground': settings.occurrenceBackground,
+      'editor.selectionHighlightBackground': settings.occurrenceBackground,
+    },
+  };
+}
