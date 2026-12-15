@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.43 feat: ローカルの Think ファイルを閲覧・編集・全文検索できる Windows 用簡易版 Thinktank Lite を追加
+
+- 日付: 2026-12-15
+
+- PowerShell と WebView2（C# ホスト）で動く Windows 用簡易版 Thinktank Lite（`lite/host/`、`src/lite/`）を追加。
+- Think 一覧・種別絞り込み・全文検索・Monaco エディタ（見出し折り畳み・リンクタグ・D&D・本体共通のキー割り当て）・Markdown 表示を備える。
+- ローカル運用フォルダ（本体と同じ保存形式・競合検知）と `.md` フォルダの閲覧・編集、`vault_ver2/` バックアップの閲覧専用表示に対応。
+- 配布ビルド（`npm run lite:build`、`scripts/build-lite.mjs`、`vite.lite.config.ts`）、単体・E2E テスト（`lite/e2e/`）、使い方（`lite/README.md`）を追加。
+
 ### v2.7.42 feat: Seeds・WorkingSetting・Harvest に背景絵を敷き、設定の GAS 欄を1節にまとめる
 
 - 日付: 2026-12-14

@@ -1,0 +1,259 @@
+/* LiteApp.css
+ * 簡易版だけの部分。パネル・一覧・リボン・エディタは本体の CSS（同じクラス名）をそのまま使う。 */
+
+/* ── Working パネル（縦型タブバー＋Pane 1枚）── */
+.lite-working-panel {
+  display: flex;
+  flex-direction: row;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: var(--working-area-bg);
+}
+
+.lite-working-area {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  background: var(--working-content-bg);
+}
+
+.lite-working-area__icon {
+  flex-shrink: 0;
+  color: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.7);
+  margin-left: 4px;
+}
+
+.lite-working-area__readonly {
+  margin-left: 6px;
+  font-weight: normal;
+  opacity: 0.7;
+}
+
+.lite-working-area__body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.lite-working-area__body > .text-editor-media,
+.lite-working-area__body > .markdown-media {
+  flex: 1;
+  min-height: 0;
+}
+
+.lite-working-area__empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #777;
+  font-size: calc(13px * var(--tt-font-scale, 1));
+  background: var(--working-area-bg);
+}
+
+.lite-working-area__hint {
+  font-size: calc(11px * var(--tt-font-scale, 1));
+  color: #999;
+}
+
+.working-menu-ribbon__media-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* ── 一覧の絞り込み ── */
+.lite-search {
+  position: relative;
+  flex-shrink: 0;
+  padding: 4px 6px;
+  background: var(--thinktank-tint);
+  border-bottom: 1px solid var(--thinktank-border);
+}
+
+.lite-search__input {
+  width: 100%;
+  height: 24px;
+  padding: 0 22px 0 8px;
+  border: 1px solid var(--thinktank-border);
+  border-radius: 4px;
+  background: #fff;
+  color: #1a1a2e;
+  font: inherit;
+  font-size: calc(12px * var(--tt-font-scale, 1));
+  outline: none;
+}
+
+.lite-search__input:focus {
+  border-color: var(--thinktank-base);
+}
+
+.lite-search__clear {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  color: #888;
+}
+
+/* ── フォルダの設定 ── */
+.lite-folder {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+  background: var(--thinktank-content-bg);
+  color: #1a1a2e;
+  font-size: calc(12px * var(--tt-font-scale, 1));
+}
+
+.lite-folder__section + .lite-folder__section {
+  margin-top: 16px;
+}
+
+.lite-folder__label {
+  font-weight: 600;
+  margin-bottom: 6px;
+  color: var(--thinktank-base);
+}
+
+.lite-folder__row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+
+.lite-folder__input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--thinktank-border);
+  border-radius: 4px;
+  font: inherit;
+}
+
+.lite-button {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 4px;
+  border: 1px solid var(--thinktank-border);
+  background: var(--thinktank-tint-weak);
+  color: #1a1a2e;
+}
+
+.lite-button:hover:not(:disabled) {
+  background: var(--thinktank-tint);
+}
+
+.lite-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.lite-folder__note {
+  margin-top: 6px;
+  line-height: 1.6;
+  color: #444;
+}
+
+.lite-folder__note[data-kind="backup"] {
+  color: #9a4b00;
+}
+
+.lite-folder__path {
+  font-family: 'JetBrains Mono', 'Consolas', monospace;
+  font-size: calc(11px * var(--tt-font-scale, 1));
+  color: #666;
+  word-break: break-all;
+}
+
+.lite-folder__recent {
+  list-style: none;
+}
+
+.lite-folder__recent-btn {
+  width: 100%;
+  text-align: left;
+  padding: 4px 6px;
+  border-radius: 3px;
+  color: var(--thinktank-base);
+  word-break: break-all;
+}
+
+.lite-folder__recent-btn:hover {
+  background: var(--thinktank-hover);
+}
+
+/* ── ステータスバー（本体の ApplicationStatusBarArea と同じ地色・高さ）── */
+.lite-status-bar {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  flex-shrink: 0;
+  gap: 12px;
+  padding: 0 10px;
+  background: var(--toolbar-bg, #2d2d2d);
+  color: var(--toolbar-color, rgba(255, 255, 255, 0.85));
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  font-size: calc(11px * var(--tt-font-scale, 1));
+  white-space: nowrap;
+}
+
+.lite-status-bar__item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0.85;
+}
+
+.lite-status-bar__folder {
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lite-status-bar__message {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lite-status-bar__message--error {
+  color: #ffb4b4;
+  opacity: 1;
+}
+
+.lite-status-bar__dismiss {
+  display: flex;
+  opacity: 0.6;
+}
+
+.lite-status-bar__exmode {
+  font-weight: 600;
+  color: #ffe08a;
+}
+
+.lite-status-bar__version {
+  opacity: 0.55;
+}
+
+/* ── 全文検索の結果の件数（確定した検索を出している間だけ） ── */
+.lite-search-result {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  background: var(--thinktank-tint);
+  border-bottom: 1px solid var(--thinktank-border);
+  color: #4a627e;
+  font-size: calc(11px * var(--tt-font-scale, 1));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

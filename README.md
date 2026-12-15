@@ -20,6 +20,11 @@ Web版からAI CLIを利用する場合は、提供側のElectron版でFirebase�
 - 初回は Firestore で起動する。Firebase を使わない場合は、設定 > モード切替で「ローカルで使う」と ThinkファイルFolder を指定して再起動する（`docs/261103/ローカル運用モード.md`）。
 - 設定（運用モードなど）は `%APPDATA%\thinktank` に残り、アンインストールしても消えない。
 
+## Thinktank Lite
+
+ローカルの Think ファイルを一覧から開いて編集・全文検索できる Windows 用の簡易版です。
+`npm run lite:build` で配布フォルダを作り、`release-lite/ThinktankLite/ThinktankLite.ps1` から起動します。[Lite の使い方](lite/README.md)
+
 ## 更新履歴
 
 版ごとの変更内容は [CHANGELOG.md](CHANGELOG.md) にある（新しい順）。

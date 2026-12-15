@@ -19,6 +19,7 @@ export default tseslint.config(
       'dist/**',
       'release/**',
       'release2/**',
+      'release-lite/**',
       'coverage/**',
       'tmp/**',
       'node_modules/**',
@@ -33,6 +34,7 @@ export default tseslint.config(
       '**/*.cjs',
       'eslint.config.js',
       'vite.config.ts',
+      'vite.lite.config.ts',
     ],
   },
 
