@@ -121,6 +121,14 @@ try {
   Add-Type -Path $coreDll
   Add-Type -Path $winDll
 
+  # 新しい版を古いフォルダへ上書きしたときや、クラウドドライブの同期待ちのとき、host\ が古いまま残ることがある。
+  # そのままコンパイルすると、必要な型の無い DLL ができて分かりにくい所で失敗するので、先に確かめる
+  $requiredSources = @('LiteAssemblyResolver.cs', 'LiteBridge.cs', 'LiteHost.cs', 'LiteVaultFiles.cs')
+  $missing = @($requiredSources | Where-Object { -not (Test-Path (Join-Path $hostDir $_)) })
+  if ($missing.Count -gt 0) {
+    throw ("host フォルダに {0} がありません（{1}）。`r`n古いフォルダを消してから zip を展開し直してください。" -f ($missing -join ', '), $hostDir)
+  }
+
   $sources = @(Get-ChildItem -LiteralPath $hostDir -Filter '*.cs' | Sort-Object Name | ForEach-Object { $_.FullName })
   $cacheDll = Join-Path $dataDir ('cache\LiteHost-{0}.dll' -f (Get-SourceHash $sources))
   if ($Rebuild -and (Test-Path $cacheDll)) { Remove-Item -Force $cacheDll }
