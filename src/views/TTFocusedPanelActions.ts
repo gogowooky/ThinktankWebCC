@@ -70,18 +70,18 @@ export function registerFocusedPanelActions(app: TTApplication): void {
   TTActions.Register(UNAVAILABLE_ACTIONS.rollbackThink);
   TTActions.Register(UNAVAILABLE_ACTIONS.rollbackAll);
 
-  registerTextEditorCursorMoveActions(app);
+  registerTextEditorCursorMoveActions();
   registerTextEditorHighlighterToolbarActions(app);
   registerTextEditorCursorContentActions(app);
-  registerTextEditorHeadingNavActions(app);
+  registerTextEditorHeadingNavActions();
   registerTextEditorKeyBindingActions(app);
   registerTextEditorColorBindingActions(app);
   registerTextEditorSearchTagActions(app);
   registerTextEditorDictionaryActions(app);
-  registerTextEditorCurrentFoldingActions(app);
+  registerTextEditorCurrentFoldingActions();
   registerTextEditorDateActions(app);
   registerTextEditorBulletActions(app);
   registerTextEditorCommentActions(app);
-  registerTextEditorFoldingHeadingActions(app);
-  registerTextEditorPasteActions(app);
+  registerTextEditorFoldingHeadingActions();
+  registerTextEditorPasteActions();
 }

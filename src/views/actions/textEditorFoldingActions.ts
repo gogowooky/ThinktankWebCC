@@ -4,13 +4,12 @@
  *
  * 元は views/TTFocusedPanelActions.ts に同居していたが、独立したドメインのため分離した。
  */
-import type { TTApplication } from '../TTApplication';
 import { TTActions } from '../TTActions';
 import { TTShortcutManager } from '../TTShortcutManager';
 import { getHeadingLevel } from '../../utils/markdownHeadings';
 import { getErrorMessage } from '../../utils/errorMessage';
 
-export function registerTextEditorFoldingHeadingActions(app: TTApplication): void {
+export function registerTextEditorFoldingHeadingActions(): void {
   TTActions.Register({
     ActionID: 'TextEditor.FoldingHeading.IncLevel',
     Description: '見出し行のレベルを1つ上げる（非見出し行は見出し化）',

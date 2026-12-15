@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.44 refactor: エディタのアクションが読むアプリの部分を型で定め、簡易版からも登録できるよう分ける
+
+- 日付: 2026-12-15
+
+- アクションの登録関数が実行時に読む TTApplication の部分だけを型にした（`src/views/actions/actionHosts.ts`）。使わない引数は外した。
+- Highlighter のヒット移動・URL/パスの D&D・DoOnCursorPos の振り分け・タグの種類の判別を、それぞれ別のファイルに分けた（動作は変えない）。
+- 検索タグから URL を作る処理を `buildWebSearchTagUrl`（`src/utils/searchTagUrls.ts`）にまとめた。
+- 簡易版は TTApplication に見せかけた値を渡すのをやめ、型付きの値で本体のアクションを登録する。
+
 ### v2.7.43 feat: ローカルの Think ファイルを閲覧・編集・全文検索できる Windows 用簡易版 Thinktank Lite を追加
 
 - 日付: 2026-12-15

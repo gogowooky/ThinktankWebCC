@@ -1,102 +1,26 @@
 /**
  * textEditorHighlighterToolbarActions.ts
- * Highlighter検索ヒット間のカーソル移動（CursorPos:*Highlighter）と、
+ * Highlighter検索ヒット間のカーソル移動（CursorPos:*Highlighter。中身は textEditorHighlighterMoveActions.ts）と、
  * ToolBar の Highlighter/Command/Search/CurrentMode 入力欄操作と、Search 入力欄からのキーワード検索アクションの登録。
  *
  * 元は views/TTFocusedPanelActions.ts の registerTextEditorCursorPosActions に同居していたが、
  * 独立したドメインのため分離した。
  */
 import type { TTApplication } from '../TTApplication';
-import type { TTActionItem } from '../TTAction';
 import { TTActions } from '../TTActions';
 import { TTShortcutManager } from '../TTShortcutManager';
 import { TTUIStateManager, type ConfigKey } from '../TTUIStateManager';
 import { getErrorMessage } from '../../utils/errorMessage';
-import { findHighlightRanges } from '../../utils/highlightMatches';
 import { showDefaultMenu } from '../../utils/defaultMenu';
 import { suppressNextToolBarModeFocus } from '../../utils/toolBarModeFocus';
 import { buildKeywordSearchUrl } from '../../utils/searchTagUrls';
+import { registerTextEditorHighlighterMoveActions } from './textEditorHighlighterMoveActions';
 
 /** 検索サイトを選ぶメニュー（docs/DefaultMenu.md のメニュー名） */
 const KEYWORD_SEARCH_MENU = 'Keyword検索';
 
 export function registerTextEditorHighlighterToolbarActions(app: TTApplication): void {
-  // ── Highlighter 検索移動 ──────────────────────────────────────────────────
-  /** Highlighter（ToolBar.HighlighterMode.Text）のヒット位置を昇順で返す。 */
-  const findHighlighterMatches = (editor: any): any[] =>
-    findHighlightRanges(editor, app.WorkingPanel.HighlightWord, {
-      matchCase: app.WorkingPanel.HighlightMatchCase,
-      isRegex: app.WorkingPanel.HighlightIsRegex,
-      matchWidth: app.WorkingPanel.HighlightMatchWidth,
-    });
-
-  const moveToHighlighter = (item: TTActionItem, pick: (ranges: any[], editor: any) => any | null): void => {
-    try {
-      const editor = TTShortcutManager.instance.activeEditor;
-      if (!editor) {
-        item.Result = '[エディタ未選択]';
-        return;
-      }
-      if (!app.WorkingPanel.HighlightWord.trim()) {
-        item.Result = '[Highlighter未設定]';
-        return;
-      }
-      const ranges = findHighlighterMatches(editor);
-      if (ranges.length === 0) {
-        item.Result = '[ヒットなし]';
-        return;
-      }
-      const target = pick(ranges, editor);
-      if (!target) {
-        item.Result = '[これ以上ヒットなし]';
-        return;
-      }
-      const newPos = { lineNumber: target.startLineNumber, column: target.startColumn };
-      editor.setPosition(newPos);
-      editor.revealPositionInCenterIfOutsideViewport(newPos);
-      const hitIndex = ranges.findIndex((r: any) =>
-        r.startLineNumber === target.startLineNumber && r.startColumn === target.startColumn);
-      item.Result = `ヒット${hitIndex + 1}/${ranges.length}（L${newPos.lineNumber}:C${newPos.column}）に移動しました`;
-    } catch (err) {
-      item.Result = `[エラー] ${getErrorMessage(err)}`;
-    }
-  };
-
-  const isBefore = (range: any, pos: any): boolean =>
-    range.startLineNumber < pos.lineNumber ||
-    (range.startLineNumber === pos.lineNumber && range.startColumn < pos.column);
-
-  TTActions.Register({
-    ActionID: 'TextEditor.CurrentEditor.CursorPos:PrevHighlighter',
-    Description: 'Highlighter検索の前のヒットへ移動する',
-    Completion: (item) => moveToHighlighter(item, (ranges, editor) => {
-      const pos = editor.getPosition();
-      const before = ranges.filter(r => isBefore(r, pos));
-      return before.length > 0 ? before[before.length - 1] : null;
-    }),
-  });
-
-  TTActions.Register({
-    ActionID: 'TextEditor.CurrentEditor.CursorPos:NextHighlighter',
-    Description: 'Highlighter検索の次のヒットへ移動する',
-    Completion: (item) => moveToHighlighter(item, (ranges, editor) => {
-      const pos = editor.getPosition();
-      return ranges.find(r => !isBefore(r, pos) &&
-        !(r.startLineNumber === pos.lineNumber && r.startColumn === pos.column)) ?? null;
-    }),
-  });
-
-  TTActions.Register({
-    ActionID: 'TextEditor.CurrentEditor.CursorPos:FirstHighlighter',
-    Description: 'Highlighter検索の先頭ヒットへ移動する',
-    Completion: (item) => moveToHighlighter(item, (ranges) => ranges[0]),
-  });
-
-  TTActions.Register({
-    ActionID: 'TextEditor.CurrentEditor.CursorPos:LastHighlighter',
-    Description: 'Highlighter検索の末尾ヒットへ移動する',
-    Completion: (item) => moveToHighlighter(item, (ranges) => ranges[ranges.length - 1]),
-  });
+  registerTextEditorHighlighterMoveActions(app);
 
   // ── ToolBar 入力欄 ────────────────────────────────────────────────────────
   const TOOLBAR_INPUT_ID = 'StatusBarTextInput';

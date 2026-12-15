@@ -3,17 +3,18 @@
  * カーソル位置の URL・パスと Linkタグを相互に置き換えるアクション（:ToTag / :FromTag）。
  *
  * registerTextEditorCursorContentActions（textEditorCursorContentActions.ts）から順に呼ばれる。
+ * linkファイルの用意と読み込みは host に任せる（本体は cursorContentHelpers、簡易版は自前の Vault）。
  */
-import type { TTApplication } from '../TTApplication';
 import { TTActions } from '../TTActions';
 import { TTShortcutManager } from '../TTShortcutManager';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { baseNameOf, captionOfLinkFile, isLocalPathTarget, parseLinkTag } from '../../utils/linkFormat';
 import { findTextRangeOnCursor } from '../../utils/textOnCursor';
-import { cursorContentHelpers } from './cursorContentHelpers';
+import type { LinkTagHost } from './actionHosts';
 
-export function registerLinkTagActions(app: TTApplication): void {
-  const { linkTagForSource, linkFileOnCursor } = cursorContentHelpers(app);
+export function registerLinkTagActions(host: LinkTagHost): void {
+  const linkTagForSource = (source: Parameters<LinkTagHost['linkTagForSource']>[0]) => host.linkTagForSource(source);
+  const linkFileOnCursor = () => host.linkFileOnCursor();
 
   // ── URL/パス ⇔ Linkタグ ─────────────────────────────────────────────────
   /** カーソル位置の URL・パス・タグとその範囲（エディタに渡せる IRange） */

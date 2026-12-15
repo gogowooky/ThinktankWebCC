@@ -99,3 +99,19 @@ export async function buildKeywordSearchUrl(searchId: string, word: string): Pro
   if (!template) return { error: `検索サイト [${searchId}] のURLが見つかりません（docs/DefaultSearchTag.md）` };
   return { url: template.replace('{0}', encodeURIComponent(word)), label: `${searchId}:${word}` };
 }
+
+/**
+ * 検索タグ（[Google:キーワード] など）から開く URL を作る（DoOnCursorPos:WebSearch:Open 用。本体と簡易版で共通）。
+ * 値はそのまま {0} に入れる（GoogleRoute・YahooTransfer の組み立ては buildKeywordSearchUrl を使う）。
+ */
+export async function buildWebSearchTagUrl(text: string): Promise<BuiltUrl> {
+  if (!text || !text.startsWith('[') || !text.endsWith(']')) return { error: 'カーソル位置のテキストがWebSearchタグではありません' };
+  const inner = text.slice(1, -1);
+  const colonIdx = inner.indexOf(':');
+  if (colonIdx < 0) return { error: 'WebSearchタグにはキーが必要です（例：[Google:キーワード]）' };
+  const key = inner.slice(0, colonIdx).trim();
+  const val = inner.slice(colonIdx + 1).trim();
+  const template = (await getSearchTags())[key.toLowerCase()];
+  if (!template) return { error: `検索テンプレート [${key}] が見つかりません` };
+  return { url: template.replace('{0}', encodeURIComponent(val)), label: `${key}:${val}` };
+}

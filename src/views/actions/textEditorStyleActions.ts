@@ -8,7 +8,7 @@
  * ほぼ同一（違いは設定の参照先とインデント扱いのみ）だったため、共通実装
  * registerStylePrefixActions に統合した。
  */
-import type { TTApplication } from '../TTApplication';
+import type { TextMarksHost } from './actionHosts';
 import { TTActions } from '../TTActions';
 import { TTShortcutManager } from '../TTShortcutManager';
 import { getErrorMessage } from '../../utils/errorMessage';
@@ -23,10 +23,10 @@ interface StylePrefixConfig {
   /** true: 直前行の本文開始位置に記号を揃える（Bullet用） */
   alignToPreviousLine: boolean;
   /** 切り替え対象の行頭記号を登録順に返す */
-  getMarks: (app: TTApplication) => string[];
+  getMarks: (app: TextMarksHost) => string[];
 }
 
-function registerStylePrefixActions(app: TTApplication, cfg: StylePrefixConfig): void {
+function registerStylePrefixActions(app: TextMarksHost, cfg: StylePrefixConfig): void {
   const getStyles = (): string[] => {
     const styles = cfg.getMarks(app)
       .filter(Boolean)
@@ -126,7 +126,7 @@ function registerStylePrefixActions(app: TTApplication, cfg: StylePrefixConfig):
   });
 }
 
-export function registerTextEditorBulletActions(app: TTApplication): void {
+export function registerTextEditorBulletActions(app: TextMarksHost): void {
   registerStylePrefixActions(app, {
     actionPrefix: 'Bullet',
     shortLabel: 'バレット',
@@ -136,7 +136,7 @@ export function registerTextEditorBulletActions(app: TTApplication): void {
   });
 }
 
-export function registerTextEditorCommentActions(app: TTApplication): void {
+export function registerTextEditorCommentActions(app: TextMarksHost): void {
   registerStylePrefixActions(app, {
     actionPrefix: 'Comment',
     shortLabel: 'コメント',

@@ -7,7 +7,6 @@
  * （日付/バレット/コメント/折畳アクションの呼び出しも兼ねていたが、それらは各々
  * views/actions/ 配下に分離済みのため、ここでは見出しナビゲーションのみを扱う）。
  */
-import type { TTApplication } from '../TTApplication';
 import type { TTActionItem } from '../TTAction';
 import { TTActions } from '../TTActions';
 import { TTShortcutManager } from '../TTShortcutManager';
@@ -41,7 +40,7 @@ function getCurrentHeading(ctx: HeadingNavContext, item: TTActionItem): HeadingA
   return matched[matched.length - 1];
 }
 
-export function registerTextEditorHeadingNavActions(app: TTApplication): void {
+export function registerTextEditorHeadingNavActions(): void {
 
   // 1. TextEditor.CurrentFolding.Heading:VisibleNext
   TTActions.Register({

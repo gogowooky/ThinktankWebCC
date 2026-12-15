@@ -1,11 +1,13 @@
 /**
  * liteCursorTarget.ts
  * カーソル位置の文字（URL・パス・タグ）を、簡易版で何をするかに振り分ける。
- * 判定の規則は本体の TextEditor.CurrentEditor.DoOnCursorPos（src/views/actions/cursorContentHelpers.ts の
+ * 判定の規則は本体の TextEditor.CurrentEditor.DoOnCursorPos（src/views/actions/cursorTagKind.ts の
  * classifyTagSubTag）に合わせ、外部連携（AI・Gmail・Web 検索など）のタグは扱わない。
  */
 import type { EditorJump } from '../../utils/editorJump';
 import { isLocalPathTarget, parseLinkTag } from '../../utils/linkFormat';
+// [memo:ID,行番号] / [memo:ID,検索語] を許す。本体の判別と同じものを使う
+import { THINK_ID_RE } from '../../views/actions/cursorTagKind';
 
 export type CursorTarget =
   | { kind: 'think'; id: string; jump?: EditorJump }
@@ -14,8 +16,6 @@ export type CursorTarget =
   | { kind: 'external'; target: string }
   | { kind: 'unsupported'; message: string };
 
-// 本体の cursorContentHelpers.ts の THINK_ID_RE と同じ（[memo:ID,行番号] / [memo:ID,検索語] を許す）
-const THINK_ID_WITH_SUFFIX_RE = /^(\d{4}-\d{2}-\d{2}-\d{6})(?:\s*,\s*(\S(?:.*\S)?))?\s*$/;
 
 // Think を開くタグ。本体の 'Think' 扱いに、Project の # 対象 に並ぶ種別名（vaultFormat.projectTargetTag）を加える
 const THINK_TAG_KEYS = new Set(['think', 'thinktank', 'memo', 'aiview', 'aiwork', 'chat', 'project', 'bundle', 'table', 'html']);
@@ -36,7 +36,7 @@ export function classifyCursorText(text: string): CursorTarget {
     const colon = inner.indexOf(':');
     if (colon > 0) {
       const key = inner.slice(0, colon).trim().toLowerCase();
-      const m = inner.slice(colon + 1).trim().match(THINK_ID_WITH_SUFFIX_RE);
+      const m = inner.slice(colon + 1).trim().match(THINK_ID_RE);
       if (m && THINK_TAG_KEYS.has(key)) return { kind: 'think', id: m[1], jump: jumpOf(m[2]) };
     }
     return { kind: 'unsupported', message: `簡易版では開けないタグです: ${t}` };

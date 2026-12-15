@@ -5,7 +5,7 @@
  * 元は views/TTFocusedPanelActions.ts に同居していたが、日付編集は他のFocusedPanel
  * アクションと独立したドメインのため分離した。
  */
-import type { TTApplication } from '../TTApplication';
+import type { ExModeHost } from './actionHosts';
 import { TTActions } from '../TTActions';
 import { TTShortcutManager } from '../TTShortcutManager';
 import { shiftDate, type RangeUnit } from '../../utils/dateUtils';
@@ -23,7 +23,7 @@ export interface DateEditState {
 
 let activeDateEditState: DateEditState | null = null;
 
-export function registerTextEditorDateActions(app: TTApplication): void {
+export function registerTextEditorDateActions(app: ExModeHost): void {
   // 1. TextEditor.EditDate.InsertExDate
   TTActions.Register({
     ActionID: 'TextEditor.EditDate.InsertExDate',

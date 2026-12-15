@@ -10,9 +10,8 @@ import { captionOfLinkFile, formatLinkTag, formatLinkTagWithCaption, linkTagOfFi
 import { getPcName } from '../../utils/pcName';
 import { findTextOnCursor } from '../../utils/textOnCursor';
 
-/** [THINK:yyyy-MM-dd-hhmmss] と、行番号または検索語を添えた [THINK:yyyy-MM-dd-hhmmss,nnn]。
-    カンマ前後の空白を許すのは、手で書き足した指定を取りこぼさないため。 */
-export const THINK_ID_RE = /^(\d{4}-\d{2}-\d{2}-\d{6})(?:\s*,\s*(\S(?:.*\S)?))?\s*$/;
+// 判別は cursorTagKind.ts に分けた（簡易版も使うため）。ここからも読めるように名前を残す
+export { THINK_ID_RE, classifyTagSubTag } from './cursorTagKind';
 
 /**
  * ThinkをWorkingで開き、指定があればその位置へカーソルを送ってから、エディタへフォーカスする。
@@ -70,33 +69,6 @@ export function openThinkAtTarget(app: TTApplication, thinkId: string, suffix?: 
     : `Think [${thinkId}] を開き ${where} の先頭へ移動します`;
 }
 
-/** タグの種類（DoOnCursorPos:<種類>:Open の <種類>）を判別する */
-export function classifyTagSubTag(text: string): string {
-  if (!text.startsWith('[') || !text.endsWith(']')) return 'Think';
-  if (parseLinkTag(text)) return 'Link';
-  const inner = text.slice(1, -1);
-  if (inner.startsWith(':')) return 'Anchor';
-  const colonIdx = inner.indexOf(':');
-  if (colonIdx < 0) return 'Think'; // [TAG] プレーンタグ → Thinkフィルター
-  const key = inner.slice(0, colonIdx).trim().toLowerCase();
-  switch (key) {
-    case 'googleroute': return 'GoogleRoute';
-    case 'yahootransfer': return 'YahooTransfer';
-    case 'think': case 'thinktank': case 'memo': case 'aiview': case 'aiwork': case 'skill': return 'Think';
-    case 'mail': return 'Mail';
-    // Project の # AIView（旧 # AI議論）に並ぶ [chat:ID] は検索ではなくそのchatを開く
-    case 'chat': return THINK_ID_RE.test(inner.slice(colonIdx + 1).trim()) ? 'Think' : 'Chat';
-    case 'ai':
-    case 'gemini':
-    case 'chatgpt':
-    case 'claude':
-    case 'gpt':
-    // 値が ThinkID の [gnb:ID] は上の parseLinkTag で Link になる。それ以外は Notebook を開く
-    case 'gnb':
-      return 'AI';
-    default: return 'WebSearch';
-  }
-}
 
 /**
  * 複数のアクション群が使う、アクティブなエディタのカーソル位置と Vault に依存する補助関数。

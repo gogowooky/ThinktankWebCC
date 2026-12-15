@@ -6,7 +6,6 @@
  * 元は views/TTFocusedPanelActions.ts の registerTextEditorCursorPosActions に同居していたが、
  * 独立したドメインのため分離した。単語境界判定（CJK対応）はこのファイル専用のロジック。
  */
-import type { TTApplication } from '../TTApplication';
 import { TTActions } from '../TTActions';
 import { TTShortcutManager } from '../TTShortcutManager';
 import { getErrorMessage } from '../../utils/errorMessage';
@@ -63,7 +62,7 @@ function isWordBoundaryAt(text: string, i: number): boolean {
   return false;
 }
 
-export function registerTextEditorCursorMoveActions(app: TTApplication): void {
+export function registerTextEditorCursorMoveActions(): void {
   TTActions.Register({
     ActionID: 'TextEditor.CurrentEditor.CursorPos:Focus',
     Description: '現在のTextEditorにカーソル位置でフォーカスを戻す',

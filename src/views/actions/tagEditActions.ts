@@ -3,14 +3,15 @@
  * 「タグ挿入」メニュー（docs/DefaultMenu.md）によるタグの挿入・付け替えと、タグを外すアクション。
  *
  * registerTextEditorCursorContentActions（textEditorCursorContentActions.ts）から順に呼ばれる。
+ * カーソル位置の文字しか読まないので、簡易版（src/lite/）からも登録できる。
  */
-import type { TTApplication } from '../TTApplication';
 import type { TTActionItem } from '../TTAction';
 import { TTActions } from '../TTActions';
 import { TTShortcutManager } from '../TTShortcutManager';
 import { showDefaultMenu } from '../../utils/defaultMenu';
 import { getErrorMessage } from '../../utils/errorMessage';
-import { cursorContentHelpers, classifyTagSubTag } from './cursorContentHelpers';
+import { classifyTagSubTag } from './cursorTagKind';
+import type { CursorTextHost } from './actionHosts';
 
 // タグ挿入メニューで挿入する本文。既定は `[ID:]` だが、アンカー系はID名を含まない
 // 固定書式（docs/DefaultSearchTag.md の Tag.Anchor 8.1 / 8.2 の記法）になる。
@@ -19,8 +20,8 @@ const TAG_INSERT_TEXT: Record<string, string> = {
   Reference: '[:]',  // 8.2 anchorテキストのHighlighter設定
 };
 
-export function registerTagEditActions(app: TTApplication): void {
-  const { getTextOnCursorSafe } = cursorContentHelpers(app);
+export function registerTagEditActions(host: CursorTextHost): void {
+  const getTextOnCursorSafe = () => host.getTextOnCursorSafe();
 
   /**
    * 「タグ挿入」メニュー（docs/DefaultMenu.md）で選んだタグを選択範囲の位置に入れる。

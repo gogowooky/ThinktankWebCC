@@ -15,12 +15,13 @@ import { registerFocusedPaneRefActions } from './focusedPaneRefActions';
 import { registerCursorTagOpenActions } from './cursorTagOpenActions';
 import { registerTagEditActions } from './tagEditActions';
 import { registerEditorDropActions } from './editorDropActions';
+import { cursorContentHelpers } from './cursorContentHelpers';
 
 export function registerTextEditorCursorContentActions(app: TTApplication): void {
   registerCursorOpenActions(app);
-  registerLinkTagActions(app);
+  registerLinkTagActions(cursorContentHelpers(app));
   registerFocusedPaneRefActions(app);
   registerCursorTagOpenActions(app);
-  registerTagEditActions(app);
+  registerTagEditActions(cursorContentHelpers(app));
   registerEditorDropActions(app);
 }

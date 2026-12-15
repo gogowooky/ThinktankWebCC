@@ -8,7 +8,7 @@ import type { TTApplication } from '../TTApplication';
 import { TTActions } from '../TTActions';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { isLocalPathTarget, parseLinkTag } from '../../utils/linkFormat';
-import { getEffectiveSearchTagUrls, buildGoogleRouteUrl, buildYahooTransferUrl } from '../../utils/searchTagUrls';
+import { buildGoogleRouteUrl, buildWebSearchTagUrl, buildYahooTransferUrl } from '../../utils/searchTagUrls';
 import { cursorContentHelpers, THINK_ID_RE, openThinkAtTarget } from './cursorContentHelpers';
 
 export function registerCursorOpenActions(app: TTApplication): void {
@@ -69,28 +69,10 @@ export function registerCursorOpenActions(app: TTApplication): void {
     Description: 'タグのキーに対応する検索テンプレートでブラウザを開きます',
     Completion: async (item) => {
       try {
-        const text = getTextOnCursorSafe();
-        if (!text || !text.startsWith('[') || !text.endsWith(']')) {
-          item.Result = 'カーソル位置のテキストがWebSearchタグではありません';
-          return;
-        }
-        const inner = text.slice(1, -1);
-        const colonIdx = inner.indexOf(':');
-        if (colonIdx < 0) {
-          item.Result = 'WebSearchタグにはキーが必要です（例：[Google:キーワード]）';
-          return;
-        }
-        const key = inner.slice(0, colonIdx).trim();
-        const val = inner.slice(colonIdx + 1).trim();
-        const WEB_SEARCH_TEMPLATES = await getEffectiveSearchTagUrls();
-        const template = WEB_SEARCH_TEMPLATES[key.toLowerCase()];
-        if (!template) {
-          item.Result = `検索テンプレート [${key}] が見つかりません`;
-          return;
-        }
-        const url = template.replace('{0}', encodeURIComponent(val));
-        window.open(url, '_blank');
-        item.Result = `WebSearch [${key}:${val}] を開きました`;
+        const built = await buildWebSearchTagUrl(getTextOnCursorSafe());
+        if ('error' in built) { item.Result = built.error; return; }
+        window.open(built.url, '_blank');
+        item.Result = `WebSearch [${built.label}] を開きました`;
       } catch (err) {
         item.Result = `[エラー] ${getErrorMessage(err)}`;
       }

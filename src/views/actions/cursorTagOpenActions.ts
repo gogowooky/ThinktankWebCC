@@ -1,18 +1,18 @@
 /**
  * cursorTagOpenActions.ts
  * Chat・AI・Anchor タグを開くアクションと、カーソル位置の種別に応じて :Open へ振り分ける
- * TextEditor.CurrentEditor.DoOnCursorPos。
+ * TextEditor.CurrentEditor.DoOnCursorPos（中身は cursorPosDispatchAction.ts）。
  *
  * registerTextEditorCursorContentActions（textEditorCursorContentActions.ts）から順に呼ばれる。
  */
 import type { TTApplication } from '../TTApplication';
-import type { ActionID } from '../TTAction';
 import { TTActions } from '../TTActions';
 import { TTShortcutManager } from '../TTShortcutManager';
 import { TTUIStateManager } from '../TTUIStateManager';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { UNAVAILABLE_ACTIONS } from '../unavailableActions';
-import { cursorContentHelpers, classifyTagSubTag } from './cursorContentHelpers';
+import { cursorContentHelpers } from './cursorContentHelpers';
+import { registerCursorPosDispatchAction } from './cursorPosDispatchAction';
 import { AI_TAG_DICTIONARY_KEYS, AI_TAG_LABELS, parseAiTag, resolveAiTag } from '../../utils/aiTag';
 
 export function registerCursorTagOpenActions(app: TTApplication): void {
@@ -146,38 +146,5 @@ export function registerCursorTagOpenActions(app: TTApplication): void {
     }
   });
 
-  TTActions.Register({
-    ActionID: 'TextEditor.CurrentEditor.DoOnCursorPos',
-    Description: 'カーソル位置がURL/パス/タグであれば対応するOpenアクションへ分岐実行する',
-    Completion: (item) => {
-      try {
-        const text = getTextOnCursorSafe();
-        if (!text) {
-          item.Result = 'カーソル位置に対象テキストがありません';
-          return;
-        }
-
-        let subActionId: ActionID;
-        if (text.startsWith('http://') || text.startsWith('https://')) {
-          subActionId = 'TextEditor.CurrentEditor.DoOnCursorPos:Url:Open';
-        } else if (text.startsWith('[') && text.endsWith(']')) {
-          const subTag = classifyTagSubTag(text);
-          subActionId = `TextEditor.CurrentEditor.DoOnCursorPos:${subTag}:Open` as ActionID;
-        } else {
-          subActionId = 'TextEditor.CurrentEditor.DoOnCursorPos:File:Open';
-        }
-
-        const res = TTActions.Execute(subActionId, item.Mods);
-        if (res instanceof Promise) {
-          return res.then(subItem => {
-            item.Result = subItem.Result;
-          });
-        } else {
-          item.Result = res.Result;
-        }
-      } catch (err) {
-        item.Result = `[エラー] ${getErrorMessage(err)}`;
-      }
-    }
-  });
+  registerCursorPosDispatchAction({ getTextOnCursorSafe });
 }

@@ -6,7 +6,6 @@
  * （ATX 見出しを含む）の場合は、貼付位置の見出しレベルを判定し、貼り付けテキスト中の
  * 見出しが貼付位置の見出しの「子見出し」になるよう # の数をシフトしてから貼り付ける。
  */
-import type { TTApplication } from '../TTApplication';
 import { TTActions } from '../TTActions';
 import { TTShortcutManager } from '../TTShortcutManager';
 import { collectHeadings } from '../../utils/markdownSections';
@@ -47,7 +46,7 @@ export function reparentPastedHeadings(pasteText: string, parentLevel: number): 
     .join('\n');
 }
 
-export function registerTextEditorPasteActions(_app: TTApplication): void {
+export function registerTextEditorPasteActions(): void {
   TTActions.Register({
     ActionID: 'TextEditor.EditText.PasteMarkdown',
     Description: 'クリップボードを貼り付ける（Markdownなら見出しを貼付位置の子見出しに調整）',

@@ -2,7 +2,6 @@
  * textEditorCurrentFoldingActions.ts
  * TextEditor.CurrentEditor.Folding:* アクション（見出しレベル指定での一括開閉）の登録。
  */
-import type { TTApplication } from '../TTApplication';
 import type { TTActionItem } from '../TTAction';
 import { TTActions } from '../TTActions';
 import { TTShortcutManager } from '../TTShortcutManager';
@@ -99,7 +98,7 @@ function setFoldStateByLevel(editor: any, headings: HeadingAttribute[], closeFro
   return { openCount, closeCount };
 }
 
-export function registerTextEditorCurrentFoldingActions(app: TTApplication): void {
+export function registerTextEditorCurrentFoldingActions(): void {
 
   // TextEditor.CurrentEditor.Folding:OpenLv2
   TTActions.Register({

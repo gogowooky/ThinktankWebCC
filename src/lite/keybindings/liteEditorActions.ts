@@ -6,7 +6,7 @@
  * 本体では他の部品（ツールバー・ペイン・UI状態）に頼るもの（Undo/Redo・検索・ファイル履歴・
  * エディタのオプション）だけ、簡易版の中で同じ ActionID に作る。
  */
-import type { TTApplication } from '../../views/TTApplication';
+import type { ExModeHost, TextMarksHost } from '../../views/actions/actionHosts';
 import { TTActions } from '../../views/TTActions';
 import { TTShortcutManager } from '../../views/TTShortcutManager';
 import { registerTextEditorCursorMoveActions } from '../../views/actions/textEditorCursorMoveActions';
@@ -30,16 +30,6 @@ export interface LiteActionHandlers {
   toggleEditorOption(option: LiteEditorToggle): void;
   setExMode(mode: string, modKey: string): void;
   clearExMode(): void;
-}
-
-/**
- * 本体のアクションが実行時に読む TTApplication の部分だけを持つもの。
- * 登録する textEditor*Actions が使うのは、日付の ExMode（Status）と、行頭文字・コメントの記号の並び
- * （WorkingPanel.TextEditor.*.Marks）だけ。ほかの本体アクションは登録しないので、これ以外は要らない。
- */
-interface LiteAppSurface {
-  Status: { SetExMode(name: string, modKey: string): void; ClearExMode(): void };
-  WorkingPanel: { TextEditor: { Bullet: { Marks: string }; Comment: { Marks: string } } };
 }
 
 let handlers: LiteActionHandlers | null = null;
@@ -114,22 +104,23 @@ export function installLiteEditorActions(next: LiteActionHandlers): void {
   handlers = next;
   if (installed) return;
   installed = true;
-  const surface: LiteAppSurface = {
+  // 本体の登録関数は、実行時に読む部分だけを型（views/actions/actionHosts.ts）で受け取る
+  const exMode: ExModeHost = {
     Status: {
       SetExMode: (name, modKey) => handlers?.setExMode(name, modKey),
       ClearExMode: () => handlers?.clearExMode(),
     },
+  };
+  const marks: TextMarksHost = {
     WorkingPanel: { TextEditor: { Bullet: { Marks: DEFAULT_MARKS.Bullet }, Comment: { Marks: DEFAULT_MARKS.Comment } } },
   };
-  // 本体の登録関数は TTApplication を受け取るが、上の部分しか読まない（LiteAppSurface の説明）
-  const app = surface as unknown as TTApplication;
-  registerTextEditorCursorMoveActions(app);
-  registerTextEditorCurrentFoldingActions(app);
-  registerTextEditorFoldingHeadingActions(app);
-  registerTextEditorHeadingNavActions(app);
-  registerTextEditorDateActions(app);
-  registerTextEditorBulletActions(app);
-  registerTextEditorCommentActions(app);
-  registerTextEditorPasteActions(app);
+  registerTextEditorCursorMoveActions();
+  registerTextEditorCurrentFoldingActions();
+  registerTextEditorFoldingHeadingActions();
+  registerTextEditorHeadingNavActions();
+  registerTextEditorDateActions(exMode);
+  registerTextEditorBulletActions(marks);
+  registerTextEditorCommentActions(marks);
+  registerTextEditorPasteActions();
   registerLiteOwnActions();
 }
