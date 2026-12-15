@@ -128,11 +128,16 @@ try {
     $refs = @('System.Core', 'System.Drawing', 'System.Windows.Forms', 'System.Web.Extensions', $coreDll, $winDll)
     Add-Type -Path $sources -ReferencedAssemblies $refs -OutputAssembly $cacheDll -OutputType Library -IgnoreWarnings
   }
-  Add-Type -Path $cacheDll
+  # Windows 11 のスマート アプリ コントロールなどは、署名の無い DLL をファイルから読み込むのを止める
+  # （0x800711C7）。Add-Type が普段コンパイル結果を読むのと同じく、バイト列にしてメモリへ読み込む
+  $liteAsm = [System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($cacheDll))
+  $resolverType = $liteAsm.GetType('ThinktankLite.LiteAssemblyResolver', $true)
+  $resolverType::Install($libDir)
 
   $versionFile = Join-Path $here 'version.txt'
   $version = if (Test-Path $versionFile) { (Get-Content -LiteralPath $versionFile -Raw).Trim() } else { 'dev' }
-  [ThinktankLite.LiteHost]::Run($webDir, $dataDir, $loaderDir, $version)
+  $hostType = $liteAsm.GetType('ThinktankLite.LiteHost', $true)
+  $hostType::Run($webDir, $dataDir, $loaderDir, $version)
 } catch {
   $detail = $_ | Out-String
   New-Item -ItemType Directory -Force -Path $dataDir | Out-Null

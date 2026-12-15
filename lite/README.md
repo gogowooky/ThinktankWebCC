@@ -81,6 +81,7 @@ vite.lite.config.ts           画面のビルド設定（本体の vite.config.t
   更新済みの Windows 10 には標準で入っています。無いときは起動時にそう知らせます）。
 - `lib/` が無いとき（`npm run lite:build -- --no-sdk` で作ったときなど）は、初回起動時に nuget.org から
   WebView2 SDK を取得してよいか聞きます。リポジトリには DLL を入れていません。
+- コンパイルした C#（`%LOCALAPPDATA%\ThinktankLite\cache\LiteHost-*.dll`）は署名が無いため、Windows 11 のスマート アプリ コントロールなどはファイルからの読み込みを止めます（0x800711C7）。そのため ps1 は、Add-Type が普段コンパイル結果を読むのと同じく、バイト列にしてメモリへ読み込みます。
 - 会社の PC などで PowerShell が制約付き言語モード（Constrained Language Mode）のときは、C# をコンパイルできないため起動できません。
 - 実行ポリシーは `ThinktankLite.cmd` が `-ExecutionPolicy Bypass` で回避します。インターネットから取ったフォルダは
   起動時に `Unblock-File` でブロックを外します。

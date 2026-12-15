@@ -2,6 +2,14 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.31 fix: Thinktank Lite がスマート アプリ コントロールの PC で起動できない
+
+- 日付: 2026-12-15
+
+- コンパイルした LiteHost の DLL をファイルから読むと、署名が無いため Windows のアプリ制御に止められていた（0x800711C7）。バイト列にしてメモリへ読み込むようにした。
+- メモリへ読んだ DLL から WebView2 の DLL を見つけられるよう、`lite/host/LiteAssemblyResolver.cs` を追加。
+- `lite/README.md` の制限に追記。
+
 ### v2.7.30 feat: ps1 で起動する簡易版 Thinktank Lite（閲覧・編集だけ）を追加
 
 - 日付: 2026-12-15
