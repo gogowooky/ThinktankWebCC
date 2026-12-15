@@ -5,8 +5,9 @@
  * タグ判定は本体と同じ部品を使う。
  *
  * - Ctrl+S で保存。入力が止まって3秒・フォーカスが外れたとき・別の Think へ移るときにも保存する
- * - 右クリックか Alt+Enter で、その位置の URL・パス・タグを開く（本体の RIGHT1 / Alt+Enter と同じ）
- * - 一覧の行を落とすと開き、Alt を押しながらだと参照タグを挿入する。Explorer のファイルはパスを挿入する
+ * - 右クリック・Alt+Enter などは、キー割り当ての表（RIGHT1・Alt+Enter の行）で本体と同じアクションを動かす
+ * - 一覧の行を落とすと開き、Alt を押しながらだと参照タグを挿入する
+ * - Explorer のファイル・ブラウザの URL は、表の LocalFileDrag の行（挿入方法のメニュー、Alt で linkタグ）で挿入する
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import '../../../components/WorkingPanel/media/monacoSetup';
@@ -19,8 +20,9 @@ import { FOLDING_HEADER_BG_CLASS, isUnset } from '../../../utils/defaultColor';
 import { clientPointToPosition } from '../../../utils/editorDropPosition';
 import { jumpPosition, type EditorJump } from '../../../utils/editorJump';
 import { TTShortcutManager } from '../../../views/TTShortcutManager';
-import { findTextOnCursor } from '../../../utils/textOnCursor';
 import { THINK_DRAG_TYPE } from '../../../utils/thinkDrag';
+import { dragEventToStr, type ModifierKeysLike } from '../../../utils/keyboardUtils';
+import { baseNameOf, isLocalPathTarget } from '../../../utils/linkFormat';
 import { formatDroppedPath } from '../../services/liteCursorTarget';
 import type { LiteEditorState, LiteThinkDoc } from '../../models/LiteVault';
 import { injectLiteEditorStyles, type LiteEditorSettings } from './liteEditorStyles';
@@ -48,12 +50,13 @@ interface Props {
   onTitleChange(title: string): void;
   /** 保存できたら true。他で更新されていた等で保存しなかったら false。id はこのエディタで開いた Think */
   onSave(id: string, content: string, state: LiteEditorState): Promise<boolean>;
-  onOpenText(text: string): void;
   onOpenThink(id: string): void;
   /** 一覧から Alt+ドロップしたときに挿入する参照タグ */
   thinkTagFor(id: string): Promise<string>;
   resolveDroppedPaths(files: File[]): Promise<string[]>;
   onMessage(text: string): void;
+  /** 疑似キー（"alt+localfiledrag" など）の行を実行する。行が無ければ false */
+  runKey(keyStr: string, mods: string): boolean;
 }
 
 interface FoldingModelLike {
@@ -143,12 +146,6 @@ export const LiteTextEditor = forwardRef<LiteTextEditorHandle, Props>(function L
     })));
   }, []);
 
-  const openAt = useCallback((lineNumber: number, column: number) => {
-    const model = editorRef.current?.getModel();
-    if (!model) return;
-    propsRef.current.onOpenText(findTextOnCursor(model.getLineContent(lineNumber), column));
-  }, []);
-
   const handleMount: OnMount = useCallback((editor, monaco) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
@@ -158,14 +155,10 @@ export const LiteTextEditor = forwardRef<LiteTextEditorHandle, Props>(function L
     foldedDecorations.current = editor.createDecorationsCollection();
 
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => { void save(); });
-    editor.addCommand(monaco.KeyMod.Alt | monaco.KeyCode.Enter, () => {
-      const pos = editor.getPosition();
-      if (pos) openAt(pos.lineNumber, pos.column);
-    });
+    // 右クリックした位置へカーソルを送る。開く処理は、続く contextmenu を表の RIGHT1 の行が受ける
     disposables.current.push(editor.onMouseDown((e) => {
       if (!e.event.rightButton || !e.target.position) return;
       editor.setPosition(e.target.position);
-      openAt(e.target.position.lineNumber, e.target.position.column);
     }));
     disposables.current.push(editor.onDidBlurEditorText(() => { void save(); }));
     // キー割り当てのアクション（本体の textEditor*Actions）は、このエディタを相手に動く
@@ -213,7 +206,7 @@ export const LiteTextEditor = forwardRef<LiteTextEditorHandle, Props>(function L
     };
     waitFolding();
     updateDecorations();
-  }, [openAt, save, updateDecorations, updateFoldedDecorations]);
+  }, [save, updateDecorations, updateFoldedDecorations]);
 
   useEffect(() => {
     const monaco = monacoRef.current;
@@ -268,7 +261,7 @@ export const LiteTextEditor = forwardRef<LiteTextEditorHandle, Props>(function L
     }
     setDropHint(kind === 'think'
       ? (insertsTag ? 'ドロップで参照タグを挿入' : 'ドロップで開く（Alt: 参照タグを挿入）')
-      : kind === 'files' ? 'ドロップでパスを挿入' : 'ドロップで URL を挿入');
+      : 'ドロップで挿入（挿入方法を選ぶ・Alt: linkタグ）');
   };
 
   const insertAt = (clientX: number, clientY: number, text: string) => {
@@ -281,6 +274,27 @@ export const LiteTextEditor = forwardRef<LiteTextEditorHandle, Props>(function L
     editor.focus();
   };
 
+  /**
+   * URL・パス1つのドロップを、表の LocalFileDrag の行（本体と同じ DDInsert:Menu / Alt で DDInsert:Tag）で挿入する。
+   * 行が無ければ false（呼び出し側がそのまま挿入する）
+   */
+  const runLinkDrop = (clientX: number, clientY: number, target: string, mods: ModifierKeysLike): boolean => {
+    const editor = editorRef.current;
+    if (!editor) return false;
+    const pos = clientPointToPosition(editor, clientX, clientY) ?? editor.getPosition();
+    if (!pos) return false;
+    const range = { startLineNumber: pos.lineNumber, startColumn: pos.column, endLineNumber: pos.lineNumber, endColumn: pos.column };
+    const isPath = isLocalPathTarget(target);
+    const manager = TTShortcutManager.instance;
+    manager.setActiveEditor(editor);
+    manager.setPendingTextEditorDrop({ target, title: isPath ? baseNameOf(target) : urlTitle(target), kind: isPath ? 'path' : 'url', editor, range });
+    // アクションは受け取った情報をすぐ読み取ってから非同期の処理（メニュー・linkファイルの用意）に入る
+    const keyStr = dragEventToStr('LocalFileDrag', mods);
+    const ran = propsRef.current.runKey(keyStr, keyStr.split('+').slice(0, -1).join('+') || '-');
+    manager.setPendingTextEditorDrop(null);
+    return ran;
+  };
+
   const handleDrop = async (e: React.DragEvent) => {
     const kind = dropKind(e);
     setDropHint(null);
@@ -288,6 +302,7 @@ export const LiteTextEditor = forwardRef<LiteTextEditorHandle, Props>(function L
     e.preventDefault();
     e.stopPropagation();
     const { clientX, clientY, altKey } = e;
+    const mods: ModifierKeysLike = { ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey, metaKey: e.metaKey };
     if (kind === 'think') {
       const id = e.dataTransfer.getData(THINK_DRAG_TYPE);
       if (!id) return;
@@ -299,6 +314,7 @@ export const LiteTextEditor = forwardRef<LiteTextEditorHandle, Props>(function L
       const files = Array.from(e.dataTransfer.files);
       try {
         const paths = await propsRef.current.resolveDroppedPaths(files);
+        if (paths.length === 1 && runLinkDrop(clientX, clientY, paths[0], mods)) return;
         if (paths.length > 0) insertAt(clientX, clientY, paths.map(formatDroppedPath).join('\n'));
         else propsRef.current.onMessage('ファイルのパスを取得できませんでした');
       } catch (err) {
@@ -307,7 +323,7 @@ export const LiteTextEditor = forwardRef<LiteTextEditorHandle, Props>(function L
       return;
     }
     const url = e.dataTransfer.getData('text/uri-list').split(/\r?\n/).find((l) => l && !l.startsWith('#'));
-    if (url) insertAt(clientX, clientY, url);
+    if (url && !runLinkDrop(clientX, clientY, url, mods)) insertAt(clientX, clientY, url);
   };
 
   const options = useMemo((): MonacoEditor.IStandaloneEditorConstructionOptions => ({
@@ -360,6 +376,17 @@ export const LiteTextEditor = forwardRef<LiteTextEditorHandle, Props>(function L
     </div>
   );
 });
+
+/** URL から linkファイルの仮のタイトル（本体の linkTagActions と同じく、パスの最後の部分かホスト名） */
+function urlTitle(url: string): string {
+  try {
+    const u = new URL(url);
+    const last = u.pathname.split('/').filter(Boolean).pop();
+    return last ? decodeURIComponent(last) : u.hostname;
+  } catch {
+    return url;
+  }
+}
 
 function themeOf(settings: LiteEditorSettings): MonacoEditor.IStandaloneThemeData {
   return {

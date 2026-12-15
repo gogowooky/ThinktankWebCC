@@ -5,8 +5,11 @@ import { DEFAULT_ACTION } from '../../views/TTShortcutManager';
 
 beforeAll(() => {
   installLiteEditorActions({
-    openText: () => {}, back: () => {}, forward: () => {}, toggleEditorOption: () => {},
+    openText: () => {}, openThink: () => {}, back: () => {}, forward: () => {}, toggleEditorOption: () => {},
     setExMode: () => {}, clearExMode: () => {},
+    highlighter: () => ({ text: '', matchCase: false, isRegex: false, matchWidth: false }),
+    updateHighlighter: () => {}, focusHighlighter: () => {},
+    linkTagForSource: async () => '[link:2026-01-01-000000]', loadLinkFile: async () => null,
   });
 });
 
@@ -29,9 +32,19 @@ describe('loadLiteShortcuts', () => {
     expect(actionOf('ctrl+v')).toEqual([DEFAULT_ACTION]);
   });
 
-  it('簡易版に無い機能（パネル切替・ツールバー・Think 一覧）の行は使わない', () => {
+  it('タグのメニュー・右クリック・D&D・Highlighter の行も、本体と同じアクションで使う', () => {
+    expect(actionOf('alt+shift+enter')).toEqual(['TextEditor.CurrentEditor.DoOnCursorPos:Menu']);
+    expect(actionOf('right1')).toEqual(['TextEditor.CurrentEditor.DoOnCursorPos']);
+    expect(actionOf('left2')).toEqual(['TextEditor.CurrentEditor.DoOnCursorPos:Menu']);
+    expect(actionOf('localfiledrag')).toEqual(['TextEditor.CurrentEditor.DDInsert:Menu']);
+    expect(actionOf('alt+localfiledrag')).toEqual(['TextEditor.CurrentEditor.DDInsert:Tag']);
+    expect(actionOf('alt+x')).toEqual(['ToolBar.HighlighterMode.Text:Focus']);
+    expect(actionOf('alt+h')).toEqual(['ToolBar.HighlighterMode.Text:AddSelected']);
+    expect(actionOf('alt+s')).toEqual(['TextEditor.CurrentEditor.CursorPos:NextHighlighter']);
+  });
+
+  it('簡易版に無い機能（パネル切替・キーワード検索欄）の行は使わない', () => {
     expect(actionOf('alt+a')).toEqual([]);
-    expect(actionOf('alt+x')).toEqual([]);
     expect(actionOf('alt+f')).toEqual([]);
   });
 

@@ -13,6 +13,16 @@ export type LiteEditorOptions = Partial<Record<
 
 const EDITOR_OPTION_KEYS = ['lineNumbers', 'wordWrap', 'minimap', 'showFullWidthSpace', 'unicodeHighlight', 'bracketPairColorization'] as const;
 
+/** Highlighter（本体の ToolBar.HighlighterMode.*）。語はカンマで区切ったグループごとに色が変わる */
+export interface LiteHighlighter {
+  text: string;
+  matchCase: boolean;
+  isRegex: boolean;
+  matchWidth: boolean;
+}
+
+export const DEFAULT_LITE_HIGHLIGHTER: LiteHighlighter = { text: '', matchCase: false, isRegex: false, matchWidth: false };
+
 export interface LiteSettings {
   vaultRoot: string;
   /** 最近開いたフォルダ（新しい順） */
@@ -24,6 +34,7 @@ export interface LiteSettings {
   editorOptions: LiteEditorOptions;
   /** Think一覧に出す種別（本体の Thinktank パネルと共通） */
   visibleTypes: ContentType[];
+  highlighter: LiteHighlighter;
 }
 
 export const DEFAULT_LITE_SETTINGS: LiteSettings = {
@@ -36,6 +47,7 @@ export const DEFAULT_LITE_SETTINGS: LiteSettings = {
   editorOptions: {},
   // 簡易版はこれまで全種別を出していたので、既定でも何も隠さない
   visibleTypes: [...CONTENT_TYPES],
+  highlighter: { ...DEFAULT_LITE_HIGHLIGHTER },
 };
 
 const MAX_RECENT = 8;
@@ -60,6 +72,19 @@ export function parseLiteSettings(text: string | null): LiteSettings {
     viewMode: o.viewMode === 'preview' ? 'preview' : 'editor',
     editorOptions: parseEditorOptions(o.editorOptions),
     visibleTypes: parseVisibleTypes(o.visibleTypes),
+    highlighter: parseHighlighter(o.highlighter),
+  };
+}
+
+function parseHighlighter(raw: unknown): LiteHighlighter {
+  if (typeof raw !== 'object' || raw === null) return { ...DEFAULT_LITE_HIGHLIGHTER };
+  const o = raw as Record<string, unknown>;
+  const flag = (v: unknown) => v === true;
+  return {
+    text: typeof o.text === 'string' ? o.text : '',
+    matchCase: flag(o.matchCase),
+    isRegex: flag(o.isRegex),
+    matchWidth: flag(o.matchWidth),
   };
 }
 

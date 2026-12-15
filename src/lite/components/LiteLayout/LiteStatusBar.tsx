@@ -5,6 +5,7 @@
 import { FolderOpen, X } from 'lucide-react';
 import type { VaultInfo, VaultKind } from '../../host/hostTypes';
 import type { LiteMessage } from '../../useLiteController';
+import type { ReactNode } from 'react';
 
 const KIND_LABELS: Record<VaultKind, string> = { local: 'ローカル運用', backup: 'バックアップ（閲覧のみ）', plain: '.md フォルダ' };
 
@@ -15,16 +16,19 @@ interface Props {
   version: string;
   /** キー操作の拡張モード（ExDate・ExOpt）。本体のステータスバーと同じく、入っている間だけ出す */
   exMode: string;
+  /** Highlighter 欄（LiteHighlighterBar） */
+  highlighter?: ReactNode;
   onDismiss(): void;
 }
 
-export function LiteStatusBar({ vault, message, count, version, exMode, onDismiss }: Props) {
+export function LiteStatusBar({ vault, message, count, version, exMode, highlighter, onDismiss }: Props) {
   return (
     <div className="lite-status-bar" role="status">
       <span className="lite-status-bar__item lite-status-bar__folder" data-tip={vault?.thinksDir ?? ''}>
         <FolderOpen size={12} />
         {vault ? `${vault.root}（${KIND_LABELS[vault.kind]}）` : 'フォルダ未選択'}
       </span>
+      {highlighter}
       <span className={`lite-status-bar__item lite-status-bar__message${message?.level === 'error' ? ' lite-status-bar__message--error' : ''}`}>
         {message?.text ?? ''}
         {message?.reloadFromDisk && (

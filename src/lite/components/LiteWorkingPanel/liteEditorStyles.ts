@@ -2,22 +2,24 @@
  * liteEditorStyles.ts
  * エディタの色・表示属性。値は本体と同じ docs/DefaultColor.md の既定（本体の useEditorSettings を
  * パネルの設定なしで呼んだときと同じ）から作り、CSS の注入も本体の TextEditorMedia と同じクラス名で行う。
- * 簡易版には色の設定画面が無いので、本体で変えた色は反映されない（既定の色だけ）。
+ * 簡易版には色の設定画面が無い。Vault に「ThinktankColorBinding」メモがあれば、本体の ColorBinding.Load と同じく
+ * その色を使う（store。liteColorBinding.ts）。
  */
 import type { MediaProps } from '../../../components/WorkingPanel/media/types';
 import { injectHighlightStyles } from '../../../components/WorkingPanel/media/texteditor/editorDecorations';
 import {
   DEFAULT_MARKS, FOLDING_HEADER_STATUS_ID, colorStyleToCss, foldingHeaderStyleCss, injectInlineStyleCss, isUnset,
   linkStyleCss, pickColorStyle, pickIndexedStyles, pickInlineStyles, pickLinkStyles, pickMarkStyles, styleClass,
-  type MarkKind, type MarkStyle,
+  type ColorStyle, type MarkKind, type MarkStyle,
 } from '../../../utils/defaultColor';
 
 export type LiteEditorSettings = NonNullable<MediaProps['editorSettings']>;
 
-export function buildLiteEditorSettings(): LiteEditorSettings {
-  const textStyle = pickColorStyle('TextEditor.Text', undefined);
-  const selectionStyle = pickColorStyle('TextEditor.Selection.Theme', undefined);
-  const occurrenceStyle = pickColorStyle('TextEditor.Occurrence.Theme', undefined);
+/** store は色のストア（StatusID → 色）。undefined なら docs/DefaultColor.md の既定 */
+export function buildLiteEditorSettings(store?: Record<string, ColorStyle>): LiteEditorSettings {
+  const textStyle = pickColorStyle('TextEditor.Text', store);
+  const selectionStyle = pickColorStyle('TextEditor.Selection.Theme', store);
+  const occurrenceStyle = pickColorStyle('TextEditor.Occurrence.Theme', store);
   const colorOr = (value: string, fallback: string) => (isUnset(value) ? fallback : value);
   return {
     lineNumbers: false,
@@ -27,18 +29,18 @@ export function buildLiteEditorSettings(): LiteEditorSettings {
     unicodeHighlight: false,
     bracketPairColorization: true,
     highlightWord: '',
-    highlightStyles: pickIndexedStyles('Highlighter', undefined),
+    highlightStyles: pickIndexedStyles('Highlighter', store),
     background: colorOr(textStyle.BgColor, '#f5f5f5'),
     foreground: colorOr(textStyle.Color, '#1e1e1e'),
     selectionBackground: colorOr(selectionStyle.Color, '#cba8ff'),
     occurrenceBackground: colorOr(occurrenceStyle.Color, '#ccffdd'),
-    headingStyles: pickIndexedStyles('Heading', undefined),
-    commentStyles: pickMarkStyles('Comment', DEFAULT_MARKS.Comment, undefined),
-    bulletStyles: pickMarkStyles('Bullet', DEFAULT_MARKS.Bullet, undefined),
-    indentStyles: pickIndexedStyles('Indent', undefined),
-    linkStyles: pickLinkStyles(undefined),
-    inlineStyles: pickInlineStyles(undefined),
-    foldingHeaderStyle: pickColorStyle(FOLDING_HEADER_STATUS_ID, undefined),
+    headingStyles: pickIndexedStyles('Heading', store),
+    commentStyles: pickMarkStyles('Comment', DEFAULT_MARKS.Comment, store),
+    bulletStyles: pickMarkStyles('Bullet', DEFAULT_MARKS.Bullet, store),
+    indentStyles: pickIndexedStyles('Indent', store),
+    linkStyles: pickLinkStyles(store),
+    inlineStyles: pickInlineStyles(store),
+    foldingHeaderStyle: pickColorStyle(FOLDING_HEADER_STATUS_ID, store),
   };
 }
 

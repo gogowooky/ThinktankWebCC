@@ -41,6 +41,8 @@ interface Props {
   thinkTagFor(id: string): Promise<string>;
   resolveDroppedPaths(files: File[]): Promise<string[]>;
   onMessage(text: string): void;
+  /** D&D の疑似キー（LocalFileDrag）をキー割り当ての表で実行する */
+  runKey(keyStr: string, mods: string): boolean;
   onPreviewClosedHeadings(closedHeadings: string): void;
 }
 
@@ -101,11 +103,11 @@ export function LiteWorkingPanel(props: Props) {
                   onDirtyChange={props.onDirtyChange}
                   onTitleChange={props.onTitleChange}
                   onSave={props.onSave}
-                  onOpenText={props.onOpenText}
                   onOpenThink={props.onOpenThink}
                   thinkTagFor={props.thinkTagFor}
                   resolveDroppedPaths={props.resolveDroppedPaths}
                   onMessage={props.onMessage}
+                  runKey={props.runKey}
                 />
               ) : (
                 <LiteMarkdownView

@@ -214,9 +214,27 @@
 }
 
 .lite-status-bar__folder {
-  max-width: 40%;
+  max-width: 30%;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.lite-highlighter {
+  flex: 0 1 320px;
+  min-width: 180px;
+  height: 22px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--toolbar-color, #fff) 8%, transparent);
+}
+
+.lite-highlighter:focus-within {
+  background: color-mix(in srgb, var(--toolbar-color, #fff) 14%, transparent);
+}
+
+.lite-highlighter__label {
+  padding-left: 6px;
+  font-size: 10px;
+  opacity: 0.6;
 }
 
 .lite-status-bar__message {

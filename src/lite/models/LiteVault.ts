@@ -224,13 +224,19 @@ export class LiteVault {
     return { kind: 'saved', doc: saved };
   }
 
-  async create(existingIds: ReadonlySet<string>, title: string, category = 'memo'): Promise<string> {
+  /**
+   * 新しい Think を作る。body は本文（タイトル行を除く）、metadata は .support.json の metadata
+   * （本体の linkファイルは、一覧だけで重複を判定できるよう metadata.linkTarget にリンク先を控える）。
+   */
+  async create(existingIds: ReadonlySet<string>, title: string, category = 'memo',
+    options: { body?: string; metadata?: Record<string, unknown> } = {}): Promise<string> {
     if (this.readOnly) throw new Error('このフォルダは閲覧専用です（Markdownバックアップ）。');
     const id = generateThinkId(existingIds);
     const now = new Date().toISOString();
-    const md = serializeMdRecord({ thinkid: id, category, title, createdAt: now, updatedAt: now, body: '' });
-    await this.host.writeThink(id, md, null);
-    await this.recordShard(toVaultThinkMeta(parseMdRecord(md, id), null));
+    const md = serializeMdRecord({ thinkid: id, category, title, createdAt: now, updatedAt: now, body: options.body ?? '' });
+    const support = options.metadata ? serializeSupportFile({ thinkid: id, updatedAt: now, metadata: options.metadata }) : null;
+    await this.host.writeThink(id, md, support);
+    await this.recordShard(toVaultThinkMeta(parseMdRecord(md, id), support ? parseSupportFile(support, id) : null));
     return id;
   }
 

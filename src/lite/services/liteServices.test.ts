@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { classifyCursorText, formatDroppedPath } from './liteCursorTarget';
 import { DEFAULT_LITE_SETTINGS, parseLiteSettings, serializeLiteSettings, withRecentRoot } from './liteSettings';
 import { filterThinks } from '../components/LiteThinktankPanel/LiteThinktankPanel';
+import { addHighlighterGroup, highlighterWordOfSelection } from './liteHighlighter';
+import { colorStoreOfMemo } from './liteColorBinding';
+import { getDefaultColorStyle } from '../../utils/defaultColor';
 
 describe('classifyCursorText', () => {
   it('[memo:ID] は Think を開き、行番号・検索語の指定も読む', () => {
@@ -19,7 +22,21 @@ describe('classifyCursorText', () => {
     expect(classifyCursorText('https://example.com/a')).toEqual({ kind: 'external', target: 'https://example.com/a' });
     expect(classifyCursorText('C:\\work\\a.txt')).toEqual({ kind: 'external', target: 'C:\\work\\a.txt' });
     expect(classifyCursorText('[gemini:相談]').kind).toBe('unsupported');
+    expect(classifyCursorText('[mail:件名]').kind).toBe('unsupported');
     expect(classifyCursorText('').kind).toBe('unsupported');
+  });
+
+  it('検索タグ・ルート・アンカー・語のタグは、本体と同じ種類に振り分ける', () => {
+    expect(classifyCursorText('[Google:東京 天気]')).toEqual({ kind: 'webSearch', text: '[Google:東京 天気]' });
+    expect(classifyCursorText('[GoogleRoute:東京駅,大阪駅]')).toEqual({ kind: 'route', service: 'GoogleRoute', arg: '東京駅,大阪駅' });
+    expect(classifyCursorText('[YahooTransfer:from 東京,to 大阪]')).toMatchObject({ kind: 'route', service: 'YahooTransfer' });
+    expect(classifyCursorText('[:>手順]')).toEqual({ kind: 'anchorJump', name: '手順' });
+    expect(classifyCursorText('[:手順]')).toEqual({ kind: 'anchorHighlight', name: '手順' });
+    expect(classifyCursorText('[会議]')).toEqual({ kind: 'titleFilter', value: '会議', allTypes: false });
+    expect(classifyCursorText('[memo:会議]')).toEqual({ kind: 'titleFilter', value: '会議', allTypes: true });
+    expect(classifyCursorText('[memo:>議事録 東京]')).toEqual({ kind: 'contentSearch', value: '議事録 東京' });
+    expect(classifyCursorText('[skill:2026-12-01-090000]')).toMatchObject({ kind: 'think', id: '2026-12-01-090000' });
+    expect(classifyCursorText('[table:2026-12-01-090000]')).toMatchObject({ kind: 'think', id: '2026-12-01-090000' });
   });
 
   it('空白を含むパスは引用符で囲んで挿入する', () => {
@@ -39,6 +56,28 @@ describe('liteSettings', () => {
     const s = withRecentRoot(withRecentRoot(DEFAULT_LITE_SETTINGS, 'C:\\a'), 'C:\\b');
     expect(withRecentRoot(s, 'c:\\A').recentRoots).toEqual(['c:\\A', 'C:\\b']);
     expect(parseLiteSettings(serializeLiteSettings(s))).toEqual(s);
+  });
+});
+
+describe('Highlighter と色のメモ', () => {
+  it('Highlighter の語は、同じものを重ねずにグループの末尾へ足す', () => {
+    expect(addHighlighterGroup('', '東京')).toBe('東京');
+    expect(addHighlighterGroup('東京, 大阪', '大阪')).toBe('東京, 大阪');
+    expect(addHighlighterGroup('東京', ' 大阪 ')).toBe('東京,大阪');
+    expect(highlighterWordOfSelection(' 一行目 \n二行目')).toBe('一行目');
+  });
+
+  it('Highlighter の設定は残り、壊れた値は既定に戻す', () => {
+    const s = { ...DEFAULT_LITE_SETTINGS, highlighter: { text: 'a,b', matchCase: true, isRegex: false, matchWidth: true } };
+    expect(parseLiteSettings(serializeLiteSettings(s)).highlighter).toEqual(s.highlighter);
+    expect(parseLiteSettings('{"highlighter": "x"}').highlighter).toEqual(DEFAULT_LITE_SETTINGS.highlighter);
+  });
+
+  it('ThinktankColorBinding メモの行で既定の色を上書きし、メモに無い項目は既定のまま', () => {
+    expect(colorStoreOfMemo(null)).toBeUndefined();
+    const store = colorStoreOfMemo('ThinktankColorBinding\nTextEditor.Text, #111111, #eeeeee, -')!;
+    expect(store['TextEditor.Text']).toMatchObject({ Color: '#111111', BgColor: '#eeeeee' });
+    expect(store['TextEditor.Heading.Style1']).toEqual(getDefaultColorStyle('TextEditor.Heading.Style1'));
   });
 });
 

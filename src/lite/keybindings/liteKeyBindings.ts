@@ -9,10 +9,11 @@
  *   - TextEditor.CurrentEditor.DefaultAction の行があるキーは、何もせず Monaco に渡す
  *   - ExMode 中は、モードに入ったときの修飾キー（Alt+T なら Alt）を押したまま打つ前提で、行のキーに足して比べる
  *   - 修飾キーをすべて離すと ExMode を終える
+ *   - マウス（RIGHT1・LEFT2）と D&D の疑似キー（LocalFileDrag）も同じ表から引く
  */
 import { TTActions } from '../../views/TTActions';
 import { DEFAULT_ACTION, TTShortcutManager } from '../../views/TTShortcutManager';
-import { currentModStr, keyEventToStr, MOD_ORDER } from '../../utils/keyboardUtils';
+import { currentModStr, keyEventToStr, mouseEventToStr, MOD_ORDER } from '../../utils/keyboardUtils';
 import { matchesShortcutScope } from '../../utils/shortcutScope';
 import type { KeyFocus } from '../../utils/keyFocus';
 
@@ -51,6 +52,11 @@ export function mergeExModeKey(shortcutKey: string, exModeMods: string): string 
 
 export interface LiteKeyDispatcher {
   setShortcuts(shortcuts: LiteShortcut[]): void;
+  /**
+   * 疑似キー（"alt+localfiledrag" など。keyboardUtils の dragEventToStr で作る）の行を実行する。
+   * 当てはまる行が無い・エディタ既定の行なら false（呼び出し側が既定の動作をする）
+   */
+  runKey(keyStr: string, mods: string): boolean;
   setExMode(mode: string, modKey: string): void;
   clearExMode(): void;
   readonly exMode: string;
@@ -62,7 +68,8 @@ export interface LiteKeyDispatcher {
  * capture にするのは、Monaco が自分のキー割り当て（Ctrl+F の検索など）で先に処理してしまわないようにするため。
  */
 export function createLiteKeyDispatcher(isEditorTarget: (target: EventTarget | null) => boolean,
-  onExModeChange: (mode: string) => void): LiteKeyDispatcher {
+  onExModeChange: (mode: string) => void,
+  onResult: (actionId: string, result: string) => void = () => {}): LiteKeyDispatcher {
   let table = new Map<string, LiteShortcut[]>();
   let all: LiteShortcut[] = [];
   let exMode = '';
@@ -80,6 +87,24 @@ export function createLiteKeyDispatcher(isEditorTarget: (target: EventTarget | n
     }
   };
 
+  /** 表の行を実行する。行が無い・エディタ既定の行なら false */
+  const run = (keyStr: string, mods: string): boolean => {
+    const candidates = table.get(keyStr);
+    if (!candidates || candidates.length === 0) return false;
+    if (candidates.some((s) => s.action === DEFAULT_ACTION)) return false;
+    for (const s of candidates) {
+      const result = TTActions.Execute(s.action, mods);
+      // Allow が立ったときだけ次の行も実行する（本体と同じ）。非同期のアクションはそこで止める
+      if (result instanceof Promise) {
+        void result.then((item) => onResult(s.action, item.Result), () => {});
+        break;
+      }
+      onResult(s.action, result.Result);
+      if (!result.Allow) break;
+    }
+    return true;
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.defaultPrevented || !isEditorTarget(e.target)) return;
     const keyStr = keyEventToStr(e);
@@ -89,13 +114,19 @@ export function createLiteKeyDispatcher(isEditorTarget: (target: EventTarget | n
     if (candidates.some((s) => s.action === DEFAULT_ACTION)) return;
     e.preventDefault();
     e.stopPropagation();
-    const mods = currentModStr(e);
-    for (const s of candidates) {
-      const result = TTActions.Execute(s.action, mods);
-      // Allow が立ったときだけ次の行も実行する（本体と同じ）。非同期のアクションはそこで止める
-      if (result instanceof Promise || !result.Allow) return;
-    }
+    run(keyStr, currentModStr(e));
   };
+
+  // 右クリック（RIGHT1）・ダブルクリック（LEFT2）。位置はエディタが mousedown で先にカーソルを送っている
+  const onMouse = (type: 'contextmenu' | 'dblclick') => (e: MouseEvent) => {
+    if (e.defaultPrevented || !isEditorTarget(e.target)) return;
+    const keyStr = mouseEventToStr(type, e);
+    if (!table.get(keyStr)?.length) return;
+    if (type === 'contextmenu') e.preventDefault();
+    run(keyStr, currentModStr(e));
+  };
+  const onContextMenu = onMouse('contextmenu');
+  const onDblClick = onMouse('dblclick');
 
   const onKeyUp = (e: KeyboardEvent) => {
     if (exMode && !(e.ctrlKey || e.altKey || e.shiftKey || e.metaKey)) dispatcher.clearExMode();
@@ -103,11 +134,14 @@ export function createLiteKeyDispatcher(isEditorTarget: (target: EventTarget | n
   const onBlur = () => dispatcher.clearExMode();
 
   document.addEventListener('keydown', onKeyDown, { capture: true });
+  document.addEventListener('contextmenu', onContextMenu, { capture: true });
+  document.addEventListener('dblclick', onDblClick, { capture: true });
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onBlur);
 
   const dispatcher: LiteKeyDispatcher = {
     setShortcuts(shortcuts) { all = shortcuts; rebuild(); },
+    runKey: run,
     setExMode(mode, modKey) {
       exMode = mode;
       exModeMods = modKey;
@@ -124,6 +158,8 @@ export function createLiteKeyDispatcher(isEditorTarget: (target: EventTarget | n
     get exMode() { return exMode; },
     dispose() {
       document.removeEventListener('keydown', onKeyDown, { capture: true });
+      document.removeEventListener('contextmenu', onContextMenu, { capture: true });
+      document.removeEventListener('dblclick', onDblClick, { capture: true });
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     },

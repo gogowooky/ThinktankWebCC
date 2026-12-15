@@ -3,21 +3,25 @@
  * 簡易版のエディタのキー割り当てを動かす（アクションの登録・キーの受け付け・ExMode の表示・
  * ThinktankKeyBinding メモの反映）。
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LiteThinkMeta, LiteVault } from '../models/LiteVault';
 import type { LiteSettings } from '../services/liteSettings';
-import { installLiteEditorActions, type LiteEditorToggle } from './liteEditorActions';
+import { useLiteBindingMemo } from '../hooks/useLiteBindingMemo';
+import { installLiteEditorActions, type LiteActionHandlers, type LiteEditorToggle } from './liteEditorActions';
 import { createLiteKeyDispatcher, KEY_BINDING_MEMO_TITLE, loadLiteShortcuts, type LiteKeyDispatcher } from './liteKeyBindings';
 
-interface Options {
+type CursorHandlers = Omit<LiteActionHandlers, 'back' | 'forward' | 'toggleEditorOption' | 'setExMode' | 'clearExMode'>;
+
+interface Options extends CursorHandlers {
   vault: LiteVault | null;
   metas: LiteThinkMeta[];
   /** 今の表示オプション（既定に設定の上書きを重ねたもの）。切り替えはこの値を反転させる */
   currentOption(option: LiteEditorToggle): boolean;
-  openText(text: string): void;
   back(): void;
   forward(): void;
   updateSettings(patch: (s: LiteSettings) => LiteSettings): void;
+  /** アクションの結果（タグを外した・linkタグにした など）を下の帯に出す */
+  onResult(text: string): void;
 }
 
 function isLiteEditorTarget(target: EventTarget | null): boolean {
@@ -27,25 +31,44 @@ function isLiteEditorTarget(target: EventTarget | null): boolean {
   return !!target.closest('.lite-text-editor .monaco-editor');
 }
 
-export function useLiteKeyBindings(options: Options): string {
+// カーソル移動などの結果は毎回出すとうるさいので、タグ・D&D・Highlighter の操作の結果だけを出す
+const REPORTED_ACTION_RE = /DoOnCursorPos|DoOnCaretPos|DDInsert|Highlighter/;
+
+export interface LiteKeyBindings {
+  exMode: string;
+  /** 疑似キー（"alt+localfiledrag" など）の行を実行する。行が無ければ false */
+  runKey(keyStr: string, mods: string): boolean;
+}
+
+export function useLiteKeyBindings(options: Options): LiteKeyBindings {
   const [exMode, setExMode] = useState('');
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const dispatcherRef = useRef<LiteKeyDispatcher | null>(null);
 
   useEffect(() => {
-    const dispatcher = createLiteKeyDispatcher(isLiteEditorTarget, setExMode);
+    const report = (actionId: string, result: string) => {
+      if (result && REPORTED_ACTION_RE.test(actionId)) optionsRef.current.onResult(result);
+    };
+    const dispatcher = createLiteKeyDispatcher(isLiteEditorTarget, setExMode, report);
     dispatcherRef.current = dispatcher;
+    const o = () => optionsRef.current;
     installLiteEditorActions({
-      openText: (text) => optionsRef.current.openText(text),
-      back: () => optionsRef.current.back(),
-      forward: () => optionsRef.current.forward(),
+      openText: (text) => o().openText(text),
+      openThink: (id) => o().openThink(id),
+      back: () => o().back(),
+      forward: () => o().forward(),
       toggleEditorOption: (option) => {
-        const next = !optionsRef.current.currentOption(option);
-        optionsRef.current.updateSettings((s) => ({ ...s, editorOptions: { ...s.editorOptions, [option]: next } }));
+        const next = !o().currentOption(option);
+        o().updateSettings((s) => ({ ...s, editorOptions: { ...s.editorOptions, [option]: next } }));
       },
       setExMode: (mode, modKey) => dispatcher.setExMode(mode, modKey),
       clearExMode: () => dispatcher.clearExMode(),
+      highlighter: () => o().highlighter(),
+      updateHighlighter: (update) => o().updateHighlighter(update),
+      focusHighlighter: () => o().focusHighlighter(),
+      linkTagForSource: (source) => o().linkTagForSource(source),
+      loadLinkFile: (id) => o().loadLinkFile(id),
     });
     dispatcher.setShortcuts(loadLiteShortcuts());
     return () => {
@@ -55,26 +78,11 @@ export function useLiteKeyBindings(options: Options): string {
   }, []);
 
   // 本体の TextEditor.KeyBinding.Load と同じく、ThinktankKeyBinding メモの行で既定を上書きする
-  const memo = options.metas.find((m) => m.title.trim().toLowerCase() === KEY_BINDING_MEMO_TITLE.toLowerCase());
-  const memoId = memo?.id;
-  const memoVersion = memo?.updatedAt;
-  const { vault } = options;
+  const memo = useLiteBindingMemo(options.vault, options.metas, KEY_BINDING_MEMO_TITLE);
   useEffect(() => {
-    const dispatcher = dispatcherRef.current;
-    if (!dispatcher) return;
-    if (!vault || !memoId) {
-      dispatcher.setShortcuts(loadLiteShortcuts());
-      return;
-    }
-    let cancelled = false;
-    void vault.load(memoId).then((doc) => {
-      if (cancelled || !doc) return;
-      dispatcher.setShortcuts(loadLiteShortcuts(doc.content));
-    }).catch(() => {
-      if (!cancelled) dispatcher.setShortcuts(loadLiteShortcuts());
-    });
-    return () => { cancelled = true; };
-  }, [vault, memoId, memoVersion]);
+    dispatcherRef.current?.setShortcuts(loadLiteShortcuts(memo ?? undefined));
+  }, [memo]);
 
-  return exMode;
+  const runKey = useCallback((keyStr: string, mods: string) => dispatcherRef.current?.runKey(keyStr, mods) ?? false, []);
+  return { exMode, runKey };
 }

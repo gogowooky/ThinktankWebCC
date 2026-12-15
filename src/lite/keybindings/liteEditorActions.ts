@@ -5,6 +5,7 @@
  * views/actions/textEditor*Actions.ts をそのまま登録する（動きを本体とそろえ、直したら両方に効くように）。
  * 本体では他の部品（ツールバー・ペイン・UI状態）に頼るもの（Undo/Redo・検索・ファイル履歴・
  * エディタのオプション）だけ、簡易版の中で同じ ActionID に作る。
+ * カーソル位置のタグ・D&D・Highlighter は liteCursorActions.ts。
  */
 import type { ExModeHost, TextMarksHost } from '../../views/actions/actionHosts';
 import { TTActions } from '../../views/TTActions';
@@ -17,14 +18,13 @@ import { registerTextEditorDateActions } from '../../views/actions/textEditorDat
 import { registerTextEditorBulletActions, registerTextEditorCommentActions } from '../../views/actions/textEditorStyleActions';
 import { registerTextEditorPasteActions } from '../../views/actions/textEditorPasteActions';
 import { DEFAULT_MARKS } from '../../utils/defaultColor';
-import { findTextOnCursor } from '../../utils/textOnCursor';
 import type { LiteEditorOptions } from '../services/liteSettings';
+import { registerLiteCursorActions, type LiteCursorHandlers } from './liteCursorActions';
 
 /** エディタの表示オプションのうち、[ExOpt] のキーで切り替えるもの */
 export type LiteEditorToggle = keyof LiteEditorOptions;
 
-export interface LiteActionHandlers {
-  openText(text: string): void;
+export interface LiteActionHandlers extends LiteCursorHandlers {
   back(): void;
   forward(): void;
   toggleEditorOption(option: LiteEditorToggle): void;
@@ -73,15 +73,6 @@ function registerLiteOwnActions(): void {
   simple('TextEditor.CurrentEditor.ShowFind', () => trigger('actions.find'));
   simple('TextEditor.CurrentEditor.ShowReplace', () => trigger('editor.action.startFindReplaceAction'));
 
-  simple('TextEditor.CurrentEditor.DoOnCaretPos', () => {
-    const e = editor();
-    const model = e?.getModel();
-    const pos = e?.getPosition();
-    if (!model || !pos) return '[位置なし]';
-    handlers?.openText(findTextOnCursor(model.getLineContent(pos.lineNumber), pos.column));
-    return '開く';
-  });
-
   simple('WorkingPanel.FocusedPane.FileHistory:Prev', () => { handlers?.back(); return '戻る'; });
   simple('WorkingPanel.FocusedPane.FileHistory:Next', () => { handlers?.forward(); return '進む'; });
 
@@ -123,4 +114,5 @@ export function installLiteEditorActions(next: LiteActionHandlers): void {
   registerTextEditorCommentActions(marks);
   registerTextEditorPasteActions();
   registerLiteOwnActions();
+  registerLiteCursorActions(() => handlers);
 }

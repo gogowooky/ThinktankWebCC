@@ -1,14 +1,13 @@
 /**
  * useLiteController.ts
  * 簡易版の画面全体の状態と操作（本体の TTApplication に当たる、ごく小さなもの）。
- * フォルダを開く・一覧・Think を開く／保存する・戻る／進む・カーソル位置のタグを開く、を受け持つ。
+ * フォルダを開く・一覧・Think を開く／保存する・戻る／進む、を受け持つ（カーソル位置のタグを開くのは useLiteCursorOpen.ts）。
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { EditorJump } from '../utils/editorJump';
 import { captionOfLinkFile, formatLinkTagWithCaption, linkTagOfFile, parseLinkFile } from '../utils/linkFormat';
 import type { HostHello, LiteHost } from './host/hostTypes';
 import { LiteVault, liteDeviceId, metaOfDoc, type LiteEditorState, type LiteThinkDoc, type LiteThinkMeta } from './models/LiteVault';
-import { classifyCursorText } from './services/liteCursorTarget';
 import {
   DEFAULT_LITE_SETTINGS, parseLiteSettings, serializeLiteSettings, withRecentRoot, type LiteSettings, type LiteViewMode,
 } from './services/liteSettings';
@@ -217,36 +216,6 @@ export function useLiteController(host: LiteHost) {
     }
   }, [fail, info, reloadList, showDoc]);
 
-  const openText = useCallback(async (text: string) => {
-    const target = classifyCursorText(text);
-    try {
-      switch (target.kind) {
-        case 'think':
-          await openThink(target.id, target.jump, true, true);
-          return;
-        case 'linkThink': {
-          const linkDoc = await vaultRef.current?.load(target.id);
-          const file = linkDoc ? parseLinkFile(linkDoc.content) : null;
-          if (file) {
-            await host.openExternal(file.link);
-            info(`開きました: ${file.link}`);
-          } else {
-            await openThink(target.id, undefined, true, true);
-          }
-          return;
-        }
-        case 'external':
-          await host.openExternal(target.target);
-          info(`開きました: ${target.target}`);
-          return;
-        case 'unsupported':
-          info(target.message);
-      }
-    } catch (err) {
-      fail(errorText(err));
-    }
-  }, [fail, host, info, openThink]);
-
   /** 本体の thinkRefTag と同じ: linkファイルはリンク先に応じたタグ（Caption 付き）、それ以外は [memo:ID] */
   const thinkTagFor = useCallback(async (id: string): Promise<string> => {
     const meta = metas.find((m) => m.id === id);
@@ -335,9 +304,9 @@ export function useLiteController(host: LiteHost) {
   }), [flushEditor, host]);
 
   return {
-    hello, settings, updateSettings, vault, metas, loading, doc, title, setTitle, dirty, setDirty, jump, focusEditor, editorKey,
-    history, message, setMessage, info, thinktankView, setThinktankView, filter, setFilter, editorRef,
-    openVault, reloadList, openThink, save, openText, thinkTagFor, createThink, trashOpen, closeThink,
+    hello, settings, updateSettings, vault, metas, setMetas, loading, doc, title, setTitle, dirty, setDirty, jump, focusEditor, editorKey,
+    history, message, setMessage, info, fail, thinktankView, setThinktankView, filter, setFilter, editorRef,
+    openVault, reloadList, openThink, save, thinkTagFor, createThink, trashOpen, closeThink,
     goBack, goForward, setViewMode, savePreviewFolding, pickFolder, flushEditor,
   };
 }

@@ -11,7 +11,8 @@ import { searchLiteThinks } from '../../models/liteSearch';
 export interface LiteContentSearch {
   query: string;
   setQuery(query: string): void;
-  search(): Promise<void>;
+  /** 欄の語で検索する。query を渡すと、欄をその語にしてから検索する（[memo:>語] タグを開いたときなど） */
+  search(query?: string): Promise<void>;
   loading: boolean;
   /** 確定した検索の結果。検索していない（または入力を変えた）ときは null */
   results: LiteThinkMeta[] | null;
@@ -25,9 +26,11 @@ export interface LiteContentSearchOptions {
   onError(text: string): void;
   /** 検索の前に、エディタの書きかけを保存する（ホストはファイルの本文を探すので） */
   beforeSearch(): Promise<boolean>;
+  /** 検索を始めたとき（本体と同じく、語を Highlighter に足すのに使う） */
+  onSearch?(query: string): void;
 }
 
-export function useLiteContentSearch({ host, vaultKey, metas, onError, beforeSearch }: LiteContentSearchOptions): LiteContentSearch {
+export function useLiteContentSearch({ host, vaultKey, metas, onError, beforeSearch, onSearch }: LiteContentSearchOptions): LiteContentSearch {
   const [query, setQueryValue] = useState('');
   const [resultIds, setResultIds] = useState<string[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -47,10 +50,15 @@ export function useLiteContentSearch({ host, vaultKey, metas, onError, beforeSea
     setResultIds(null);
   }, []);
 
-  const search = useCallback(async () => {
-    const q = query.trim();
+  const search = useCallback(async (override?: string) => {
+    if (override !== undefined) {
+      setQueryValue(override);
+      setResultIds(null);
+    }
+    const q = (override ?? query).trim();
     if (!q) return;
     const g = ++generation.current;
+    onSearch?.(q);
     setLoading(true);
     try {
       if (!await beforeSearch() || g !== generation.current) return;
@@ -63,7 +71,7 @@ export function useLiteContentSearch({ host, vaultKey, metas, onError, beforeSea
     } finally {
       if (g === generation.current) setLoading(false);
     }
-  }, [host, metas, query, onError, beforeSearch]);
+  }, [host, metas, query, onError, beforeSearch, onSearch]);
 
   // 結果は ID で持ち、保存や改名で変わったタイトル・日時は今の一覧から引く（消えた Think は出さない）
   const results = useMemo(() => {

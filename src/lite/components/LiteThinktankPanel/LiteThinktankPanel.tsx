@@ -36,6 +36,8 @@ interface Props {
   loading: boolean;
   filter: string;
   onFilterChange(filter: string): void;
+  /** タイトルの絞り込みを Enter で確定したとき（本体と同じく、語を Highlighter に足す） */
+  onFilterCommit?(filter: string): void;
   search: LiteContentSearch;
   visibleTypes: readonly ContentType[];
   onVisibleTypesChange(types: ContentType[]): void;
@@ -114,6 +116,7 @@ export function LiteThinktankPanel(props: Props) {
                   placeholder="タイトル・ID で絞り込み"
                   aria-label="タイトル・ID で絞り込み"
                   onChange={(e) => props.onFilterChange(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && filter.trim()) props.onFilterCommit?.(filter.trim()); }}
                 />
                 {filter && (
                   <button className="lite-search__clear" aria-label="絞り込みを消す" onClick={() => props.onFilterChange('')}>

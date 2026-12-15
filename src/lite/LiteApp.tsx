@@ -3,7 +3,7 @@
  * 簡易版（Thinktank Lite）の画面の組み立て。本体の AppLayout と同じく
  * [Thinktank パネル | Working パネル] を横に並べ、下にステータスバーを置く（Seeds・Harvest・AI は無い）。
  */
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { applyPanelThemeCss } from '../utils/panelTheme';
 import type { LiteHost } from './host/hostTypes';
 import { LiteThinktankPanel } from './components/LiteThinktankPanel/LiteThinktankPanel';
@@ -13,32 +13,60 @@ import { LiteStatusBar } from './components/LiteLayout/LiteStatusBar';
 import { useLiteController } from './useLiteController';
 import { useLiteKeyBindings } from './keybindings/useLiteKeyBindings';
 import { useLiteContentSearch } from './components/LiteThinktankPanel/useLiteContentSearch';
+import { LiteHighlighterBar } from './components/LiteLayout/LiteHighlighterBar';
+import { useLiteBindingMemo } from './hooks/useLiteBindingMemo';
+import { COLOR_BINDING_MEMO_TITLE, colorStoreOfMemo } from './services/liteColorBinding';
+import { addHighlighterGroup } from './services/liteHighlighter';
+import { useLiteCursorOpen } from './useLiteCursorOpen';
 import type { ContentType } from '../types';
 import '../components/Layout/AppLayout.css';
 import './LiteApp.css';
 
-// 本体と同じパネルの色（docs/DefaultColor.md の <Panel>.Theme）を :root に入れる
+// 本体と同じパネルの色（docs/DefaultColor.md の <Panel>.Theme）を :root に入れる（色のメモを読んだら入れ直す）
 applyPanelThemeCss(undefined);
 
 export function LiteApp({ host }: { host: LiteHost }) {
   const c = useLiteController(host);
-  const baseSettings = useMemo(() => buildLiteEditorSettings(), []);
-  const editorOptions = c.settings.editorOptions;
-  const editorSettings = useMemo(() => ({ ...baseSettings, ...editorOptions }), [baseSettings, editorOptions]);
-  const exMode = useLiteKeyBindings({
+  // 本体の TextEditor.ColorBinding.Load と同じく、ThinktankColorBinding メモの色で既定を上書きする
+  const colorMemo = useLiteBindingMemo(c.vault, c.metas, COLOR_BINDING_MEMO_TITLE);
+  const colorStore = useMemo(() => colorStoreOfMemo(colorMemo), [colorMemo]);
+  useEffect(() => { applyPanelThemeCss(colorStore); }, [colorStore]);
+  const baseSettings = useMemo(() => buildLiteEditorSettings(colorStore), [colorStore]);
+  const { editorOptions, highlighter } = c.settings;
+  const editorSettings = useMemo(() => ({
+    ...baseSettings,
+    ...editorOptions,
+    highlightWord: highlighter.text,
+    highlightMatchCase: highlighter.matchCase,
+    highlightIsRegex: highlighter.isRegex,
+    highlightMatchWidth: highlighter.matchWidth,
+  }), [baseSettings, editorOptions, highlighter]);
+  const readOnly = c.vault?.readOnly ?? true;
+  const { setMessage, updateSettings, info } = c;
+  const onSearchError = useCallback((text: string) => setMessage({ text, level: 'error' }), [setMessage]);
+  // 本体の useContentSearch と同じく、コンテンツで絞り込んだ語を Highlighter に足す
+  const onContentSearch = useCallback((query: string) => {
+    updateSettings((s) => ({ ...s, highlighter: { ...s.highlighter, text: addHighlighterGroup(s.highlighter.text, query) } }));
+  }, [updateSettings]);
+  const search = useLiteContentSearch({
+    host, vaultKey: c.vault, metas: c.metas, onError: onSearchError, beforeSearch: c.flushEditor, onSearch: onContentSearch,
+  });
+  const cursor = useLiteCursorOpen(host, c, search);
+  const keys = useLiteKeyBindings({
     vault: c.vault,
     metas: c.metas,
     currentOption: (option) => editorSettings[option],
-    openText: (text) => { void c.openText(text); },
+    openText: (text) => { void cursor.openText(text); },
+    openThink: (id) => { void c.openThink(id, undefined, true, true); },
     back: () => { void c.goBack(); },
     forward: () => { void c.goForward(); },
     updateSettings: c.updateSettings,
-  });
-  const readOnly = c.vault?.readOnly ?? true;
-  const { setMessage, updateSettings } = c;
-  const onSearchError = useCallback((text: string) => setMessage({ text, level: 'error' }), [setMessage]);
-  const search = useLiteContentSearch({
-    host, vaultKey: c.vault, metas: c.metas, onError: onSearchError, beforeSearch: c.flushEditor,
+    highlighter: cursor.highlighter,
+    updateHighlighter: cursor.updateHighlighter,
+    focusHighlighter: cursor.focusHighlighter,
+    linkTagForSource: cursor.linkTagForSource,
+    loadLinkFile: cursor.loadLinkFile,
+    onResult: info,
   });
   const setVisibleTypes = useCallback(
     (visibleTypes: ContentType[]) => updateSettings((s) => ({ ...s, visibleTypes })),
@@ -60,6 +88,7 @@ export function LiteApp({ host }: { host: LiteHost }) {
           loading={c.loading}
           filter={c.filter}
           onFilterChange={c.setFilter}
+          onFilterCommit={cursor.addToHighlighter}
           search={search}
           visibleTypes={c.settings.visibleTypes}
           onVisibleTypesChange={setVisibleTypes}
@@ -94,11 +123,12 @@ export function LiteApp({ host }: { host: LiteHost }) {
           onDirtyChange={c.setDirty}
           onTitleChange={c.setTitle}
           onSave={c.save}
-          onOpenText={(text) => { void c.openText(text); }}
+          onOpenText={(text) => { void cursor.openText(text); }}
           onOpenThink={(id) => { void c.openThink(id); }}
           thinkTagFor={c.thinkTagFor}
           resolveDroppedPaths={(files) => host.droppedFiles(files)}
           onMessage={c.info}
+          runKey={keys.runKey}
           onPreviewClosedHeadings={(closed) => { void c.savePreviewFolding(closed); }}
         />
       </div>
@@ -107,7 +137,15 @@ export function LiteApp({ host }: { host: LiteHost }) {
         message={c.message}
         count={c.metas.length}
         version={c.hello?.version ?? ''}
-        exMode={exMode}
+        exMode={keys.exMode}
+        highlighter={(
+          <LiteHighlighterBar
+            inputRef={cursor.highlighterInputRef}
+            value={highlighter}
+            onChange={cursor.updateHighlighter}
+            onLeave={() => c.editorRef.current?.focus()}
+          />
+        )}
         onDismiss={() => c.setMessage(null)}
       />
     </div>
