@@ -20,6 +20,8 @@ export interface LiteThinkMeta {
   id: string;
   title: string;
   category: string;
+  /** frontmatter の keywords（全文検索の tag: と、語がタグにあるかの照合に使う） */
+  keywords: string;
   createdAt: string;
   updatedAt: string;
   sizeBytes: number;
@@ -90,6 +92,7 @@ export function parseHeads(heads: readonly ThinkFileHead[]): LiteThinkMeta[] {
       id: h.id,
       title: record.title || firstBodyLine,
       category: record.category,
+      keywords: record.keywords ?? '',
       createdAt: record.createdAt,
       // 日時の無い .md（手で置いたもの）はファイルの更新時刻で並べる
       updatedAt: record.updatedAt || new Date(h.mtimeMs).toISOString(),
@@ -278,6 +281,7 @@ export function metaOfDoc(doc: LiteThinkDoc): LiteThinkMeta {
     id: doc.id,
     title: doc.record.title || firstBodyLine,
     category: doc.record.category,
+    keywords: doc.record.keywords ?? '',
     createdAt: doc.record.createdAt,
     updatedAt: doc.record.updatedAt || new Date(doc.mtimeMs).toISOString(),
     sizeBytes: new TextEncoder().encode(doc.content).byteLength,

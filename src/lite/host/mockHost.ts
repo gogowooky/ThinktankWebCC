@@ -4,6 +4,7 @@
  * 実際のホスト（LiteVaultFiles.cs）と同じ規則で振る舞う（ThinkID の検査、Markdownバックアップは保存しない、退避名）。
  */
 import { isSafeThinkId, serializeMdRecord } from '../../../shared/vaultFormat';
+import { searchBodiesIn } from './bodySearch';
 import type { HostHello, LiteHost, ThinkFileHead, ThinkFileRaw, VaultInfo } from './hostTypes';
 
 interface MockFile { md: string; support: string | null; mtimeMs: number }
@@ -106,6 +107,7 @@ export function createMockHost(): LiteHost {
       const f = state.files.get(id);
       return f ? { md: f.md, support: f.support, mtimeMs: f.mtimeMs } : null;
     },
+    searchBodies: async (terms) => searchBodiesIn([...state.files.entries()].map(([id, f]) => [id, f.md]), terms),
     writeThink: async (id, md, support) => {
       checkId(id);
       if (state.kind === 'backup') throw new Error('Markdownバックアップは簡易版では保存しません。');

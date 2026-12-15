@@ -324,6 +324,6 @@ export function useLiteController(host: LiteHost) {
     hello, settings, updateSettings, vault, metas, loading, doc, title, setTitle, dirty, setDirty, jump, focusEditor, editorKey,
     history, message, setMessage, info, thinktankView, setThinktankView, filter, setFilter, editorRef,
     openVault, reloadList, openThink, save, openText, thinkTagFor, createThink, trashOpen, closeThink,
-    goBack, goForward, setViewMode, savePreviewFolding, pickFolder,
+    goBack, goForward, setViewMode, savePreviewFolding, pickFolder, flushEditor,
   };
 }

@@ -48,6 +48,7 @@ namespace ThinktankLite
                 case "openVault": return OpenVault(Str(args, "root"), Bool(args, "create"));
                 case "listThinks": return Vault().List();
                 case "readThink": return ReadThink(Id(args));
+                case "searchBodies": return Vault().SearchBodies(StrList(args, "terms"));
                 case "writeThink": return WriteThink(Id(args), StrOrNull(args, "md"), StrOrNull(args, "support"));
                 case "trashThink":
                     Vault().Trash(Id(args));
@@ -183,6 +184,21 @@ namespace ThinktankLite
             object v;
             if (args == null || !args.TryGetValue(key, out v) || v == null) return null;
             return Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        // JavaScriptSerializer は JSON の配列を ArrayList（object の並び）にする
+        private static List<string> StrList(IDictionary<string, object> args, string key)
+        {
+            List<string> list = new List<string>();
+            object v;
+            if (args == null || !args.TryGetValue(key, out v)) return list;
+            System.Collections.IEnumerable items = v as System.Collections.IEnumerable;
+            if (items == null || v is string) return list;
+            foreach (object item in items)
+            {
+                if (item != null) list.Add(Convert.ToString(item, System.Globalization.CultureInfo.InvariantCulture));
+            }
+            return list;
         }
 
         private static bool Bool(IDictionary<string, object> args, string key)

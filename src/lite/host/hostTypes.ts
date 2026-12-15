@@ -44,6 +44,9 @@ export interface ThinkFileRaw {
   mtimeMs: number;
 }
 
+/** ThinkID → 本文に見つかった語の添字 */
+export type BodySearchHits = Record<string, number[]>;
+
 export interface LiteHost {
   /** 実際のホスト（WebView2）か、ブラウザで確かめるための見本か */
   readonly kind: 'webview2' | 'mock';
@@ -55,6 +58,11 @@ export interface LiteHost {
   openVault(root: string, create?: boolean): Promise<VaultInfo>;
   listThinks(): Promise<ThinkFileHead[]>;
   readThink(id: string): Promise<ThinkFileRaw | null>;
+  /**
+   * 本文（frontmatter を除く）に語があるかをホストで調べる（全文を画面へ送らないため）。
+   * 返すのは「どれかの語が本文にあった Think の ID → 本文にあった語の添字（terms の番号）」。
+   */
+  searchBodies(terms: readonly string[]): Promise<BodySearchHits>;
   /** md / support が null のときはそのファイルに触れない */
   writeThink(id: string, md: string | null, support: string | null): Promise<{ mtimeMs: number }>;
   trashThink(id: string): Promise<void>;

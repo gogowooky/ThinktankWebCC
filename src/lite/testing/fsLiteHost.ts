@@ -5,6 +5,7 @@
  */
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { searchBodiesIn } from '../host/bodySearch';
 import type { LiteHost, ThinkFileHead, VaultInfo } from '../host/hostTypes';
 
 const require = createRequire(import.meta.url);
@@ -67,6 +68,9 @@ export function createFsLiteHost(root: string, machineName = 'TESTPC'): LiteHost
         mtimeMs: Math.floor(fs.statSync(md(id)).mtimeMs),
       };
     },
+    searchBodies: async (terms) => searchBodiesIn(fs.readdirSync(thinksDir)
+      .filter((f) => f.endsWith('.md') && SAFE_ID_RE.test(f.slice(0, -3)))
+      .map((f): [string, string] => [f.slice(0, -3), fs.readFileSync(join(thinksDir, f), 'utf8')]), terms),
     writeThink: async (id, text, support) => {
       if (text !== null) atomicWrite(md(id), text);
       if (support !== null) atomicWrite(sup(id), support);

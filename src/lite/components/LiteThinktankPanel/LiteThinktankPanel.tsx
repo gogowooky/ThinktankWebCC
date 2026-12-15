@@ -2,13 +2,18 @@
  * LiteThinktankPanel.tsx
  * 簡易版の Thinktank パネル（Think 一覧とフォルダの設定）。本体の ThinktankPanel と同じく
  * 縦型タブバー＋開閉できる Area＋幅を変える Splitter の組で、Area の中身は一覧と設定の2つだけ。
+ * 一覧の上には本体と同じ検索欄（ThinktankSearchBar：コンテンツで絞り込み＋種別ボタン）を置く。
  */
 import { useMemo } from 'react';
 import { FilePlus, FolderOpen, List, RefreshCw, Trash2, X } from 'lucide-react';
 import { PanelArea } from '../../../components/Layout/PanelArea';
 import { Splitter } from '../../../components/Layout/Splitter';
+import { ThinktankSearchBar } from '../../../components/ThinktankPanel/ThinktankSearchBar';
+import { CONTENT_TYPES, type ContentType } from '../../../types';
 import type { VaultInfo } from '../../host/hostTypes';
 import type { LiteThinkMeta } from '../../models/LiteVault';
+import { filterByTypes, LITE_SEARCH_LIMIT } from '../../models/liteSearch';
+import type { LiteContentSearch } from './useLiteContentSearch';
 import { LiteTabBar, LiteTabButton } from '../LiteLayout/LiteTabBar';
 import { LiteFolderView } from './LiteFolderView';
 import { LiteThoughtsList } from './LiteThoughtsList';
@@ -31,6 +36,9 @@ interface Props {
   loading: boolean;
   filter: string;
   onFilterChange(filter: string): void;
+  search: LiteContentSearch;
+  visibleTypes: readonly ContentType[];
+  onVisibleTypesChange(types: ContentType[]): void;
   openId: string | null;
   onOpen(id: string): void;
   onNew(): void;
@@ -56,8 +64,16 @@ export function filterThinks(items: readonly LiteThinkMeta[], filter: string): L
 }
 
 export function LiteThinktankPanel(props: Props) {
-  const { isOpen, width, view, items, filter, openId, vault, readOnly } = props;
-  const visible = useMemo(() => filterThinks(items, filter), [items, filter]);
+  const { isOpen, width, view, items, filter, openId, vault, readOnly, search, visibleTypes, onVisibleTypesChange } = props;
+  const typeSet = useMemo(() => new Set(visibleTypes), [visibleTypes]);
+  // 本体の ThinktankArea と同じ順：検索を確定していれば検索結果、なければ全件 → 種別 → タイトルの絞り込み
+  const visible = useMemo(
+    () => filterThinks(filterByTypes(search.results ?? items, typeSet), filter),
+    [search.results, items, typeSet, filter],
+  );
+  const toggleType = (t: ContentType) => {
+    onVisibleTypesChange(CONTENT_TYPES.filter((x) => (x === t ? !typeSet.has(x) : typeSet.has(x))));
+  };
   const folderName = vault ? vault.root.split(/[\\/]/).filter(Boolean).pop() : undefined;
 
   return (
@@ -105,6 +121,22 @@ export function LiteThinktankPanel(props: Props) {
                   </button>
                 )}
               </div>
+              <ThinktankSearchBar
+                searchQuery={search.query}
+                onSearchQueryChange={search.setQuery}
+                onSearch={() => { void search.search(); }}
+                loading={search.loading}
+                visibleTypes={typeSet}
+                onToggleType={toggleType}
+                onSelectAllTypes={() => onVisibleTypesChange([...CONTENT_TYPES])}
+                onClearAllTypes={() => onVisibleTypesChange([])}
+              />
+              {search.results && (
+                <div className="lite-search-result" aria-label="検索結果">
+                  「{search.query.trim()}」の検索結果 {search.results.length}件
+                  {search.results.length >= LITE_SEARCH_LIMIT && `（先頭${LITE_SEARCH_LIMIT}件）`}
+                </div>
+              )}
               <div className="thinktank-area__body">
                 <LiteThoughtsList items={visible} openId={openId} onOpen={props.onOpen} />
               </div>

@@ -44,8 +44,8 @@ describe('liteSettings', () => {
 
 describe('filterThinks', () => {
   const items = [
-    { id: '2026-01-01-000000', title: '会議メモ 東京', category: 'memo', createdAt: '', updatedAt: '', sizeBytes: 0 },
-    { id: '2026-01-02-000000', title: '買い物', category: 'memo', createdAt: '', updatedAt: '', sizeBytes: 0 },
+    { id: '2026-01-01-000000', title: '会議メモ 東京', category: 'memo', keywords: '', createdAt: '', updatedAt: '', sizeBytes: 0 },
+    { id: '2026-01-02-000000', title: '買い物', category: 'memo', keywords: '', createdAt: '', updatedAt: '', sizeBytes: 0 },
   ];
   it('空白で区切ったすべての語をタイトルか ID に含むものを残す', () => {
     expect(filterThinks(items, '会議　東京').map((m) => m.title)).toEqual(['会議メモ 東京']);

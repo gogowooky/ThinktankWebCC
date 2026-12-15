@@ -36,7 +36,22 @@ namespace ThinktankLite
         public string TrashDir { get; private set; }
         public string IndexDir { get; private set; }
 
+        private readonly object searchLock = new object();
+        private LiteBodySearch bodySearch;
+
         private LiteVaultFiles() { }
+
+        /** 本文の全文検索。読んだ本文はこのフォルダを開いている間だけ覚えておく（LiteBodySearch）。 */
+        public Dictionary<string, int[]> SearchBodies(IList<string> terms)
+        {
+            LiteBodySearch s;
+            lock (searchLock)
+            {
+                if (bodySearch == null) bodySearch = new LiteBodySearch(ThinksDir);
+                s = bodySearch;
+            }
+            return s.Search(terms);
+        }
 
         public static bool IsSafeId(string id)
         {

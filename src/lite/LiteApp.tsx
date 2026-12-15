@@ -3,7 +3,7 @@
  * 簡易版（Thinktank Lite）の画面の組み立て。本体の AppLayout と同じく
  * [Thinktank パネル | Working パネル] を横に並べ、下にステータスバーを置く（Seeds・Harvest・AI は無い）。
  */
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { applyPanelThemeCss } from '../utils/panelTheme';
 import type { LiteHost } from './host/hostTypes';
 import { LiteThinktankPanel } from './components/LiteThinktankPanel/LiteThinktankPanel';
@@ -12,6 +12,8 @@ import { buildLiteEditorSettings } from './components/LiteWorkingPanel/liteEdito
 import { LiteStatusBar } from './components/LiteLayout/LiteStatusBar';
 import { useLiteController } from './useLiteController';
 import { useLiteKeyBindings } from './keybindings/useLiteKeyBindings';
+import { useLiteContentSearch } from './components/LiteThinktankPanel/useLiteContentSearch';
+import type { ContentType } from '../types';
 import '../components/Layout/AppLayout.css';
 import './LiteApp.css';
 
@@ -33,6 +35,15 @@ export function LiteApp({ host }: { host: LiteHost }) {
     updateSettings: c.updateSettings,
   });
   const readOnly = c.vault?.readOnly ?? true;
+  const { setMessage, updateSettings } = c;
+  const onSearchError = useCallback((text: string) => setMessage({ text, level: 'error' }), [setMessage]);
+  const search = useLiteContentSearch({
+    host, vaultKey: c.vault, metas: c.metas, onError: onSearchError, beforeSearch: c.flushEditor,
+  });
+  const setVisibleTypes = useCallback(
+    (visibleTypes: ContentType[]) => updateSettings((s) => ({ ...s, visibleTypes })),
+    [updateSettings],
+  );
 
   return (
     <div className="ApplicationContainer lite-app" data-host={host.kind}>
@@ -49,6 +60,9 @@ export function LiteApp({ host }: { host: LiteHost }) {
           loading={c.loading}
           filter={c.filter}
           onFilterChange={c.setFilter}
+          search={search}
+          visibleTypes={c.settings.visibleTypes}
+          onVisibleTypesChange={setVisibleTypes}
           openId={c.doc?.id ?? null}
           onOpen={(id) => { void c.openThink(id); }}
           onNew={() => { void c.createThink(); }}

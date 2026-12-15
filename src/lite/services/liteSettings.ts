@@ -3,6 +3,8 @@
  * 簡易版の画面の設定。ホストが %LOCALAPPDATA%\ThinktankLite\settings.json に文字列のまま保存する。
  */
 
+import { CONTENT_TYPES, type ContentType } from '../../types';
+
 export type LiteViewMode = 'editor' | 'preview';
 
 /** エディタの表示オプション（[ExOpt] のキーで切り替える）。書いていないものは既定（docs/DefaultColor.md）のまま */
@@ -20,6 +22,8 @@ export interface LiteSettings {
   lastOpenId: string;
   viewMode: LiteViewMode;
   editorOptions: LiteEditorOptions;
+  /** Think一覧に出す種別（本体の Thinktank パネルの種別ボタンと同じ7種） */
+  visibleTypes: ContentType[];
 }
 
 export const DEFAULT_LITE_SETTINGS: LiteSettings = {
@@ -30,6 +34,8 @@ export const DEFAULT_LITE_SETTINGS: LiteSettings = {
   lastOpenId: '',
   viewMode: 'editor',
   editorOptions: {},
+  // 簡易版はこれまで全種別を出していたので、既定でも何も隠さない
+  visibleTypes: [...CONTENT_TYPES],
 };
 
 const MAX_RECENT = 8;
@@ -53,7 +59,14 @@ export function parseLiteSettings(text: string | null): LiteSettings {
     lastOpenId: str(o.lastOpenId, ''),
     viewMode: o.viewMode === 'preview' ? 'preview' : 'editor',
     editorOptions: parseEditorOptions(o.editorOptions),
+    visibleTypes: parseVisibleTypes(o.visibleTypes),
   };
+}
+
+function parseVisibleTypes(raw: unknown): ContentType[] {
+  if (!Array.isArray(raw)) return [...CONTENT_TYPES];
+  // 並びは本体の種別ボタンの順に揃え、知らない名前（将来の種別など）は捨てる
+  return CONTENT_TYPES.filter((t) => raw.includes(t));
 }
 
 function parseEditorOptions(raw: unknown): LiteEditorOptions {

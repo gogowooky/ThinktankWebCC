@@ -244,3 +244,16 @@
 .lite-status-bar__version {
   opacity: 0.55;
 }
+
+/* ── 全文検索の結果の件数（確定した検索を出している間だけ） ── */
+.lite-search-result {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  background: var(--thinktank-tint);
+  border-bottom: 1px solid var(--thinktank-border);
+  color: #4a627e;
+  font-size: calc(11px * var(--tt-font-scale, 1));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
