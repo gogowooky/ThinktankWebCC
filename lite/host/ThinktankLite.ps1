@@ -90,6 +90,22 @@ function Install-WebView2Sdk {
   }
 }
 
+# .NET Framework は、ネットワーク上（Google ドライブなどの仮想ドライブを含む）や、ダウンロードした zip から
+# 展開した（Zone.Identifier の付いた）DLL を読まない（0x80131515）。中身だけを手元の新しいファイルへ書き写すと、
+# 置き場所にも印にも左右されずに読める
+function Copy-LiteLib([string]$from, [string]$to) {
+  $root = (Get-Item -LiteralPath $from).FullName.TrimEnd('\')
+  foreach ($src in @(Get-ChildItem -LiteralPath $root -Recurse -File -Filter '*.dll')) {
+    $dest = Join-Path $to $src.FullName.Substring($root.Length + 1)
+    if (Test-Path -LiteralPath $dest -PathType Leaf) {
+      $same = (Get-FileHash -Algorithm SHA256 -LiteralPath $dest).Hash -eq (Get-FileHash -Algorithm SHA256 -LiteralPath $src.FullName).Hash
+      if ($same) { continue }
+    }
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
+    [IO.File]::WriteAllBytes($dest, [IO.File]::ReadAllBytes($src.FullName))
+  }
+}
+
 function Get-SourceHash([string[]]$paths) {
   $sha = [System.Security.Cryptography.SHA256]::Create()
   try {
@@ -121,6 +137,11 @@ try {
   }
 
   New-Item -ItemType Directory -Force -Path (Join-Path $dataDir 'cache') | Out-Null
+  $localLib = Join-Path $dataDir ('lib\' + $WebView2SdkVersion)
+  Copy-LiteLib $libDir $localLib
+  $coreDll = Join-Path $localLib 'Microsoft.Web.WebView2.Core.dll'
+  $winDll = Join-Path $localLib 'Microsoft.Web.WebView2.WinForms.dll'
+  $loaderDir = Join-Path $localLib (Get-LoaderArch)
   Add-Type -Path $coreDll
   Add-Type -Path $winDll
 

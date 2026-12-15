@@ -128,6 +128,8 @@ vite.lite.config.ts           画面のビルド設定（本体の vite.config.t
 - 実行には Windows 10 / 11、.NET Framework 4.6.2 以降、Microsoft Edge WebView2 Runtime が必要です。
 - 起動時には Windows PowerShell 5.1 の `Add-Type` を使います。WebView2 SDK は初回のみ NuGet から取得し、`tmp/lite-sdk/` にキャッシュします。
 - コンパイル結果は `%LOCALAPPDATA%\ThinktankLite\cache` に保存します。Windows の実行ポリシーとアプリ制御が適用されます。
+- WebView2 SDK の DLL は、起動のたびに `%LOCALAPPDATA%\ThinktankLite\lib\<版>` へ書き写して読みます。
+  .NET Framework は、Google ドライブなどの仮想ドライブ・ネットワーク上の DLL や、ダウンロードした zip から展開した DLL を読まない（0x80131515）ためで、配布フォルダはどこに置いても動きます。
 - 設定（開いたフォルダ・一覧の幅など）は `%LOCALAPPDATA%\ThinktankLite\settings.json` に置きます。
 
 ## 開発
