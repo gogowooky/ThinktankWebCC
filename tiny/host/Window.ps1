@@ -1,4 +1,4 @@
-# Window.ps1
+﻿# Window.ps1
 # WebView2 のウィンドウを出し、画面（web/ の HTML/JS）を表示して、画面との間をメッセージでつなぐ。
 # lite の LiteHost.cs を PowerShell に移したもの。C# はコンパイルしない（署名済みの WebView2/WinForms を読むだけ）。
 #

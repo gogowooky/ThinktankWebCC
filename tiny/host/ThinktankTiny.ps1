@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Thinktank Tiny（PowerShell だけで動く簡易版）を起動する。
 

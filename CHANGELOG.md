@@ -2,6 +2,14 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.53 fix(tiny): ps1 を UTF-8 BOM 付きにして Windows PowerShell 5.1 の解析失敗を修正
+
+- 日付: 2026-12-16
+
+- tiny が 5.1 で「文字列に終端記号 "@ がありません」で起動できなかった不具合を修正。
+- 原因: tiny の ps1 が BOM 無しだった。Windows PowerShell 5.1 は BOM 無しの .ps1 を UTF-8 ではなく ANSI（日本語環境では CP932）として読むため、UTF-8 の日本語が化け、here-string の終端が壊れていた（pwsh 7 は UTF-8 既定なので再現しなかった）。
+- 対処: tiny/host の全 ps1（Window / Bridge / VaultFiles / VaultSearch / ThinktankTiny）を UTF-8 BOM 付きに統一。lite の ps1 と同じ。
+
 ### v2.7.52 fix(tiny): WebView2 DLL の MOTW（ダウンロード印）を念のため外す
 
 - 日付: 2026-12-16

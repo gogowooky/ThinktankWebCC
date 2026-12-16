@@ -1,4 +1,4 @@
-# Bridge.ps1
+﻿# Bridge.ps1
 # 画面（WebView2 内の JS）からの依頼を処理する。依頼と応答の形は src/lite/host/hostTypes.ts と揃える。
 # 画面から渡すのは ThinkID だけにし、パスは開いているフォルダからこちらで組み立てる（任意のパスへ書かせない）。
 # JSON 化は呼び出し側（Window.ps1）が JavaScriptSerializer で行う。ここは .NET のオブジェクトを返すだけ。
