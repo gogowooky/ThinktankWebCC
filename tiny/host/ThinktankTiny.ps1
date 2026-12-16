@@ -24,17 +24,14 @@ try {
     -Encoding UTF8
 } catch {}
 if ($languageMode -ne 'FullLanguage') {
-  $msg = @"
-Thinktank Tiny はこの PC では起動できません。
-
-PowerShell が $languageMode で動いており、WebView2 の画面表示に必要な .NET の呼び出し
-（Add-Type / New-Object / [IO.Path]::… など）が許可されていません。
-これは Smart App Control / WDAC / AppLocker による制限です。
-
-対処の候補:
-  - 署名済みの配布版（有償の署名が必要）を使う
-  - この PC の制約言語モードを外せる管理者に相談する
-"@
+  # here-string は BOM 無しなどで encoding が揺れると終端が壊れやすいので、普通の文字列配列を使う
+  $msg = @(
+    'Thinktank Tiny is not able to start on this PC.'
+    ("PowerShell LanguageMode = {0}" -f $languageMode)
+    'WebView2 display needs .NET calls (Add-Type / New-Object / [IO.Path]), which are blocked here.'
+    'This is a Smart App Control / WDAC / AppLocker restriction.'
+    'Options: use a code-signed build, or ask an admin to relax the language mode.'
+  ) -join [Environment]::NewLine
   try { Set-Content -LiteralPath (Join-Path $dataDir 'last-error.txt') -Value $msg -Encoding UTF8 } catch {}
   return
 }
