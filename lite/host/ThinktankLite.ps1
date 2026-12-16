@@ -147,7 +147,7 @@ try {
 
   # 新しい版を古いフォルダへ上書きしたときや、クラウドドライブの同期待ちのとき、host\ が古いまま残ることがある。
   # そのままコンパイルすると、必要な型の無い DLL ができて分かりにくい所で失敗するので、先に確かめる
-  $requiredSources = @('LiteBodySearch.cs', 'LiteBridge.cs', 'LiteHost.cs', 'LiteVaultFiles.cs')
+  $requiredSources = @('LiteBodySearch.cs', 'LiteBoot.cs', 'LiteBridge.cs', 'LiteHost.cs', 'LiteVaultFiles.cs')
   $missing = @($requiredSources | Where-Object { -not (Test-Path (Join-Path $hostDir $_)) })
   if ($missing.Count -gt 0) {
     throw ("host フォルダに {0} がありません（{1}）。`r`n古いフォルダを消してから zip を展開し直してください。" -f ($missing -join ', '), $hostDir)
@@ -160,12 +160,14 @@ try {
     $refs = @('System.Core', 'System.Drawing', 'System.Windows.Forms', 'System.Web.Extensions', $coreDll, $winDll)
     Add-Type -Path $sources -ReferencedAssemblies $refs -OutputAssembly $cacheDll -OutputType Library -IgnoreWarnings
   }
-  $liteAsm = [Reflection.Assembly]::LoadFrom($cacheDll)
+  # スマート アプリ コントロールや WDAC は、署名の無い DLL をファイルから読むのを止める（0x800711C7）。
+  # バイト列で読めばファイルの読み込みにならないので、自分でコンパイルした DLL でも動く
+  $liteAsm = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($cacheDll))
 
   $versionFile = Join-Path $here 'version.txt'
   $version = if (Test-Path $versionFile) { (Get-Content -LiteralPath $versionFile -Raw).Trim() } else { 'dev' }
-  $hostType = $liteAsm.GetType('ThinktankLite.LiteHost', $true)
-  $hostType::Run($webDir, $dataDir, $loaderDir, $version)
+  $bootType = $liteAsm.GetType('ThinktankLite.LiteBoot', $true)
+  $bootType::Run($webDir, $dataDir, $loaderDir, $version, $localLib)
 } catch {
   $detail = $_ | Out-String
   New-Item -ItemType Directory -Force -Path $dataDir | Out-Null

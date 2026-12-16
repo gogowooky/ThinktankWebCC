@@ -105,6 +105,7 @@ ExDate・ExOpt の間は、下の帯に `[ExDate]` などと出ます。修飾�
 ## 仕組み（本体との対応）
 
 ```
+lite/host/LiteBoot.cs         起動の入口。コンパイルした DLL をバイト列で読むため、WebView2 DLL の見つけ方を先に登録する
 lite/host/LiteHost.cs         ウィンドウと WebView2（本体の electron/main.cjs に当たる）
 lite/host/LiteBridge.cs       画面からの依頼を受ける窓口（本体の preload / IPC に当たる）
 lite/host/LiteVaultFiles.cs   フォルダの読み書き（本体の electron/vault/*.cjs に当たる。書き込みは一時ファイル→置き換え）
@@ -128,6 +129,8 @@ vite.lite.config.ts           画面のビルド設定（本体の vite.config.t
 - 実行には Windows 10 / 11、.NET Framework 4.6.2 以降、Microsoft Edge WebView2 Runtime が必要です。
 - 起動時には Windows PowerShell 5.1 の `Add-Type` を使います。WebView2 SDK は初回のみ NuGet から取得し、`tmp/lite-sdk/` にキャッシュします。
 - コンパイル結果は `%LOCALAPPDATA%\ThinktankLite\cache` に保存します。Windows の実行ポリシーとアプリ制御が適用されます。
+  スマート アプリ コントロールや WDAC が有効な PC では、署名の無い DLL をファイルから読むのが止められる（0x800711C7）ため、
+  この DLL はファイルからではなくバイト列で読み込みます（`LiteBoot.cs`）。それでもアプリ制御がコンパイル自体を止める環境では起動できません。
 - WebView2 SDK の DLL は、起動のたびに `%LOCALAPPDATA%\ThinktankLite\lib\<版>` へ書き写して読みます。
   .NET Framework は、Google ドライブなどの仮想ドライブ・ネットワーク上の DLL や、ダウンロードした zip から展開した DLL を読まない（0x80131515）ためで、配布フォルダはどこに置いても動きます。
 - 設定（開いたフォルダ・一覧の幅など）は `%LOCALAPPDATA%\ThinktankLite\settings.json` に置きます。
