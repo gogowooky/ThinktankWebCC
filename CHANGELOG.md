@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.51 fix(tiny): 制約言語モードで無言終了せず、必ず理由をログに残す
+
+- 日付: 2026-12-16
+
+- tiny が起動直後に黒画面だけ出して無言で消え、`last-error.txt` も残らない不具合を修正。
+- 原因: Smart App Control / WDAC / AppLocker で PowerShell が ConstrainedLanguage のとき、`[IO.Path]::…` など .NET 呼び出しが try/catch に入る前に落ちていた（しかも隠しウィンドウで不可視）。
+- 対処: .NET を一切呼ぶ前に cmdlet とプロパティ参照だけで言語モードを判定し、`boot.txt`（言語モード記録）と、FullLanguage でないときは `last-error.txt`（理由と対処）を必ず書いてから終了する。
+- 重複していた `$dataDir` 定義と、到達不能になった旧・言語モードチェックを整理。
+
 ### v2.7.50 feat(tiny): lite2 を tiny に改名し、PowerShell だけで動く版の残り（ウィンドウ・橋渡し・ファイル）を書く
 
 - 日付: 2026-12-16

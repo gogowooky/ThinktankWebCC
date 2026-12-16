@@ -12,6 +12,33 @@
 [CmdletBinding()]
 param([switch]$Rebuild)   # 互換のため受けるが、tiny はコンパイルしないので何もしない
 
+# .NET 型の呼び出し（[IO.Path]::… / [Threading.Thread]::… / Add-Type / New-Object）は、この後ずっと使う。
+# 制約言語モード（Smart App Control / WDAC / AppLocker）ではそれらが禁止され、try/catch に入る前に無言で落ちる。
+# そこで .NET を一切呼ぶ前に、cmdlet とプロパティ参照だけで言語モードを確かめ、必ずログを残して終わる。
+$dataDir = Join-Path $env:LOCALAPPDATA 'ThinktankTiny'
+try { New-Item -ItemType Directory -Force -Path $dataDir | Out-Null } catch {}
+$languageMode = $ExecutionContext.SessionState.LanguageMode
+try {
+  Set-Content -LiteralPath (Join-Path $dataDir 'boot.txt') `
+    -Value ('{0} LanguageMode={1} PSEdition={2} PSVersion={3}' -f (Get-Date), $languageMode, $PSVersionTable.PSEdition, $PSVersionTable.PSVersion) `
+    -Encoding UTF8
+} catch {}
+if ($languageMode -ne 'FullLanguage') {
+  $msg = @"
+Thinktank Tiny はこの PC では起動できません。
+
+PowerShell が $languageMode で動いており、WebView2 の画面表示に必要な .NET の呼び出し
+（Add-Type / New-Object / [IO.Path]::… など）が許可されていません。
+これは Smart App Control / WDAC / AppLocker による制限です。
+
+対処の候補:
+  - 署名済みの配布版（有償の署名が必要）を使う
+  - この PC の制約言語モードを外せる管理者に相談する
+"@
+  try { Set-Content -LiteralPath (Join-Path $dataDir 'last-error.txt') -Value $msg -Encoding UTF8 } catch {}
+  return
+}
+
 $ErrorActionPreference = 'Stop'
 # lite と同じ WebView2 SDK の版（lib\ の置き場を決めるため）
 $WebView2SdkVersion = '1.0.4402.50'
@@ -28,7 +55,7 @@ if (Test-Path -LiteralPath (Join-Path $pkgRoot 'web\index.html') -PathType Leaf)
   $webDir = Join-Path $liteBuild 'web'
   $libDir = Join-Path $liteBuild 'lib'
 }
-$dataDir = Join-Path $env:LOCALAPPDATA 'ThinktankTiny'
+# $dataDir は先頭の言語モード判定で定義済み
 
 function Show-TinyMessage([string]$text, [string]$icon = 'Information', [string]$buttons = 'OK') {
   Add-Type -AssemblyName System.Windows.Forms
@@ -42,13 +69,6 @@ if ($isCore -or -not $isSta) {
   $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
   $argList = @('-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-File', ('"{0}"' -f $MyInvocation.MyCommand.Path))
   Start-Process -FilePath $ps -ArgumentList $argList -WindowStyle Hidden
-  return
-}
-
-# 制約言語モード（AppLocker 等）では New-Object や .NET 型の呼び出しが制限され、この方式では起動できない
-if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
-  Write-Host ('この PowerShell は {0} で動いているため、Thinktank Tiny を起動できません。' -f $ExecutionContext.SessionState.LanguageMode)
-  Read-Host 'Enter で閉じます'
   return
 }
 
