@@ -119,7 +119,7 @@ try {
 
   $versionFile = Join-Path $pkgRoot 'version.txt'
   $version = if (Test-Path $versionFile) { (Get-Content -LiteralPath $versionFile -Raw).Trim() } else { 'tiny-dev' }
-  Start-TinyWindow $webDir $dataDir $loaderDir $version
+  Start-TinyWindow $webDir $dataDir $loaderDir $version $here
 } catch {
   $detail = $_ | Out-String
   New-Item -ItemType Directory -Force -Path $dataDir | Out-Null

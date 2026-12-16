@@ -70,3 +70,58 @@ function Get-ThinkBodyMatches {
   }
   return $result
 }
+
+# Get-ThinkBodyMatches と同じ結果を返すが、frontmatter を除いた小文字の本文を Cache に貯めて使い回す版。
+# Cache は [hashtable]（キー: md のフルパス、値: @{ Stamp = '<更新時刻ticks>:<バイト数>'; Body = '<小文字本文>' }）。
+# 変わっていないファイルは読まずにキャッシュの本文を走査するので、2回目以降の検索が速い。
+# 非同期の裏スレッドと共有するため、呼び出し側は [hashtable]::Synchronized で包んだものを渡し、同時に1件だけ走らせること。
+function Get-ThinkBodyMatchesCached {
+  param(
+    [Parameter(Mandatory)][string]$ThinksDir,
+    [Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Terms,
+    [Parameter(Mandatory)][hashtable]$Cache
+  )
+  $result = @{}
+  $count = [Math]::Min($Terms.Count, 32)   # lite の MaxTerms と同じ
+  if ($count -eq 0 -or -not (Test-Path -LiteralPath $ThinksDir -PathType Container)) { return $result }
+
+  $lowered = New-Object 'string[]' $count
+  for ($k = 0; $k -lt $count; $k++) { $lowered[$k] = ("$($Terms[$k])").ToLowerInvariant() }
+  $hasNonEmpty = $false
+  foreach ($t in $lowered) { if ($t.Length -gt 0) { $hasNonEmpty = $true; break } }
+  if (-not $hasNonEmpty) { return $result }
+
+  $utf8 = [Text.UTF8Encoding]::new($false)
+  # この回に見たファイルを控え、消えたファイルのキャッシュは後で捨てる（際限なく増えないように）
+  $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+
+  foreach ($path in [IO.Directory]::EnumerateFiles($ThinksDir, '*.md')) {
+    $id = [IO.Path]::GetFileNameWithoutExtension($path)
+    if (-not $script:SafeIdRe.IsMatch($id)) { continue }
+    [void]$seen.Add($path)
+
+    $body = $null
+    try {
+      $fi = [IO.FileInfo]::new($path)
+      $stamp = '{0}:{1}' -f $fi.LastWriteTimeUtc.Ticks, $fi.Length
+      $entry = $Cache[$path]
+      if ($null -ne $entry -and $entry['Stamp'] -eq $stamp) {
+        $body = $entry['Body']
+      } else {
+        $raw = [IO.File]::ReadAllText($path, $utf8)
+        $body = (Remove-Frontmatter $raw).ToLowerInvariant()
+        $Cache[$path] = @{ Stamp = $stamp; Body = $body }
+      }
+    } catch [IO.IOException] { continue } catch [UnauthorizedAccessException] { continue }
+
+    $hits = [System.Collections.Generic.List[int]]::new()
+    for ($k = 0; $k -lt $count; $k++) {
+      if ($lowered[$k].Length -eq 0) { continue }
+      if ($body.IndexOf($lowered[$k], [StringComparison]::Ordinal) -ge 0) { $hits.Add($k) }
+    }
+    if ($hits.Count -gt 0) { $result[$id] = $hits.ToArray() }
+  }
+
+  foreach ($k in @($Cache.Keys)) { if (-not $seen.Contains($k)) { $Cache.Remove($k) } }
+  return $result
+}

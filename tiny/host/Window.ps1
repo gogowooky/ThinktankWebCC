@@ -11,7 +11,7 @@ Set-StrictMode -Version Latest
 $script:TinyHostName = 'thinktank-tiny.example'
 $script:Tiny = $null
 
-function Start-TinyWindow([string]$webDir, [string]$dataDir, [string]$loaderDir, [string]$version) {
+function Start-TinyWindow([string]$webDir, [string]$dataDir, [string]$loaderDir, [string]$version, [string]$hostDir) {
   [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::SetLoaderDllFolderPath($loaderDir)
   [System.Windows.Forms.Application]::EnableVisualStyles()
 
@@ -38,10 +38,14 @@ function Start-TinyWindow([string]$webDir, [string]$dataDir, [string]$loaderDir,
     PageReady = $false; AllowClose = $false
   }
 
+  Initialize-TinySearch $hostDir
+
   $form.Bounds = Get-TinyBounds $dataDir
   $form.add_Load({ Initialize-TinyWebView })
   $form.add_FormClosing({ param($s, $e) OnTinyFormClosing $s $e })
   [System.Windows.Forms.Application]::Run($form)
+
+  Close-TinySearch
 }
 
 function Initialize-TinyWebView {
@@ -105,11 +109,120 @@ function OnTinyWebMessage($sender, $e) {
       [void]$script:Tiny.Form.BeginInvoke([Action]{ $script:Tiny.Form.Close() })
       return
     }
+    'searchBodies' { Start-TinySearch $idObj $argMap; return }
   }
 
-  # ファイルの読み書きは同じ UI スレッドで処理する（別スレッド化は今後の課題）
+  # 読み書きは単一ファイルで速いので UI スレッドのまま処理する（重い全文検索だけ上で裏に逃がす）
   try { Send-TinyReply $idObj $true (Invoke-BridgeOp $script:Tiny.Bridge $op $argMap) $null }
   catch { Send-TinyReply $idObj $false $null $_.Exception.Message }
+}
+
+# ── 全文検索を裏の Runspace で走らせ、画面を固めないようにする ───────────────────────────
+# 作法: 依頼は FIFO で1件ずつ処理し、必ず元の id に応答する（応答しないと画面側の Promise が宙吊りになる）。
+# 結果と本文キャッシュは [hashtable]::Synchronized で裏スレッドと共有する。1件ずつなので同時書き込みは起きない。
+# 初期化や投入で失敗したら、その場で同期検索にフォールバックする（最悪でも従来と同じ＝UI スレッドで実行）。
+
+function Initialize-TinySearch([string]$hostDir) {
+  $s = @{
+    Enabled = $false; Busy = $false
+    Queue = [System.Collections.Queue]::new()
+    Cache = [hashtable]::Synchronized(@{})
+    Current = $null; Timer = $null; Runspace = $null
+  }
+  $script:Tiny.Search = $s
+  # 裏スレッドで呼ぶ本体。param の位置引数は Step-TinySearch の AddArgument と対応させる。
+  # here-string は encoding で壊れやすいので使わず、単一引用符の配列を改行で連結する
+  $s.WorkerScript = @(
+    'param($ThinksDir, $Terms, $Cache, $Slot)'
+    'try { $Slot[''hits''] = Get-ThinkBodyMatchesCached -ThinksDir $ThinksDir -Terms $Terms -Cache $Cache }'
+    'catch { $Slot[''error''] = $_.Exception.Message }'
+  ) -join "`n"
+  try {
+    $rs = [runspacefactory]::CreateRunspace()
+    $rs.Open()
+    $boot = [powershell]::Create()
+    $boot.Runspace = $rs
+    # 検索関数（Get-ThinkBodyMatchesCached / Remove-Frontmatter / SafeIdRe）を裏 Runspace にも読み込む
+    $safe = (Join-Path $hostDir 'VaultSearch.ps1').Replace("'", "''")
+    [void]$boot.AddScript(". '$safe'")
+    [void]$boot.Invoke()
+    $boot.Dispose()
+    $timer = [System.Windows.Forms.Timer]::new()
+    $timer.Interval = 40   # 完了確認の間隔。UI スレッドで Tick するので WebView2 呼び出しが安全
+    $timer.add_Tick({ param($ts, $te) Complete-TinySearch })
+    $s.Runspace = $rs
+    $s.Timer = $timer
+    $s.Enabled = $true
+  } catch {
+    $s.Enabled = $false   # 同期にフォールバック
+  }
+}
+
+function Start-TinySearch($id, $argMap) {
+  if ($null -eq $id) { return }
+  $terms = Get-ArgStrList $argMap 'terms'
+  try { $thinksDir = (Get-BridgeVault $script:Tiny.Bridge).ThinksDir }
+  catch { Send-TinyReply $id $false $null $_.Exception.Message; return }
+
+  $s = $script:Tiny.Search
+  if (-not $s.Enabled) {
+    # 裏が使えないときは同じ UI スレッドで（キャッシュは共有するので速さは保てる）
+    try { Send-TinyReply $id $true (Get-ThinkBodyMatchesCached -ThinksDir $thinksDir -Terms $terms -Cache $s.Cache) $null }
+    catch { Send-TinyReply $id $false $null $_.Exception.Message }
+    return
+  }
+  $s.Queue.Enqueue(@{ Id = $id; Terms = $terms; ThinksDir = $thinksDir })
+  Step-TinySearch
+}
+
+function Step-TinySearch {
+  $s = $script:Tiny.Search
+  if ($s.Busy -or $s.Queue.Count -eq 0) { return }
+  $job = $s.Queue.Dequeue()
+  try {
+    $slot = [hashtable]::Synchronized(@{})
+    $ps = [powershell]::Create()
+    $ps.Runspace = $s.Runspace
+    [void]$ps.AddScript($s.WorkerScript).AddArgument($job.ThinksDir).AddArgument($job.Terms).AddArgument($s.Cache).AddArgument($slot)
+    $handle = $ps.BeginInvoke()
+    $s.Current = @{ Id = $job.Id; Ps = $ps; Handle = $handle; Slot = $slot }
+    $s.Busy = $true
+    $s.Timer.Start()
+  } catch {
+    # 投入に失敗したら同期で返し、id を宙吊りにしない
+    try { Send-TinyReply $job.Id $true (Get-ThinkBodyMatchesCached -ThinksDir $job.ThinksDir -Terms $job.Terms -Cache $s.Cache) $null }
+    catch { Send-TinyReply $job.Id $false $null $_.Exception.Message }
+    Step-TinySearch
+  }
+}
+
+function Complete-TinySearch {
+  $s = $script:Tiny.Search
+  $cur = $s.Current
+  if ($null -eq $cur -or -not $cur.Handle.IsCompleted) { return }
+  $s.Timer.Stop()
+  try {
+    [void]$cur.Ps.EndInvoke($cur.Handle)
+    if ($cur.Slot.ContainsKey('error')) { Send-TinyReply $cur.Id $false $null $cur.Slot['error'] }
+    else {
+      $hits = if ($cur.Slot.ContainsKey('hits')) { $cur.Slot['hits'] } else { @{} }
+      Send-TinyReply $cur.Id $true $hits $null
+    }
+  } catch { Send-TinyReply $cur.Id $false $null $_.Exception.Message }
+  finally {
+    try { $cur.Ps.Dispose() } catch { }
+    $s.Current = $null
+    $s.Busy = $false
+  }
+  Step-TinySearch   # 次の依頼へ
+}
+
+function Close-TinySearch {
+  $s = $script:Tiny.Search
+  if ($null -eq $s) { return }
+  try { if ($s.Timer) { $s.Timer.Stop(); $s.Timer.Dispose() } } catch { }
+  try { if ($s.Current -and $s.Current.Ps) { $s.Current.Ps.Dispose() } } catch { }
+  try { if ($s.Runspace) { $s.Runspace.Close() } } catch { }
 }
 
 # Explorer から落としたファイルのフルパス（ブラウザの File からは取れないので WebView2 の追加オブジェクトで受ける）

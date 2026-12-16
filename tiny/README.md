@@ -2,7 +2,7 @@
 
 lite（簡易版）と同じ画面を、**C# を一切コンパイルせず PowerShell だけ**で動かす版です。
 自分で作る署名の無い DLL が無いので、**スマート アプリ コントロール（SAC）/WDAC に止められません**。
-その代わり、重い処理（大きなフォルダの一覧・検索）は lite（C#）より遅く、保存中などに画面が一瞬固まることがあります。
+全文検索は裏の Runspace で走らせるので画面は固まりません。一覧や保存は単一ファイルで速いため同じ UI スレッドで処理します。
 
 ## lite との違い
 
@@ -10,8 +10,8 @@ lite（簡易版）と同じ画面を、**C# を一切コンパイルせず Powe
 | --- | --- | --- |
 | ホスト（ウィンドウ・ファイル・検索） | C#（起動時にコンパイル） | PowerShell |
 | 署名の無い DLL を作るか | 作る（SAC に止められ得る） | **作らない（SAC に止められない）** |
-| 速さ | 速い（別スレッドで固まらない） | 遅め・同じ UI スレッドで処理するため固まることがある |
-| 画面（web\）・WebView2（lib\） | 専用ビルド | 当面 lite のビルド結果を共用 |
+| 速さ | 速い（別スレッドで固まらない） | 検索は裏 Runspace で固まらない。一覧・保存は UI スレッド |
+| 画面（web\）・WebView2（lib\） | 専用ビルド | 専用ビルド（`npm run tiny:build`）。フロントエンドの元は lite と共通 |
 
 画面（React）と、やりとりの決まり（`hello`・`openVault`・`listThinks`・`readThink`・`searchBodies`・
 `writeThink`・`trashThink`・`stashThink`・`readIndexShard`・`writeIndexShard`・`openExternal` と、
@@ -25,7 +25,15 @@ tiny/host/ThinktankTiny.ps1  起動の世話だけ。署名済みの WebView2/Wi
 tiny/host/Window.ps1         WebView2 のウィンドウと画面との橋渡し（lite の LiteHost.cs に当たる）
 tiny/host/Bridge.ps1         画面からの依頼の受け付け（lite の LiteBridge.cs に当たる）
 tiny/host/VaultFiles.ps1     .md / .support.json の読み書き（lite の LiteVaultFiles.cs に当たる）
-tiny/host/VaultSearch.ps1    全文検索。Select-String で候補を絞ってから精査（lite の LiteBodySearch.cs に当たる）
+tiny/host/VaultSearch.ps1    全文検索。Select-String 版と、本文を覚えて使い回すキャッシュ版（lite の LiteBodySearch.cs に当たる）
+```
+
+## リリースの作り方
+
+```
+npm run tiny:build            release-tiny/ThinktankTiny/ を組み立てる（web=vite・host=BOM付き ps1・lib=WebView2 SDK）
+npm run tiny:build -- --zip   配布 zip（release-tiny/ThinktankTiny-<版>.zip）も作る
+npm run tiny:build -- --no-sdk WebView2 SDK を同梱しない（初回起動時に取得）
 ```
 
 ## SAC を避ける仕組み
@@ -37,18 +45,24 @@ tiny/host/VaultSearch.ps1    全文検索。Select-String で候補を絞って�
 
 ## できていること・未確認
 
-- **確認済み（pwsh で検証）**: フォルダの判定・一覧・読み書き・ゴミ箱への移動・版の退避・索引シャード・全文検索が、
-  lite の C# と同じ結果になること。保存は書きかけを残さず置き換えること。
+- **確認済み（pwsh で検証）**: フォルダの判定・一覧・読み書き・ゴミ箱への移動・版の退避・索引シャード・全文検索（Select-String 版・
+  キャッシュ版の両方で lite の C# と同じ結果）。保存は書きかけを残さず置き換えること。検索の裏 Runspace で
+  WorkerScript を実行し結果を受け取る中核経路（pwsh で模擬実行して結果が合うこと）。
 - **未確認（Windows が要る）**: WebView2 のウィンドウ表示・画面とのメッセージ・ドラッグ＆ドロップ・フォルダ選択。
-  これらは Windows 上で動かして確かめる必要があります。
+  検索完了を知らせる WinForms タイマーの Tick から WebView2 へ応答を返すところ（標準的な作りだが実機未確認）。
+
+## 検索の非同期とキャッシュ
+
+- 全文検索は裏の Runspace で実行し、完了を UI スレッドのタイマーで拾って応答します。依頼は FIFO で1件ずつ処理し、
+  必ず元の id に応答します（応答しないと画面側の待ちが宙吊りになるため）。
+- 本文（frontmatter を除いた小文字）を更新時刻＋バイト数つきで覚え、変わっていないファイルは読み直しません。2回目以降の検索が速くなります。
+- 初期化や投入に失敗したら、その場で同期検索にフォールバックします（最悪でも従来＝UI スレッドで実行と同じ）。
 
 ## 既知の制限・今後
 
-- 重い処理を同じ UI スレッドで行うため、遅いディスク（Google ドライブ等）の大きなフォルダで一瞬固まることがあります。
-  lite のように別スレッドへ逃がすのは今後の課題です。
+- 一覧や保存は単一ファイルで速いため UI スレッドで処理します。遅いディスク（Google ドライブ等）で大きなフォルダを開くときは一瞬固まることがあります。
 - 高 DPI の画面では、画面がやや滲むことがあります（P/Invoke を避けるため DPI 対応を省いています）。
-- 検索に、一度読んだ本文を覚えておくキャッシュはまだありません（lite にはあります）。
-- 画面と WebView2 の DLL は lite のビルド（`release-lite\ThinktankLite`）を共用します。専用の配布物を作るのは今後の課題です。
+- 本文キャッシュはメモリに貯めるため、極端に大きな Vault ではメモリを使います（上限は未設定・今後の課題）。
 
 ## 動かし方（Windows）
 
