@@ -8,6 +8,7 @@ electron/shared-dist/
 release/
 release2/
 release-lite/
+release-tiny/
 /lite/host/lib/
 
 # Reference code (backup)

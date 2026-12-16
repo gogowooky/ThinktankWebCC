@@ -1,7 +1,7 @@
 {
   "name": "thinktank",
   "private": true,
-  "version": "2.7.54",
+  "version": "2.7.55",
   "type": "module",
   "scripts": {
     "build:electron-shared": "node scripts/build-electron-shared.mjs",
@@ -28,7 +28,8 @@
     "firebase:deploy": "npm run build && npx firebase-tools deploy --only hosting",
     "lite:dev": "vite -c vite.lite.config.ts",
     "lite:build": "node scripts/build-lite.mjs",
-    "lite:test:e2e": "playwright test -c lite/e2e/playwright.config.ts"
+    "lite:test:e2e": "playwright test -c lite/e2e/playwright.config.ts",
+    "tiny:build": "node scripts/build-tiny.mjs"
   },
   "main": "electron/main.cjs",
   "build": {

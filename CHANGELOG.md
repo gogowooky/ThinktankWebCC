@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.55 feat(tiny): リリースビルド `npm run tiny:build` を追加
+
+- 日付: 2026-12-16
+
+- `scripts/build-tiny.mjs` と `npm run tiny:build` を追加。lite の `release-lite` と同じ方式で `release-tiny/ThinktankTiny/` を組み立てる（web は vite ビルド、host は BOM 付き ps1、lib は WebView2 SDK を nuget から取得）。
+- 配布 cmd は必ず CRLF 化。`--zip` で `release-tiny/ThinktankTiny-<version>.zip`、`--no-sdk` で SDK 非同梱も可。
+- host ps1 の UTF-8 BOM をビルド時に検査（無ければ失敗）。5.1 の CP932 誤読による起動失敗を二度と作り込まないため。
+- `release-tiny/` を .gitignore に追加（release-lite と同じ扱い）。
+
 ### v2.7.54 fix(tiny): 言語モード警告の here-string を廃し、encoding に左右されない文字列配列にする
 
 - 日付: 2026-12-16
