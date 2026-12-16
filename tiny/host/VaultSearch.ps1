@@ -1,5 +1,5 @@
 # VaultSearch.ps1
-# lite2（PowerShell だけで動く版）の全文検索。lite の LiteBodySearch.cs と同じ結果を返す。
+# tiny（PowerShell だけで動く版）の全文検索。lite の LiteBodySearch.cs と同じ結果を返す。
 # 本文（frontmatter を除く）に各語があるかだけを調べ、ThinkID → 本文にあった語の番号（0 始まり）を返す。
 # タイトル・タグ・種別の照合は画面側（src/lite/models/liteSearch.ts）が行う。
 #

@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.50 feat(tiny): lite2 を tiny に改名し、PowerShell だけで動く版の残り（ウィンドウ・橋渡し・ファイル）を書く
+
+- 日付: 2026-12-16
+
+- lite2 → tiny に改名。C# を一切コンパイルしないので、署名の無い DLL が無く SAC/WDAC に止められない。
+- lite の C# ホストを PowerShell へ移植: Window.ps1（WebView2 ウィンドウ）・Bridge.ps1（依頼の受付）・VaultFiles.ps1（.md/.support.json の読み書き）。上書きは P/Invoke の代わりに [IO.File]::Replace。
+- 画面と WebView2 DLL は当面 lite のビルド結果を共用。起動は host\ThinktankTiny.ps1（署名済み DLL を読むだけ）。
+- データ層（判定・一覧・読み書き・ゴミ箱・退避・索引・検索）は pwsh で lite の C# と同じ結果になることを検証。ウィンドウ表示は Windows で要確認。
+
 ### v2.7.49 feat(lite2): PowerShell だけで動く版の全文検索を試作（Select-String で絞り込み）
 
 - 日付: 2026-12-16

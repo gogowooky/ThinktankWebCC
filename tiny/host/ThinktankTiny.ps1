@@ -1,0 +1,109 @@
+<#
+.SYNOPSIS
+  Thinktank Tiny（PowerShell だけで動く簡易版）を起動する。
+
+.DESCRIPTION
+  C# を一切コンパイルしない。署名済みの WebView2 / WinForms を読み込み、host\*.ps1 を読み込んで
+  WebView2 のウィンドウで web\index.html を表示する。
+  自分で作る署名の無い DLL が無いので、スマート アプリ コントロール（SAC）/WDAC に止められない。
+  画面（web\）と WebView2 の DLL（lib\）は、当面 lite のビルド結果（release-lite\ThinktankLite）を共用する。
+  Windows PowerShell 5.1 で動かす。PowerShell 7 から起動したときは Windows PowerShell で起動し直す。
+#>
+[CmdletBinding()]
+param([switch]$Rebuild)   # 互換のため受けるが、tiny はコンパイルしないので何もしない
+
+$ErrorActionPreference = 'Stop'
+# lite と同じ WebView2 SDK の版（lib\ の置き場を決めるため）
+$WebView2SdkVersion = '1.0.4402.50'
+
+$here = Split-Path -Parent $MyInvocation.MyCommand.Path          # tiny\host
+$pkgRoot = Split-Path -Parent $here                              # tiny（配布時）
+$repoRoot = [IO.Path]::GetFullPath((Join-Path $here '..\..'))
+# 配布時は tiny\web・tiny\lib、ソースから動かすときは lite のビルド結果を共用する
+if (Test-Path -LiteralPath (Join-Path $pkgRoot 'web\index.html') -PathType Leaf) {
+  $webDir = Join-Path $pkgRoot 'web'
+  $libDir = Join-Path $pkgRoot 'lib'
+} else {
+  $liteBuild = Join-Path $repoRoot 'release-lite\ThinktankLite'
+  $webDir = Join-Path $liteBuild 'web'
+  $libDir = Join-Path $liteBuild 'lib'
+}
+$dataDir = Join-Path $env:LOCALAPPDATA 'ThinktankTiny'
+
+function Show-TinyMessage([string]$text, [string]$icon = 'Information', [string]$buttons = 'OK') {
+  Add-Type -AssemblyName System.Windows.Forms
+  return [System.Windows.Forms.MessageBox]::Show($text, 'Thinktank Tiny', $buttons, $icon)
+}
+
+# WinForms と WebView2 は STA が要り、.NET Framework 用の DLL を読むので Windows PowerShell 5.1 で動かす
+$isCore = $PSVersionTable.PSEdition -eq 'Core'
+$isSta = [System.Threading.Thread]::CurrentThread.GetApartmentState() -eq [System.Threading.ApartmentState]::STA
+if ($isCore -or -not $isSta) {
+  $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+  $argList = @('-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-File', ('"{0}"' -f $MyInvocation.MyCommand.Path))
+  Start-Process -FilePath $ps -ArgumentList $argList -WindowStyle Hidden
+  return
+}
+
+# 制約言語モード（AppLocker 等）では New-Object や .NET 型の呼び出しが制限され、この方式では起動できない
+if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+  Write-Host ('この PowerShell は {0} で動いているため、Thinktank Tiny を起動できません。' -f $ExecutionContext.SessionState.LanguageMode)
+  Read-Host 'Enter で閉じます'
+  return
+}
+
+function Get-TinyLoaderArch {
+  if (-not [Environment]::Is64BitProcess) { return 'x86' }
+  if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { return 'arm64' }
+  return 'x64'
+}
+
+# .NET Framework は仮想ドライブ・ネットワーク上や、ダウンロードした zip から展開した DLL を読まない（0x80131515）。
+# 中身だけを手元の新しいファイルへ書き写すと、置き場所にも印にも左右されずに読める（lite の Copy-LiteLib と同じ）。
+function Copy-TinyLib([string]$from, [string]$to) {
+  $root = (Get-Item -LiteralPath $from).FullName.TrimEnd('\')
+  foreach ($src in @(Get-ChildItem -LiteralPath $root -Recurse -File -Filter '*.dll')) {
+    $dest = Join-Path $to $src.FullName.Substring($root.Length + 1)
+    if (Test-Path -LiteralPath $dest -PathType Leaf) {
+      if ((Get-FileHash -Algorithm SHA256 -LiteralPath $dest).Hash -eq (Get-FileHash -Algorithm SHA256 -LiteralPath $src.FullName).Hash) { continue }
+    }
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
+    [IO.File]::WriteAllBytes($dest, [IO.File]::ReadAllBytes($src.FullName))
+  }
+}
+
+try {
+  if (-not (Test-Path -LiteralPath (Join-Path $webDir 'index.html') -PathType Leaf)) {
+    throw "画面のファイルがありません: $webDir\index.html。$repoRoot で npm run lite:build を実行してください。"
+  }
+  $coreDll = Join-Path $libDir 'Microsoft.Web.WebView2.Core.dll'
+  if (-not (Test-Path $coreDll)) { throw "WebView2 SDK の DLL がありません: $libDir。lite を一度ビルドしてください。" }
+
+  New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+  $localLib = Join-Path $dataDir ('lib\' + $WebView2SdkVersion)
+  Copy-TinyLib $libDir $localLib
+  $coreDll = Join-Path $localLib 'Microsoft.Web.WebView2.Core.dll'
+  $winDll = Join-Path $localLib 'Microsoft.Web.WebView2.WinForms.dll'
+  $loaderDir = Join-Path $localLib (Get-TinyLoaderArch)
+
+  # ここで読むのは署名済みの DLL だけ（自分で DLL は作らない → SAC に止められない）
+  Add-Type -AssemblyName System.Windows.Forms
+  Add-Type -AssemblyName System.Drawing
+  Add-Type -AssemblyName System.Web.Extensions
+  Add-Type -Path $coreDll
+  Add-Type -Path $winDll
+
+  . (Join-Path $here 'VaultSearch.ps1')
+  . (Join-Path $here 'VaultFiles.ps1')
+  . (Join-Path $here 'Bridge.ps1')
+  . (Join-Path $here 'Window.ps1')
+
+  $versionFile = Join-Path $pkgRoot 'version.txt'
+  $version = if (Test-Path $versionFile) { (Get-Content -LiteralPath $versionFile -Raw).Trim() } else { 'tiny-dev' }
+  Start-TinyWindow $webDir $dataDir $loaderDir $version
+} catch {
+  $detail = $_ | Out-String
+  New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+  Set-Content -LiteralPath (Join-Path $dataDir 'last-error.txt') -Value $detail -Encoding UTF8
+  Show-TinyMessage ("起動できませんでした。`r`n`r`n" + $_.Exception.Message + "`r`n`r`n詳細: " + (Join-Path $dataDir 'last-error.txt')) 'Error' | Out-Null
+}
