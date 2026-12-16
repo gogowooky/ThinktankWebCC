@@ -102,6 +102,8 @@ try {
   New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
   $localLib = Join-Path $dataDir ('lib\' + $WebView2SdkVersion)
   Copy-TinyLib $libDir $localLib
+  # バイト書き写しで MOTW は付かないが、将来コピー方式に変えても安全なよう念のため印を外す
+  Get-ChildItem -LiteralPath $localLib -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
   $coreDll = Join-Path $localLib 'Microsoft.Web.WebView2.Core.dll'
   $winDll = Join-Path $localLib 'Microsoft.Web.WebView2.WinForms.dll'
   $loaderDir = Join-Path $localLib (Get-TinyLoaderArch)
