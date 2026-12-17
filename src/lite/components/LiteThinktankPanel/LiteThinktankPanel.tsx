@@ -5,7 +5,7 @@
  * 一覧の上には本体と同じ検索欄（ThinktankSearchBar：コンテンツで絞り込み＋種別ボタン）を置く。
  */
 import { useMemo } from 'react';
-import { FilePlus, FolderOpen, List, RefreshCw, Trash2, X } from 'lucide-react';
+import { FilePlus, List, RefreshCw, Settings, Trash2, X } from 'lucide-react';
 import { PanelArea } from '../../../components/Layout/PanelArea';
 import { Splitter } from '../../../components/Layout/Splitter';
 import { ThinktankSearchBar } from '../../../components/ThinktankPanel/ThinktankSearchBar';
@@ -15,7 +15,7 @@ import type { LiteThinkMeta } from '../../models/LiteVault';
 import { filterByTypes, LITE_SEARCH_LIMIT } from '../../models/liteSearch';
 import type { LiteContentSearch } from './useLiteContentSearch';
 import { LiteTabBar, LiteTabButton } from '../LiteLayout/LiteTabBar';
-import { LiteFolderView } from './LiteFolderView';
+import { LiteSettingsView } from './LiteSettingsView';
 import { LiteThoughtsList } from './LiteThoughtsList';
 import '../../../components/Layout/MenuRibbon.css';
 import '../../../components/ThinktankPanel/ThinktankPanel.css';
@@ -53,7 +53,7 @@ interface Props {
   onOpenRoot(root: string, create: boolean): void;
 }
 
-const VIEW_NAMES: Record<LiteThinktankView, string> = { list: 'Think一覧', folder: 'フォルダ' };
+const VIEW_NAMES: Record<LiteThinktankView, string> = { list: 'Think一覧', folder: '設定' };
 
 /** タイトルと ID に、空白（全角も）で区切ったすべての語を含むものを残す（大文字小文字は区別しない） */
 export function filterThinks(items: readonly LiteThinkMeta[], filter: string): LiteThinkMeta[] {
@@ -84,8 +84,8 @@ export function LiteThinktankPanel(props: Props) {
         <LiteTabButton active={view === 'list'} tip="Think一覧" label="ThinktankList" onClick={() => props.onSetView('list')}>
           <List size={16} />
         </LiteTabButton>
-        <LiteTabButton active={view === 'folder'} tip="フォルダ" label="ThinktankFolder" onClick={() => props.onSetView('folder')}>
-          <FolderOpen size={16} />
+        <LiteTabButton active={view === 'folder'} tip="設定" label="Thinktank設定" onClick={() => props.onSetView('folder')}>
+          <Settings size={16} />
         </LiteTabButton>
       </LiteTabBar>
       <PanelArea panelId="thinktank" isOpen={isOpen} width={width}>
@@ -146,7 +146,7 @@ export function LiteThinktankPanel(props: Props) {
             </>
           ) : (
             <div className="thinktank-area__body">
-              <LiteFolderView vault={vault} recentRoots={props.recentRoots} onPickFolder={props.onPickFolder} onOpenRoot={props.onOpenRoot} />
+              <LiteSettingsView vault={vault} recentRoots={props.recentRoots} onPickFolder={props.onPickFolder} onOpenRoot={props.onOpenRoot} />
             </div>
           )}
         </div>

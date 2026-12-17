@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.59 feat(tiny): 「Thinktank>フォルダ」を「Thinktank>設定」に変える
+
+- 日付: 2026-12-17
+
+- サブパネル名を「フォルダ」→「設定」に変更。縦型タブのアイコンもフォルダ（FolderOpen）から歯車（Settings）に変更。
+- 旧「ThinkファイルFolder」画面を、本体の `ThinktankSettingsView` と同じ見た目（開閉できる節＋`tt-settings-*` のフィールド）に作り替え、「ThinkファイルFolder」を設定の一項目として配置。将来の設定項目もここに足す。
+- `LiteFolderView.tsx` を `LiteSettingsView.tsx` に改名（本体の設定 CSS を流用。テーマ変数は `src/index.css` 経由で lite でも有効）。
+- 内部の view キー（`'folder'`）とフォルダを開く／選ぶ／新規作成の機能は据え置き。typecheck・e2e 全 25 件 green。
+
 ### v2.7.58 refactor: C# 版 lite を廃し tiny に一本化する
 
 - 日付: 2026-12-17
