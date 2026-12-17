@@ -1,5 +1,5 @@
 /**
- * lite/e2e/cursor.spec.ts
+ * tiny/e2e/cursor.spec.ts
  * 本体から取り入れたカーソル位置の操作（タグのメニュー・検索タグ・linkタグのドロップ）、
  * Highlighter と色設定メモが、簡易版の画面で本体と同じ割り当てで動くことを確かめる。
  */

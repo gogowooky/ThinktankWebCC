@@ -1,5 +1,5 @@
 ﻿# VaultFiles.ps1
-# ThinkファイルFolder の .md / .support.json の読み書き。lite の LiteVaultFiles.cs と同じ置き方・退避名にする。
+# ThinkファイルFolder の .md / .support.json の読み書き。本体アプリと同じ置き方・退避名に合わせる。
 # C# をコンパイルしない（Add-Type -TypeDefinition を使わない）ので、上書きは MoveFileEx の代わりに
 # .NET Framework の [IO.File]::Replace を使う（どちらも書きかけの .md を残さず置き換える）。
 

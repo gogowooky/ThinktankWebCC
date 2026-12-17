@@ -1,11 +1,11 @@
 /**
  * scripts/build-tiny.mjs
  * PowerShell だけで動く版（Thinktank Tiny）の配布フォルダ release-tiny/ThinktankTiny/ を組み立てる。
- *   web/      … vite.lite.config.ts でビルドした画面（lite と同じフロントエンド）
+ *   web/      … vite.lite.config.ts でビルドした画面（画面ソースは src/lite。設定ファイル名は履歴の都合で lite のまま）
  *   host/     … 起動と動作を担う PowerShell（C# は使わない）。UTF-8 BOM 付きのまま配る
  *   lib/      … WebView2 SDK の DLL（--no-sdk のときや取得に失敗したときは作らず、初回起動時に ps1 が取りにいく）
  *   ThinktankTiny.cmd / ThinktankTiny-debug.cmd / version.txt
- * build-lite.mjs と同じ方針。本体の dist/ や release/、release-lite/ には触れない。
+ * 本体の dist/ や release/ には触れない。
  *
  * 使い方:
  *   node scripts/build-tiny.mjs            … 画面と SDK を用意して配布フォルダを作る
@@ -33,7 +33,7 @@ function log(msg) {
 for (const sub of ['web', 'host']) rmSync(path.join(outRoot, sub), { recursive: true, force: true });
 mkdirSync(path.join(outRoot, 'host'), { recursive: true });
 
-log('画面をビルドします（lite と同じフロントエンド）');
+log('画面をビルドします（src/lite のフロントエンド）');
 execFileSync(process.execPath, [path.join(rootDir, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '-c', 'vite.lite.config.ts'], {
   cwd: rootDir,
   stdio: 'inherit',
@@ -113,7 +113,7 @@ async function prepareSdk(version) {
     return;
   }
 
-  const cacheDir = path.join(rootDir, 'tmp', 'lite-sdk');
+  const cacheDir = path.join(rootDir, 'tmp', 'tiny-sdk');
   mkdirSync(cacheDir, { recursive: true });
   const nupkg = process.env.TT_LITE_WEBVIEW2_NUPKG || path.join(cacheDir, `microsoft.web.webview2.${version}.nupkg`);
   if (!existsSync(nupkg)) {

@@ -1,5 +1,5 @@
 ﻿# VaultSearch.ps1
-# tiny（PowerShell だけで動く版）の全文検索。lite の LiteBodySearch.cs と同じ結果を返す。
+# tiny（PowerShell だけで動く版）の全文検索。本体アプリの簡易版検索と同じ結果を返す。
 # 本文（frontmatter を除く）に各語があるかだけを調べ、ThinkID → 本文にあった語の番号（0 始まり）を返す。
 # タイトル・タグ・種別の照合は画面側（src/lite/models/liteSearch.ts）が行う。
 #
@@ -8,10 +8,10 @@
 
 Set-StrictMode -Version Latest
 
-# lite の LiteVaultFiles.IsSafeId（^[A-Za-z0-9_-]{1,200}$）と同じ。
+# ThinkID の規則（^[A-Za-z0-9_-]{1,200}$）。本体アプリの IsSafeId と同じ。
 $script:SafeIdRe = [regex]'^[A-Za-z0-9_-]{1,200}$'
 
-# lite の LiteBodySearch.StripFrontmatter と同じ規則で frontmatter を除いた本文を返す。
+# 本体アプリと同じ規則（StripFrontmatter 相当）で frontmatter を除いた本文を返す。
 function Remove-Frontmatter([string]$raw) {
   if (-not ($raw.StartsWith("---`n", [StringComparison]::Ordinal) -or $raw.StartsWith("---`r`n", [StringComparison]::Ordinal))) { return $raw }
   $pos = $raw.IndexOf("`n") + 1
@@ -53,7 +53,7 @@ function Get-ThinkBodyMatches {
       ForEach-Object { $_.Path }
   )
 
-  # 第2段: 候補だけを読み、frontmatter を除いた本文で各語を厳密に照合（lite と同じ Ordinal・小文字化）。
+  # 第2段: 候補だけを読み、frontmatter を除いた本文で各語を厳密に照合（Ordinal・小文字化）。
   foreach ($path in $candidates) {
     $id = [IO.Path]::GetFileNameWithoutExtension($path)
     if (-not $script:SafeIdRe.IsMatch($id)) { continue }

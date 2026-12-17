@@ -1,9 +1,9 @@
 ﻿# Window.ps1
 # WebView2 のウィンドウを出し、画面（web/ の HTML/JS）を表示して、画面との間をメッセージでつなぐ。
-# lite の LiteHost.cs を PowerShell に移したもの。C# はコンパイルしない（署名済みの WebView2/WinForms を読むだけ）。
+# WebView2 のウィンドウ表示と画面との橋渡し。C# はコンパイルしない（署名済みの WebView2/WinForms を読むだけ）。
 #
-# 注意: lite の C# はファイル読み書きを別スレッドに逃がして画面を固めないが、ここでは同じ UI スレッドで処理する。
-# 遅いディスク（Google ドライブ等）で大きなフォルダを開くと、一覧や検索の間に一瞬固まることがある（既知の違い）。
+# 重い処理のうち全文検索は裏の Runspace に逃がして画面を固めない（下の Start-TinySearch 以降）。
+# 一覧や保存は単一ファイルで速いので同じ UI スレッドで処理する。遅いディスクで大きなフォルダを開くと一瞬固まることがある。
 
 Set-StrictMode -Version Latest
 

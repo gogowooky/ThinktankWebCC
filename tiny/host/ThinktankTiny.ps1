@@ -6,7 +6,7 @@
   C# を一切コンパイルしない。署名済みの WebView2 / WinForms を読み込み、host\*.ps1 を読み込んで
   WebView2 のウィンドウで web\index.html を表示する。
   自分で作る署名の無い DLL が無いので、スマート アプリ コントロール（SAC）/WDAC に止められない。
-  画面（web\）と WebView2 の DLL（lib\）は、当面 lite のビルド結果（release-lite\ThinktankLite）を共用する。
+  画面（web\）と WebView2 の DLL（lib\）は tiny 専用ビルド（release-tiny\ThinktankTiny、npm run tiny:build）を使う。
   Windows PowerShell 5.1 で動かす。PowerShell 7 から起動したときは Windows PowerShell で起動し直す。
 #>
 [CmdletBinding()]
@@ -37,20 +37,20 @@ if ($languageMode -ne 'FullLanguage') {
 }
 
 $ErrorActionPreference = 'Stop'
-# lite と同じ WebView2 SDK の版（lib\ の置き場を決めるため）
+# WebView2 SDK の版（lib\ の置き場を決めるため）
 $WebView2SdkVersion = '1.0.4402.50'
 
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path          # tiny\host
 $pkgRoot = Split-Path -Parent $here                              # tiny（配布時）
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $here '..\..'))
-# 配布時は tiny\web・tiny\lib、ソースから動かすときは lite のビルド結果を共用する
+# 配布時は tiny\web・tiny\lib、ソースから動かすときは tiny のビルド結果（npm run tiny:build）を使う
 if (Test-Path -LiteralPath (Join-Path $pkgRoot 'web\index.html') -PathType Leaf) {
   $webDir = Join-Path $pkgRoot 'web'
   $libDir = Join-Path $pkgRoot 'lib'
 } else {
-  $liteBuild = Join-Path $repoRoot 'release-lite\ThinktankLite'
-  $webDir = Join-Path $liteBuild 'web'
-  $libDir = Join-Path $liteBuild 'lib'
+  $tinyBuild = Join-Path $repoRoot 'release-tiny\ThinktankTiny'
+  $webDir = Join-Path $tinyBuild 'web'
+  $libDir = Join-Path $tinyBuild 'lib'
 }
 # $dataDir は先頭の言語モード判定で定義済み
 
@@ -76,7 +76,7 @@ function Get-TinyLoaderArch {
 }
 
 # .NET Framework は仮想ドライブ・ネットワーク上や、ダウンロードした zip から展開した DLL を読まない（0x80131515）。
-# 中身だけを手元の新しいファイルへ書き写すと、置き場所にも印にも左右されずに読める（lite の Copy-LiteLib と同じ）。
+# 中身だけを手元の新しいファイルへ書き写すと、置き場所にも印（MOTW）にも左右されずに読める。
 function Copy-TinyLib([string]$from, [string]$to) {
   $root = (Get-Item -LiteralPath $from).FullName.TrimEnd('\')
   foreach ($src in @(Get-ChildItem -LiteralPath $root -Recurse -File -Filter '*.dll')) {
@@ -91,10 +91,10 @@ function Copy-TinyLib([string]$from, [string]$to) {
 
 try {
   if (-not (Test-Path -LiteralPath (Join-Path $webDir 'index.html') -PathType Leaf)) {
-    throw "画面のファイルがありません: $webDir\index.html。$repoRoot で npm run lite:build を実行してください。"
+    throw "画面のファイルがありません: $webDir\index.html。$repoRoot で npm run tiny:build を実行してください。"
   }
   $coreDll = Join-Path $libDir 'Microsoft.Web.WebView2.Core.dll'
-  if (-not (Test-Path $coreDll)) { throw "WebView2 SDK の DLL がありません: $libDir。lite を一度ビルドしてください。" }
+  if (-not (Test-Path $coreDll)) { throw "WebView2 SDK の DLL がありません: $libDir。npm run tiny:build を一度実行してください。" }
 
   New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
   $localLib = Join-Path $dataDir ('lib\' + $WebView2SdkVersion)

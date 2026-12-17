@@ -1,6 +1,6 @@
 /**
- * lite/e2e/playwright.config.ts
- * 簡易版（Thinktank Lite）の画面を Chromium で操作する自動テストの設定（npm run lite:test:e2e）。
+ * tiny/e2e/playwright.config.ts
+ * 簡易版（Thinktank Tiny）の画面を Chromium で操作する自動テストの設定（npm run tiny:test:e2e）。
  * WebView2 の代わりにメモリ上の見本ホストで動かす。CSP の付いた配布用ビルドを確かめたいので、
  * tmp/ にビルドしたものを WebView2 と同じ仮想ホスト名で開く。
  */

@@ -1,5 +1,5 @@
 /**
- * lite/e2e/keybindings.spec.ts
+ * tiny/e2e/keybindings.spec.ts
  * 簡易版のエディタで、本体と同じキー割り当て（docs/DefaultShortcut.md の TextEditor の行）が効くことを確かめる。
  */
 import { expect, test, type Page } from './fixture';

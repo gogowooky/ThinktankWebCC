@@ -1,5 +1,5 @@
 /**
- * lite/e2e/search.spec.ts
+ * tiny/e2e/search.spec.ts
  * Think一覧の全文検索（コンテンツで絞り込み：Enter で確定）と種別ボタンを、本体と同じ欄で確かめる。
  */
 import { expect, test, type Page } from './fixture';

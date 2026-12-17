@@ -1,31 +1,25 @@
 # Thinktank Tiny（PowerShell だけで動く版）
 
-lite（簡易版）と同じ画面を、**C# を一切コンパイルせず PowerShell だけ**で動かす版です。
-自分で作る署名の無い DLL が無いので、**スマート アプリ コントロール（SAC）/WDAC に止められません**。
+ローカルの Think ファイルを一覧から開いて編集・全文検索できる Windows 用の簡易版です。
+**C# を一切コンパイルせず PowerShell だけ**で動かすので、自分で作る署名の無い DLL が無く、
+**スマート アプリ コントロール（SAC）/WDAC に止められません**。
 全文検索は裏の Runspace で走らせるので画面は固まりません。一覧や保存は単一ファイルで速いため同じ UI スレッドで処理します。
+（かつての C# 版 lite はこの tiny に一本化しました）
 
-## lite との違い
-
-| | lite | tiny |
-| --- | --- | --- |
-| ホスト（ウィンドウ・ファイル・検索） | C#（起動時にコンパイル） | PowerShell |
-| 署名の無い DLL を作るか | 作る（SAC に止められ得る） | **作らない（SAC に止められない）** |
-| 速さ | 速い（別スレッドで固まらない） | 検索は裏 Runspace で固まらない。一覧・保存は UI スレッド |
-| 画面（web\）・WebView2（lib\） | 専用ビルド | 専用ビルド（`npm run tiny:build`）。フロントエンドの元は lite と共通 |
-
-画面（React）と、やりとりの決まり（`hello`・`openVault`・`listThinks`・`readThink`・`searchBodies`・
+画面（React、`src/lite`）と、やりとりの決まり（`hello`・`openVault`・`listThinks`・`readThink`・`searchBodies`・
 `writeThink`・`trashThink`・`stashThink`・`readIndexShard`・`writeIndexShard`・`openExternal` と、
-`ready`・`setTitle`・`pickFolder`・`droppedFiles`・`closeWindow`）は lite と同じです。
+`ready`・`setTitle`・`pickFolder`・`droppedFiles`・`closeWindow`）は本体アプリの簡易版画面と共通です。
 
 ## 構成
 
 ```
 tiny/ThinktankTiny.cmd       ダブルクリックで起動（host\ThinktankTiny.ps1 を STA で呼ぶ）
 tiny/host/ThinktankTiny.ps1  起動の世話だけ。署名済みの WebView2/WinForms を読み、下の *.ps1 を読み込む（コンパイルしない）
-tiny/host/Window.ps1         WebView2 のウィンドウと画面との橋渡し（lite の LiteHost.cs に当たる）
-tiny/host/Bridge.ps1         画面からの依頼の受け付け（lite の LiteBridge.cs に当たる）
-tiny/host/VaultFiles.ps1     .md / .support.json の読み書き（lite の LiteVaultFiles.cs に当たる）
-tiny/host/VaultSearch.ps1    全文検索。Select-String 版と、本文を覚えて使い回すキャッシュ版（lite の LiteBodySearch.cs に当たる）
+tiny/host/Window.ps1         WebView2 のウィンドウと画面との橋渡し
+tiny/host/Bridge.ps1         画面からの依頼の受け付け
+tiny/host/VaultFiles.ps1     .md / .support.json の読み書き
+tiny/host/VaultSearch.ps1    全文検索。Select-String 版と、本文を覚えて使い回すキャッシュ版
+tiny/e2e/                    画面の自動テスト（Playwright、メモリ上の見本ホストで動かす）
 ```
 
 ## リリースの作り方
@@ -40,13 +34,13 @@ npm run tiny:build -- --no-sdk WebView2 SDK を同梱しない（初回起動時
 
 - 読み込む DLL は Microsoft 署名の WebView2 と、Windows 同梱の WinForms だけです。自分で DLL を作らないので、
   SAC/WDAC が「署名の無い DLL」として止めることがありません。
-- 上書き保存は、lite が使う MoveFileEx（P/Invoke）の代わりに .NET Framework の `[IO.File]::Replace` を使います
+- 上書き保存は、P/Invoke（MoveFileEx）の代わりに .NET Framework の `[IO.File]::Replace` を使います
   （P/Invoke も C# のコンパイルを伴うため避ける）。
 
 ## できていること・未確認
 
 - **確認済み（pwsh で検証）**: フォルダの判定・一覧・読み書き・ゴミ箱への移動・版の退避・索引シャード・全文検索（Select-String 版・
-  キャッシュ版の両方で lite の C# と同じ結果）。保存は書きかけを残さず置き換えること。検索の裏 Runspace で
+  キャッシュ版が同じ結果になること）。保存は書きかけを残さず置き換えること。検索の裏 Runspace で
   WorkerScript を実行し結果を受け取る中核経路（pwsh で模擬実行して結果が合うこと）。
 - **未確認（Windows が要る）**: WebView2 のウィンドウ表示・画面とのメッセージ・ドラッグ＆ドロップ・フォルダ選択。
   検索完了を知らせる WinForms タイマーの Tick から WebView2 へ応答を返すところ（標準的な作りだが実機未確認）。
@@ -66,10 +60,11 @@ npm run tiny:build -- --no-sdk WebView2 SDK を同梱しない（初回起動時
 
 ## 動かし方（Windows）
 
-1. 先に lite を一度ビルドして、画面と WebView2 の DLL を用意します。
+1. 画面と WebView2 の DLL を用意します（`release-tiny/ThinktankTiny/` を作ります）。
 
    ```bash
-   npm run lite:build
+   npm run tiny:build
    ```
 
-2. `tiny\ThinktankTiny.cmd` をダブルクリックします（Windows PowerShell 5.1 が要ります）。
+2. `release-tiny\ThinktankTiny\ThinktankTiny.cmd` をダブルクリックします（Windows PowerShell 5.1 が要ります）。
+   配布するときは `npm run tiny:build -- --zip` で作った zip を渡します。

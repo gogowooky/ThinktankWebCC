@@ -2,6 +2,16 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.58 refactor: C# 版 lite を廃し tiny に一本化する
+
+- 日付: 2026-12-17
+
+- lite の製品部分を削除: `lite/host/*.cs`（C# ホスト）・`ThinktankLite.ps1/.cmd`・`lite/README.md`・`scripts/build-lite.mjs`・npm の `lite:*` スクリプト・`ThinktankTiny.ps1` の `release-lite` フォールバック。
+- lite の画面自動テスト `lite/e2e/` を `tiny/e2e/` へ移設（npm `tiny:test:e2e`）。Linux + Chromium で全 25 件 pass を確認。
+- 追加: `tiny:dev`。tiny に `.gitattributes`（*.cmd を CRLF 固定、lite から継承）。
+- 画面ソース（`src/lite`）と `vite.lite.config.ts` は履歴の都合でファイル名を据え置き、中身は tiny が使う。ソース実行時は `release-tiny/ThinktankTiny` を参照。
+- 配布済み tiny はこの変更の影響を受けない（自己完結）。typecheck・`npm run tiny:build`・e2e すべて green。
+
 ### v2.7.57 fix(tiny): ステータスバーの製品名を「Thinktank Tiny」にする
 
 - 日付: 2026-12-17

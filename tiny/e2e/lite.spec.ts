@@ -1,5 +1,5 @@
 /**
- * lite/e2e/lite.spec.ts
+ * tiny/e2e/lite.spec.ts
  * 簡易版の基本操作（一覧から開く・編集して保存・リンクタグ・折り畳み・D&D・Markdown表示・新規と削除）を、
  * 利用者と同じ操作で確かめる。ホストはメモリ上の見本（src/lite/host/mockHost.ts）なので、
  * 保存の結果は window.__ttLiteMock から読む。
