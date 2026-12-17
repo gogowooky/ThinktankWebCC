@@ -137,6 +137,7 @@ export function LiteApp({ host }: { host: LiteHost }) {
         message={c.message}
         count={c.metas.length}
         version={c.hello?.version ?? ''}
+        productName={c.hello?.productName}
         exMode={keys.exMode}
         highlighter={(
           <LiteHighlighterBar

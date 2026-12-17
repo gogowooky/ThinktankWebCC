@@ -14,6 +14,8 @@ interface Props {
   message: LiteMessage | null;
   count: number;
   version: string;
+  /** 製品名。ホスト（hello）が名乗る。省略時は "Thinktank Lite"（画面は lite と tiny で共用のため） */
+  productName?: string;
   /** キー操作の拡張モード（ExDate・ExOpt）。本体のステータスバーと同じく、入っている間だけ出す */
   exMode: string;
   /** Highlighter 欄（LiteHighlighterBar） */
@@ -21,7 +23,7 @@ interface Props {
   onDismiss(): void;
 }
 
-export function LiteStatusBar({ vault, message, count, version, exMode, highlighter, onDismiss }: Props) {
+export function LiteStatusBar({ vault, message, count, version, productName, exMode, highlighter, onDismiss }: Props) {
   return (
     <div className="lite-status-bar" role="status">
       <span className="lite-status-bar__item lite-status-bar__folder" data-tip={vault?.thinksDir ?? ''}>
@@ -40,7 +42,7 @@ export function LiteStatusBar({ vault, message, count, version, exMode, highligh
       </span>
       {exMode && <span className="lite-status-bar__item lite-status-bar__exmode">[{exMode}]</span>}
       <span className="lite-status-bar__item">{vault ? `${count} 件` : ''}</span>
-      <span className="lite-status-bar__item lite-status-bar__version">Thinktank Lite {version}</span>
+      <span className="lite-status-bar__item lite-status-bar__version">{productName ?? 'Thinktank Lite'} {version}</span>
     </div>
   );
 }

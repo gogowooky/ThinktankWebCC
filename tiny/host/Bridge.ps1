@@ -42,6 +42,7 @@ function Get-BridgeHello($b) {
     machineName = [Environment]::MachineName
     settingsText = if ([IO.File]::Exists($path)) { [IO.File]::ReadAllText($path, $script:Utf8NoBom) } else { $null }
     isMainAppRunning = Test-MainAppRunning
+    productName = 'Thinktank Tiny'   # 画面は lite と共用。名前はここで差し替える（未設定なら画面が Lite を既定にする）
   }
 }
 
