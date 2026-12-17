@@ -49,6 +49,20 @@ export interface ThinkFileRaw {
 /** ThinkID → 本文に見つかった語の添字 */
 export type BodySearchHits = Record<string, number[]>;
 
+/**
+ * ローカルにインストールされた AI CLI の状態。
+ * installed: PATH 上にコマンドがあるか。
+ * login: 既知の認証ファイルの有無から見た状態。認証の調べ方が分からない CLI は 'unknown'。
+ */
+export type CliLoginState = 'unknown' | 'logged-in' | 'logged-out';
+
+export interface CliStatus {
+  /** aiCliDefs.ts の定義と突き合わせる識別子（例: 'claude'） */
+  id: string;
+  installed: boolean;
+  login: CliLoginState;
+}
+
 export interface LiteHost {
   /** 実際のホスト（WebView2）か、ブラウザで確かめるための見本か */
   readonly kind: 'webview2' | 'mock';
@@ -65,6 +79,8 @@ export interface LiteHost {
    * 返すのは「どれかの語が本文にあった Think の ID → 本文にあった語の添字（terms の番号）」。
    */
   searchBodies(terms: readonly string[]): Promise<BodySearchHits>;
+  /** ローカルの各 AI CLI の在/不在とログイン状態を調べる（CLI 本体は起動しない） */
+  cliStatus(): Promise<CliStatus[]>;
   /** md / support が null のときはそのファイルに触れない */
   writeThink(id: string, md: string | null, support: string | null): Promise<{ mtimeMs: number }>;
   trashThink(id: string): Promise<void>;

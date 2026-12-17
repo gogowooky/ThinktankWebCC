@@ -1,0 +1,66 @@
+/* LiteAiCliView.css
+   本体の設定（tt-settings-*）に重ねる、AI CLI 一覧だけの差分。配色はテーマ変数を使う。 */
+
+.lite-aicli__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lite-aicli__header {
+  justify-content: space-between;
+}
+
+.lite-aicli__badge {
+  flex: 0 0 auto;
+  font-size: calc(10px * var(--tt-font-scale, 1));
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* ログイン済み=落ち着いた緑、未ログイン/不明=注意の琥珀、未インストール=淡色 */
+.lite-aicli__badge[data-tone='in'] {
+  color: #3fae6a;
+  border-color: rgba(63, 174, 106, 0.5);
+}
+
+.lite-aicli__badge[data-tone='out'] {
+  color: #d99b3f;
+  border-color: rgba(217, 155, 63, 0.5);
+}
+
+.lite-aicli__badge[data-tone='absent'] {
+  opacity: 0.7;
+}
+
+.lite-aicli__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}
+
+/* ダウンロード／ログインは「リンク文字」。枠なしの文字リンクにする */
+.lite-aicli__link {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent-color, #1a73e8);
+  font-size: calc(12px * var(--tt-font-scale, 1));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.lite-aicli__link:hover {
+  opacity: 0.8;
+}
+
+.lite-aicli__error {
+  color: #dc2626;
+}

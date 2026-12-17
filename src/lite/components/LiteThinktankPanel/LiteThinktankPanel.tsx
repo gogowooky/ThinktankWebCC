@@ -1,11 +1,11 @@
 /**
  * LiteThinktankPanel.tsx
- * 簡易版の Thinktank パネル（Think 一覧とフォルダの設定）。本体の ThinktankPanel と同じく
- * 縦型タブバー＋開閉できる Area＋幅を変える Splitter の組で、Area の中身は一覧と設定の2つだけ。
+ * 簡易版の Thinktank パネル（Think 一覧・AI CLI・設定）。本体の ThinktankPanel と同じく
+ * 縦型タブバー＋開閉できる Area＋幅を変える Splitter の組で、Area の中身は一覧・AI CLI・設定の3つ。
  * 一覧の上には本体と同じ検索欄（ThinktankSearchBar：コンテンツで絞り込み＋種別ボタン）を置く。
  */
 import { useMemo } from 'react';
-import { FilePlus, List, RefreshCw, Settings, Trash2, X } from 'lucide-react';
+import { FilePlus, List, RefreshCw, Settings, Terminal, Trash2, X } from 'lucide-react';
 import { PanelArea } from '../../../components/Layout/PanelArea';
 import { Splitter } from '../../../components/Layout/Splitter';
 import { ThinktankSearchBar } from '../../../components/ThinktankPanel/ThinktankSearchBar';
@@ -16,13 +16,15 @@ import { filterByTypes, LITE_SEARCH_LIMIT } from '../../models/liteSearch';
 import type { LiteContentSearch } from './useLiteContentSearch';
 import { LiteTabBar, LiteTabButton } from '../LiteLayout/LiteTabBar';
 import { LiteSettingsView } from './LiteSettingsView';
+import { LiteAiCliView } from './LiteAiCliView';
 import { LiteThoughtsList } from './LiteThoughtsList';
+import type { CliStatus } from '../../host/hostTypes';
 import '../../../components/Layout/MenuRibbon.css';
 import '../../../components/ThinktankPanel/ThinktankPanel.css';
 import '../../../components/ThinktankPanel/ThinktankArea.css';
 import '../../../components/ThinktankPanel/ThinktankMenuRibbon.css';
 
-export type LiteThinktankView = 'list' | 'folder';
+export type LiteThinktankView = 'list' | 'folder' | 'aicli';
 
 interface Props {
   isOpen: boolean;
@@ -51,9 +53,11 @@ interface Props {
   recentRoots: readonly string[];
   onPickFolder(): void;
   onOpenRoot(root: string, create: boolean): void;
+  onLoadCliStatus(): Promise<CliStatus[]>;
+  onOpenExternal(target: string): void;
 }
 
-const VIEW_NAMES: Record<LiteThinktankView, string> = { list: 'Think一覧', folder: '設定' };
+const VIEW_NAMES: Record<LiteThinktankView, string> = { list: 'Think一覧', folder: '設定', aicli: 'AI CLI' };
 
 /** タイトルと ID に、空白（全角も）で区切ったすべての語を含むものを残す（大文字小文字は区別しない） */
 export function filterThinks(items: readonly LiteThinkMeta[], filter: string): LiteThinkMeta[] {
@@ -83,6 +87,9 @@ export function LiteThinktankPanel(props: Props) {
       <LiteTabBar panelId="thinktank" isOpen={isOpen} onToggle={props.onToggle} bottomLabel={folderName}>
         <LiteTabButton active={view === 'list'} tip="Think一覧" label="ThinktankList" onClick={() => props.onSetView('list')}>
           <List size={16} />
+        </LiteTabButton>
+        <LiteTabButton active={view === 'aicli'} tip="AI CLI" label="ThinktankAiCli" onClick={() => props.onSetView('aicli')}>
+          <Terminal size={16} />
         </LiteTabButton>
         <LiteTabButton active={view === 'folder'} tip="設定" label="Thinktank設定" onClick={() => props.onSetView('folder')}>
           <Settings size={16} />
@@ -144,6 +151,10 @@ export function LiteThinktankPanel(props: Props) {
                 <LiteThoughtsList items={visible} openId={openId} onOpen={props.onOpen} />
               </div>
             </>
+          ) : view === 'aicli' ? (
+            <div className="thinktank-area__body">
+              <LiteAiCliView onLoadStatus={props.onLoadCliStatus} onOpenExternal={props.onOpenExternal} />
+            </div>
           ) : (
             <div className="thinktank-area__body">
               <LiteSettingsView vault={vault} recentRoots={props.recentRoots} onPickFolder={props.onPickFolder} onOpenRoot={props.onOpenRoot} />

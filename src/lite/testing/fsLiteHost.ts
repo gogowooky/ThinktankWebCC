@@ -71,6 +71,7 @@ export function createFsLiteHost(root: string, machineName = 'TESTPC'): LiteHost
     searchBodies: async (terms) => searchBodiesIn(fs.readdirSync(thinksDir)
       .filter((f) => f.endsWith('.md') && SAFE_ID_RE.test(f.slice(0, -3)))
       .map((f): [string, string] => [f.slice(0, -3), fs.readFileSync(join(thinksDir, f), 'utf8')]), terms),
+    cliStatus: async () => [],
     writeThink: async (id, text, support) => {
       if (text !== null) atomicWrite(md(id), text);
       if (support !== null) atomicWrite(sup(id), support);

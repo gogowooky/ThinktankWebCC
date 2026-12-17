@@ -3,7 +3,7 @@
  * WebView2 のメッセージ（window.chrome.webview）でホスト（lite/host/LiteHost.cs）に依頼する。
  * 依頼ごとに id を付け、同じ id の応答で Promise を解決する。
  */
-import type { BodySearchHits, HostHello, LiteHost, ThinkFileHead, ThinkFileRaw, VaultInfo } from './hostTypes';
+import type { BodySearchHits, CliStatus, HostHello, LiteHost, ThinkFileHead, ThinkFileRaw, VaultInfo } from './hostTypes';
 
 interface WebViewMessageEvent { data: unknown }
 
@@ -74,6 +74,7 @@ export function createWebView2Host(bridge: WebViewBridge): LiteHost {
     listThinks: () => call<ThinkFileHead[]>('listThinks'),
     readThink: (id) => call<ThinkFileRaw | null>('readThink', { id }),
     searchBodies: (terms) => call<BodySearchHits>('searchBodies', { terms }),
+    cliStatus: () => call<CliStatus[]>('cliStatus'),
     writeThink: (id, md, support) => call<{ mtimeMs: number }>('writeThink', { id, md, support }),
     trashThink: (id) => call<void>('trashThink', { id }),
     stashThink: (id, reason) => call<boolean>('stashThink', { id, reason }),

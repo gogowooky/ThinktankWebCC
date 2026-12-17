@@ -2,6 +2,16 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.60 feat(tiny): 「Thinktank>AI CLI」を追加し、各 AI CLI の状態を出す
+
+- 日付: 2026-12-17
+
+- Thinktank パネルに「AI CLI」タブ（端末アイコン）を追加。Antigravity・Codex・Claude Code・Gemini の在/不在とログイン状態を本体の設定（`tt-settings-*`）と同じ見た目で並べる。
+- 未インストールなら「ダウンロード」リンク、インストール済みなら「ログイン済み／未ログイン／不明」を出し、未ログイン・不明にはログイン手引きと「ログイン」リンクを出す（リンクは `openExternal`）。
+- ホストに `cliStatus` 依頼を追加（`tiny/host/HostCli.ps1`）。CLI 本体は起動せず、PATH 上のコマンドの有無と既知の認証ファイルの有無だけで判断する。
+- 表示名・ダウンロード/ログイン URL は `src/lite/components/.../aiCliDefs.ts`、コマンド名・認証ファイルの場所は `HostCli.ps1` で変更できる。確証の薄い既定値あり（Antigravity のコマンド名、各 CLI の認証ファイルの場所は実機で要確認）。
+- `LiteHost` に `cliStatus()` を追加（webview2 / mock / fs の各ホストに実装）。typecheck・lint・e2e 全 25 件 green。
+
 ### v2.7.59 feat(tiny): 「Thinktank>フォルダ」を「Thinktank>設定」に変える
 
 - 日付: 2026-12-17

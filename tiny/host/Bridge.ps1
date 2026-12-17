@@ -25,6 +25,7 @@ function Invoke-BridgeOp($b, [string]$op, $a) {
     'listThinks' { return Get-ThinkList (Get-BridgeVault $b) }
     'readThink' { return Read-BridgeThink $b (Get-ArgId $a) }
     'searchBodies' { return Get-ThinkBodyMatches -ThinksDir (Get-BridgeVault $b).ThinksDir -Terms (Get-ArgStrList $a 'terms') }
+    'cliStatus' { return Get-TinyCliStatus }
     'writeThink' { return @{ mtimeMs = (Write-Think (Get-BridgeVault $b) (Get-ArgId $a) (Get-ArgStrOrNull $a 'md') (Get-ArgStrOrNull $a 'support')) } }
     'trashThink' { Move-ThinkToTrash (Get-BridgeVault $b) (Get-ArgId $a); return $null }
     'stashThink' { return Copy-ThinkToTrash (Get-BridgeVault $b) (Get-ArgId $a) (Get-ArgStr $a 'reason') }
