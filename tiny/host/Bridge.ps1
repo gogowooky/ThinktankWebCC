@@ -7,7 +7,7 @@ Set-StrictMode -Version Latest
 
 # 橋渡しの状態（開いているフォルダ・設定の置き場・版）を1つの入れ物で持つ。
 function New-Bridge([string]$dataDir, [string]$version) {
-  return [PSCustomObject]@{ DataDir = $dataDir; Version = $version; Vault = $null }
+  return [PSCustomObject]@{ DataDir = $dataDir; Version = $version; Vault = $null; ListCache = $null }
 }
 
 function Get-BridgeSettingsPath($b) { return [IO.Path]::Combine($b.DataDir, 'settings.json') }
@@ -22,7 +22,7 @@ function Invoke-BridgeOp($b, [string]$op, $a) {
       return $null
     }
     'openVault' { return Open-BridgeVault $b (Get-ArgStr $a 'root') (Get-ArgBool $a 'create') }
-    'listThinks' { return Get-ThinkList (Get-BridgeVault $b) }
+    'listThinks' { return Get-ThinkListCached (Get-BridgeVault $b) $b.ListCache }
     'readThink' { return Read-BridgeThink $b (Get-ArgId $a) }
     'searchBodies' { return Get-ThinkBodyMatches -ThinksDir (Get-BridgeVault $b).ThinksDir -Terms (Get-ArgStrList $a 'terms') }
     'cliStatus' { return Get-TinyCliStatus }
@@ -63,6 +63,7 @@ function Open-BridgeVault($b, [string]$root, [bool]$create) {
     $v = Open-Vault $root
   }
   $b.Vault = $v
+  $b.ListCache = New-ThinkListCache $b.DataDir $v.Root   # 前回の一覧結果を引き継ぎ、変わったファイルだけ読み直す
   return [ordered]@{ root = $v.Root; kind = $v.Kind; thinksDir = $v.ThinksDir; hasIndex = ($null -ne $v.IndexDir) }
 }
 

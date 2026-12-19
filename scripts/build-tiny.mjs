@@ -42,9 +42,11 @@ execFileSync(process.execPath, [path.join(rootDir, 'node_modules', 'vite', 'bin'
 
 // host/*.ps1 は UTF-8 BOM 付き。copyFileSync はバイトをそのまま写すので BOM は保たれる（5.1 が CP932 誤読するのを防ぐため必須）
 for (const name of readdirSync(path.join(tinyDir, 'host'))) {
-  if (name.endsWith('.ps1')) copyFileSync(path.join(tinyDir, 'host', name), path.join(outRoot, 'host', name));
+  if (name.endsWith('.ps1')) {
+    copyFileSync(path.join(tinyDir, 'host', name), path.join(outRoot, 'host', name));
+    assertBom(path.join(outRoot, 'host', name));   // どの ps1 も BOM 必須（無いと 5.1 が CP932 と読んで日本語が壊れる）
+  }
 }
-assertBom(path.join(outRoot, 'host', 'ThinktankTiny.ps1'));
 
 // 配布用の cmd は必ず CRLF にする（LF だと cmd.exe が行を読み違える）
 const cmdText = readFileSync(path.join(tinyDir, 'ThinktankTiny.cmd'), 'latin1');
