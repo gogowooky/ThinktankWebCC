@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { EditorJump } from '../utils/editorJump';
 import { captionOfLinkFile, formatLinkTagWithCaption, linkTagOfFile, parseLinkFile } from '../utils/linkFormat';
-import type { HostHello, LiteHost } from './host/hostTypes';
+import type { HostHello, ListProgress, LiteHost } from './host/hostTypes';
 import { LiteVault, liteDeviceId, metaOfDoc, type LiteEditorState, type LiteThinkDoc, type LiteThinkMeta } from './models/LiteVault';
 import {
   DEFAULT_LITE_SETTINGS, parseLiteSettings, serializeLiteSettings, withRecentRoot, type LiteSettings, type LiteViewMode,
@@ -24,6 +24,7 @@ export function useLiteController(host: LiteHost) {
   const [vault, setVault] = useState<LiteVault | null>(null);
   const [metas, setMetas] = useState<LiteThinkMeta[]>([]);
   const [loading, setLoading] = useState(false);
+  const [listProgress, setListProgress] = useState<ListProgress | null>(null);
   const [doc, setDoc] = useState<LiteThinkDoc | null>(null);
   const [title, setTitle] = useState('');
   const [dirty, setDirty] = useState(false);
@@ -70,20 +71,42 @@ export function useLiteController(host: LiteHost) {
     }
   }, [fail]);
 
-  const reloadList = useCallback(async (target: LiteVault | null = vaultRef.current) => {
+  const rebuildingRef = useRef(false);
+  const listFailedRef = useRef(false);
+
+  // 進み具合は一覧を作っている間だけ届く。キャッシュが温まっていれば reading が来ないので、何も出さずに済む。
+  // scanning は件数が決まる前の短い間なので、再キャッシュを頼んだときだけ見せる（普通の読み込みでは点滅させない）
+  useEffect(() => host.onListProgress((p) => {
+    if (p.phase === 'scanning' && !rebuildingRef.current) return;
+    setListProgress(p);
+  }), [host]);
+
+  const reloadList = useCallback(async (target: LiteVault | null = vaultRef.current, rebuild = false) => {
     if (!target) return [];
     setLoading(true);
+    rebuildingRef.current = rebuild;
+    listFailedRef.current = false;
     try {
-      const list = await target.list();
+      const list = await target.list(rebuild);
       setMetas(list);
       return list;
     } catch (err) {
+      listFailedRef.current = true;
       fail(`一覧を読めませんでした: ${errorText(err)}`);
       return [];
     } finally {
+      rebuildingRef.current = false;
+      setListProgress(null);
       setLoading(false);
     }
   }, [fail]);
+
+  /** キャッシュを捨てて全ファイルを読み直す（キャッシュが古い・壊れたと思うときの手当て） */
+  const rebuildList = useCallback(async () => {
+    const list = await reloadList(vaultRef.current, true);
+    // 失敗の通知（fail）を「作り直しました」で上書きしない
+    if (vaultRef.current && !listFailedRef.current) info(`キャッシュを作り直しました（${list.length} 件）`);
+  }, [info, reloadList]);
 
   const showDoc = useCallback((loaded: LiteThinkDoc | null, nextJump?: EditorJump, focus = false) => {
     setDoc(loaded);
@@ -306,7 +329,7 @@ export function useLiteController(host: LiteHost) {
   return {
     hello, settings, updateSettings, vault, metas, setMetas, loading, doc, title, setTitle, dirty, setDirty, jump, focusEditor, editorKey,
     history, message, setMessage, info, fail, thinktankView, setThinktankView, filter, setFilter, editorRef,
-    openVault, reloadList, openThink, save, thinkTagFor, createThink, trashOpen, closeThink,
+    listProgress, rebuildList, openVault, reloadList, openThink, save, thinkTagFor, createThink, trashOpen, closeThink,
     goBack, goForward, setViewMode, savePreviewFolding, pickFolder, flushEditor,
   };
 }

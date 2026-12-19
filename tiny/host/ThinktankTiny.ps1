@@ -117,6 +117,7 @@ try {
   . (Join-Path $here 'VaultListCache.ps1')
   . (Join-Path $here 'HostCli.ps1')
   . (Join-Path $here 'HostCliJobs.ps1')
+  . (Join-Path $here 'HostList.ps1')
   . (Join-Path $here 'Bridge.ps1')
   . (Join-Path $here 'Window.ps1')
 

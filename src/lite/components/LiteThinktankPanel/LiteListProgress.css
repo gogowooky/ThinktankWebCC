@@ -1,0 +1,27 @@
+.lite-list-progress {
+  padding: 6px 10px 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.lite-list-progress__bar {
+  margin-top: 4px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bg-hover);
+  overflow: hidden;
+}
+.lite-list-progress__fill {
+  height: 100%;
+  background: var(--text-accent);
+  transition: width 0.1s linear;
+}
+/* 件数が決まる前は、幅を持たない流れる帯で「動いている」ことだけ示す */
+.lite-list-progress__fill--busy {
+  width: 30%;
+  animation: lite-list-progress-slide 1s ease-in-out infinite alternate;
+}
+@keyframes lite-list-progress-slide {
+  from { margin-left: 0; }
+  to { margin-left: 70%; }
+}

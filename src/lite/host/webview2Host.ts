@@ -4,7 +4,7 @@
  * 依頼ごとに id を付け、同じ id の応答で Promise を解決する。
  */
 import type {
-  BodySearchHits, CliJobEvent, CliLogin, CliStatus, HostHello, LiteHost, ThinkFileHead, ThinkFileRaw, VaultInfo,
+  BodySearchHits, CliJobEvent, CliLogin, CliStatus, HostHello, ListProgress, LiteHost, ThinkFileHead, ThinkFileRaw, VaultInfo,
 } from './hostTypes';
 
 interface WebViewMessageEvent { data: unknown }
@@ -41,11 +41,17 @@ function isCliJobEvent(data: HostEvent): data is CliJobEvent {
   return (data.event === 'cliOutput' || data.event === 'cliDone') && typeof (data as { jobId?: unknown }).jobId === 'number';
 }
 
+function isListProgress(data: HostEvent): data is HostEvent & ListProgress {
+  const d = data as { phase?: unknown; done?: unknown; total?: unknown };
+  return data.event === 'listProgress' && typeof d.phase === 'string' && typeof d.done === 'number' && typeof d.total === 'number';
+}
+
 export function createWebView2Host(bridge: WebViewBridge): LiteHost {
   let nextId = 1;
   const pending = new Map<number, { resolve: (value: unknown) => void; reject: (err: Error) => void }>();
   const beforeCloseHandlers: (() => void)[] = [];
   const cliHandlers: ((event: CliJobEvent) => void)[] = [];
+  const listHandlers: ((progress: ListProgress) => void)[] = [];
 
   bridge.addEventListener('message', (event) => {
     const data = event.data;
@@ -59,6 +65,9 @@ export function createWebView2Host(bridge: WebViewBridge): LiteHost {
       for (const handler of beforeCloseHandlers) handler();
     } else if (isEvent(data) && isCliJobEvent(data)) {
       for (const handler of [...cliHandlers]) handler(data);
+    } else if (isEvent(data) && isListProgress(data)) {
+      const progress: ListProgress = { phase: data.phase, done: data.done, total: data.total };
+      for (const handler of [...listHandlers]) handler(progress);
     }
   });
 
@@ -80,7 +89,14 @@ export function createWebView2Host(bridge: WebViewBridge): LiteHost {
     saveSettings: (text) => call<void>('saveSettings', { text }),
     pickFolder: (initial) => call<string | null>('pickFolder', { initial }),
     openVault: (root, create = false) => call<VaultInfo>('openVault', { root, create }),
-    listThinks: () => call<ThinkFileHead[]>('listThinks'),
+    listThinks: (rebuild = false) => call<ThinkFileHead[]>('listThinks', { rebuild }),
+    onListProgress: (handler) => {
+      listHandlers.push(handler);
+      return () => {
+        const i = listHandlers.indexOf(handler);
+        if (i >= 0) listHandlers.splice(i, 1);
+      };
+    },
     readThink: (id) => call<ThinkFileRaw | null>('readThink', { id }),
     searchBodies: (terms) => call<BodySearchHits>('searchBodies', { terms }),
     cliStatus: () => call<CliStatus[]>('cliStatus'),

@@ -96,6 +96,8 @@ export function LiteApp({ host }: { host: LiteHost }) {
           onOpen={(id) => { void c.openThink(id); }}
           onNew={() => { void c.createThink(); }}
           onReload={() => { void c.reloadList(); }}
+          onRebuild={() => { void c.rebuildList(); }}
+          listProgress={c.listProgress}
           onTrashOpen={() => { void c.trashOpen(); }}
           vault={c.vault?.info ?? null}
           readOnly={readOnly}

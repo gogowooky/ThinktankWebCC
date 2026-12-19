@@ -5,7 +5,7 @@
  */
 import { isSafeThinkId, serializeMdRecord } from '../../../shared/vaultFormat';
 import { searchBodiesIn } from './bodySearch';
-import type { HostHello, LiteHost, ThinkFileHead, ThinkFileRaw, VaultInfo } from './hostTypes';
+import type { HostHello, ListProgress, LiteHost, ThinkFileHead, ThinkFileRaw, VaultInfo } from './hostTypes';
 import { createMockCli } from './mockCli';
 
 interface MockFile { md: string; support: string | null; mtimeMs: number }
@@ -21,12 +21,16 @@ export interface MockState {
   kind: VaultInfo['kind'];
   /** cliRun で送られた依頼（テストから確かめる） */
   cliRuns: { id: string; prompt: string }[];
+  /** listThinks の呼び出し履歴（再キャッシュ要求かどうかをテストから確かめる） */
+  listCalls: { rebuild: boolean }[];
 }
 
 declare global {
   interface Window {
     __ttLiteMock?: MockState;
     /** テストが起動前に入れておく Think（id と 1行目がタイトルの本文） */
+    /** true の間、再キャッシュは途中（reading 2/4）で止まる。false にすると完了する */
+    __ttLiteMockListHold?: boolean;
     __ttLiteMockSeed?: { id: string; content: string; category?: string }[];
   }
 }
@@ -71,6 +75,7 @@ export function createMockHost(): LiteHost {
     settingsText: null,
     kind: 'local',
     cliRuns: [],
+    listCalls: [],
   };
   const now = new Date().toISOString();
   for (const seed of window.__ttLiteMockSeed ?? sampleSeed()) {
@@ -92,6 +97,9 @@ export function createMockHost(): LiteHost {
   };
   const stamp = () => new Date().toISOString().replace(/[:.]/g, '-');
   const beforeClose: (() => void)[] = [];
+  const listHandlers: ((progress: ListProgress) => void)[] = [];
+  const emitList = (progress: ListProgress) => { for (const h of [...listHandlers]) h(progress); };
+  const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 
   return {
     kind: 'mock',
@@ -103,9 +111,30 @@ export function createMockHost(): LiteHost {
     saveSettings: async (text) => { state.settingsText = text; },
     pickFolder: async () => 'C:\\Thinktank\\mock',
     openVault: async (root): Promise<VaultInfo> => ({ root, kind: state.kind, thinksDir: `${root}\\thinks`, hasIndex: state.kind !== 'plain' }),
-    listThinks: async (): Promise<ThinkFileHead[]> => [...state.files.entries()].map(([id, f]) => ({
-      id, head: headOf(f.md), mtimeMs: f.mtimeMs, size: new TextEncoder().encode(f.md).byteLength, hasSupport: f.support !== null,
-    })),
+    listThinks: async (rebuild = false): Promise<ThinkFileHead[]> => {
+      state.listCalls.push({ rebuild });
+      if (rebuild) {
+        // 実ホストと同じ順（scanning → reading → saving）で進み具合を流す
+        const total = 4;
+        emitList({ phase: 'scanning', done: 0, total: 0 });
+        for (let done = 1; done <= total; done++) {
+          emitList({ phase: 'reading', done, total });
+          while (done === 2 && window.__ttLiteMockListHold === true) await sleep(20);
+          await sleep(5);
+        }
+        emitList({ phase: 'saving', done: total, total });
+      }
+      return [...state.files.entries()].map(([id, f]) => ({
+        id, head: headOf(f.md), mtimeMs: f.mtimeMs, size: new TextEncoder().encode(f.md).byteLength, hasSupport: f.support !== null,
+      }));
+    },
+    onListProgress: (handler) => {
+      listHandlers.push(handler);
+      return () => {
+        const i = listHandlers.indexOf(handler);
+        if (i >= 0) listHandlers.splice(i, 1);
+      };
+    },
     readThink: async (id): Promise<ThinkFileRaw | null> => {
       checkId(id);
       const f = state.files.get(id);

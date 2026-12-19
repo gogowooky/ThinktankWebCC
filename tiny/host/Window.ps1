@@ -3,6 +3,7 @@
 # WebView2 のウィンドウ表示と画面との橋渡し。C# はコンパイルしない（署名済みの WebView2/WinForms を読むだけ）。
 #
 # 重い処理のうち全文検索は裏の Runspace に逃がして画面を固めない（下の Start-TinySearch 以降）。
+# Think 一覧の取得（キャッシュ作成の進行度つき）も裏で動かす（HostList.ps1）。
 # AI CLI の実行・ログイン確認も裏の RunspacePool で動かし、出力はイベントで流す（HostCliJobs.ps1。UI スレッドは待たない）。
 # 一覧や保存は単一ファイルで速いので同じ UI スレッドで処理する。遅いディスクで大きなフォルダを開くと一瞬固まることがある。
 
@@ -41,12 +42,14 @@ function Start-TinyWindow([string]$webDir, [string]$dataDir, [string]$loaderDir,
 
   Initialize-TinySearch $hostDir
   Initialize-TinyCliJobs $hostDir
+  Initialize-TinyListJobs $hostDir
 
   $form.Bounds = Get-TinyBounds $dataDir
   $form.add_Load({ Initialize-TinyWebView })
   $form.add_FormClosing({ param($s, $e) OnTinyFormClosing $s $e })
   [System.Windows.Forms.Application]::Run($form)
 
+  Close-TinyListJobs
   Close-TinyCliJobs
   Close-TinySearch
 }
@@ -113,6 +116,8 @@ function OnTinyWebMessage($sender, $e) {
       return
     }
     'searchBodies' { Start-TinySearch $idObj $argMap; return }
+    # 一覧は裏で取得し、キャッシュ作成の進行度をイベントで流す（rebuild でキャッシュを作り直す）
+    'listThinks' { Start-TinyListJob $idObj $argMap; return }
     # AI CLI は裏の Runspace で動かし、画面を待たせない（応答は終了時、出力はイベントで流す）
     'cliLoginCheck' { Start-TinyCliLoginCheck $idObj $argMap; return }
     'cliRun' { Start-TinyCliRun $idObj $argMap; return }

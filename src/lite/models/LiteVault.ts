@@ -135,8 +135,8 @@ export class LiteVault {
     return this.info.kind === 'backup';
   }
 
-  async list(): Promise<LiteThinkMeta[]> {
-    return parseHeads(await this.host.listThinks());
+  async list(rebuild = false): Promise<LiteThinkMeta[]> {
+    return parseHeads(await this.host.listThinks(rebuild));
   }
 
   async load(id: string): Promise<LiteThinkDoc | null> {

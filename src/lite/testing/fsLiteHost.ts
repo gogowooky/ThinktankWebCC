@@ -76,6 +76,7 @@ export function createFsLiteHost(root: string, machineName = 'TESTPC'): LiteHost
     cliRun: async () => { throw new Error('テスト用ホストは AI CLI を実行しません'); },
     cliCancel: async () => false,
     onCliEvent: () => () => {},
+    onListProgress: () => () => {},
     writeThink: async (id, text, support) => {
       if (text !== null) atomicWrite(md(id), text);
       if (support !== null) atomicWrite(sup(id), support);

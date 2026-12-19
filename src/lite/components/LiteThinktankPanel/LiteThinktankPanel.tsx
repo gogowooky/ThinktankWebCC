@@ -5,18 +5,19 @@
  * 一覧の上には本体と同じ検索欄（ThinktankSearchBar：コンテンツで絞り込み＋種別ボタン）を置く。
  */
 import { useMemo } from 'react';
-import { FilePlus, List, RefreshCw, Settings, Terminal, Trash2, X } from 'lucide-react';
+import { DatabaseZap, FilePlus, List, RefreshCw, Settings, Terminal, Trash2, X } from 'lucide-react';
 import { PanelArea } from '../../../components/Layout/PanelArea';
 import { Splitter } from '../../../components/Layout/Splitter';
 import { ThinktankSearchBar } from '../../../components/ThinktankPanel/ThinktankSearchBar';
 import { CONTENT_TYPES, type ContentType } from '../../../types';
-import type { VaultInfo } from '../../host/hostTypes';
+import type { ListProgress, VaultInfo } from '../../host/hostTypes';
 import type { LiteThinkMeta } from '../../models/LiteVault';
 import { filterByTypes, LITE_SEARCH_LIMIT } from '../../models/liteSearch';
 import type { LiteContentSearch } from './useLiteContentSearch';
 import { LiteTabBar, LiteTabButton } from '../LiteLayout/LiteTabBar';
 import { LiteSettingsView } from './LiteSettingsView';
 import { LiteAiCliView, type AiCliApi } from './LiteAiCliView';
+import { LiteListProgress } from './LiteListProgress';
 import { LiteThoughtsList } from './LiteThoughtsList';
 import '../../../components/Layout/MenuRibbon.css';
 import '../../../components/ThinktankPanel/ThinktankPanel.css';
@@ -46,6 +47,10 @@ interface Props {
   onOpen(id: string): void;
   onNew(): void;
   onReload(): void;
+  /** キャッシュを捨てて全ファイルを読み直す */
+  onRebuild(): void;
+  /** 一覧のキャッシュを作っている間の進み具合（作っていなければ null） */
+  listProgress: ListProgress | null;
   onTrashOpen(): void;
   vault: VaultInfo | null;
   readOnly: boolean;
@@ -108,6 +113,10 @@ export function LiteThinktankPanel(props: Props) {
                   onClick={props.onReload} disabled={!vault}>
                   <RefreshCw size={14} className={props.loading ? 'spin' : undefined} />
                 </button>
+                <button className="menu-ribbon__btn menu-ribbon__btn--icon" data-tip="キャッシュを作り直す（全ファイルを読み直す）"
+                  aria-label="キャッシュを作り直す" onClick={props.onRebuild} disabled={!vault || props.loading}>
+                  <DatabaseZap size={14} />
+                </button>
                 <button className="menu-ribbon__btn menu-ribbon__btn--icon" data-tip="開いている Think を削除（trash へ移す）"
                   aria-label="開いている Think を削除" onClick={props.onTrashOpen} disabled={!openId || readOnly}>
                   <Trash2 size={14} />
@@ -115,6 +124,7 @@ export function LiteThinktankPanel(props: Props) {
                 <span className="menu-ribbon__spacer" />
                 <span className="menu-ribbon__label" aria-label="件数">{visible.length}/{items.length}</span>
               </div>
+              {props.listProgress && <LiteListProgress progress={props.listProgress} />}
               <div className="lite-search">
                 <input
                   className="lite-search__input"

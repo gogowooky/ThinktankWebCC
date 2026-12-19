@@ -74,6 +74,13 @@ export type CliJobEvent =
   | { event: 'cliOutput'; jobId: number; stream: 'stdout' | 'stderr'; text: string }
   | { event: 'cliDone'; jobId: number; exitCode: number | null; timedOut: boolean; canceled: boolean; error: string | null };
 
+/** 一覧のキャッシュを作る間にホストが流す進み具合。scanning は件数が未確定（total=0） */
+export interface ListProgress {
+  phase: 'scanning' | 'reading' | 'saving';
+  done: number;
+  total: number;
+}
+
 export interface LiteHost {
   /** 実際のホスト（WebView2）か、ブラウザで確かめるための見本か */
   readonly kind: 'webview2' | 'mock';
@@ -83,7 +90,12 @@ export interface LiteHost {
   saveSettings(text: string): Promise<void>;
   pickFolder(initial: string): Promise<string | null>;
   openVault(root: string, create?: boolean): Promise<VaultInfo>;
-  listThinks(): Promise<ThinkFileHead[]>;
+  /**
+   * 一覧を裏で作って返す。rebuild はキャッシュを捨てて全ファイルを読み直す。
+   * 作っている間の進み具合は onListProgress で届く
+   */
+  listThinks(rebuild?: boolean): Promise<ThinkFileHead[]>;
+  onListProgress(handler: (progress: ListProgress) => void): () => void;
   readThink(id: string): Promise<ThinkFileRaw | null>;
   /**
    * 本文（frontmatter を除く）に語があるかをホストで調べる（全文を画面へ送らないため）。
