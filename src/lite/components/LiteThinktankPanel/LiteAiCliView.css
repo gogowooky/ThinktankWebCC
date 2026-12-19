@@ -64,3 +64,37 @@
 .lite-aicli__error {
   color: #dc2626;
 }
+
+/* ログイン確認中は動きの少ない淡色 */
+.lite-aicli__badge[data-tone='pending'] {
+  opacity: 0.7;
+  font-style: italic;
+}
+
+.lite-aicli__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lite-aicli__run-state {
+  font-size: calc(11px * var(--tt-font-scale, 1));
+  color: var(--text-muted);
+}
+
+/* 実行結果。長い出力は枠の中でスクロールさせる */
+.lite-aicli__output {
+  align-self: stretch;
+  margin: 0;
+  padding: 6px 8px;
+  max-height: 180px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--text-primary);
+  font-size: calc(11px * var(--tt-font-scale, 1));
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

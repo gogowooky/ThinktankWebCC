@@ -5,7 +5,8 @@
  */
 import { isSafeThinkId, serializeMdRecord } from '../../../shared/vaultFormat';
 import { searchBodiesIn } from './bodySearch';
-import type { CliStatus, HostHello, LiteHost, ThinkFileHead, ThinkFileRaw, VaultInfo } from './hostTypes';
+import type { HostHello, LiteHost, ThinkFileHead, ThinkFileRaw, VaultInfo } from './hostTypes';
+import { createMockCli } from './mockCli';
 
 interface MockFile { md: string; support: string | null; mtimeMs: number }
 
@@ -18,6 +19,8 @@ export interface MockState {
   nextDroppedPaths: string[];
   settingsText: string | null;
   kind: VaultInfo['kind'];
+  /** cliRun で送られた依頼（テストから確かめる） */
+  cliRuns: { id: string; prompt: string }[];
 }
 
 declare global {
@@ -67,6 +70,7 @@ export function createMockHost(): LiteHost {
     nextDroppedPaths: [],
     settingsText: null,
     kind: 'local',
+    cliRuns: [],
   };
   const now = new Date().toISOString();
   for (const seed of window.__ttLiteMockSeed ?? sampleSeed()) {
@@ -108,13 +112,7 @@ export function createMockHost(): LiteHost {
       return f ? { md: f.md, support: f.support, mtimeMs: f.mtimeMs } : null;
     },
     searchBodies: async (terms) => searchBodiesIn([...state.files.entries()].map(([id, f]) => [id, f.md]), terms),
-    // ブラウザ確認用に、在/不在・ログイン状態のひと通りを見せる見本
-    cliStatus: async (): Promise<CliStatus[]> => [
-      { id: 'antigravity', installed: false, login: 'unknown' },
-      { id: 'codex', installed: true, login: 'logged-out' },
-      { id: 'claude', installed: true, login: 'logged-in' },
-      { id: 'gemini', installed: true, login: 'unknown' },
-    ],
+    ...createMockCli((run) => { state.cliRuns.push(run); }),
     writeThink: async (id, md, support) => {
       checkId(id);
       if (state.kind === 'backup') throw new Error('Markdownバックアップは簡易版では保存しません。');

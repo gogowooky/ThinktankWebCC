@@ -109,6 +109,10 @@ function Get-ArgStrOrNull($a, [string]$key) {
   if ($null -eq $a -or -not $a.ContainsKey($key) -or $null -eq $a[$key]) { return $null }
   return [Convert]::ToString($a[$key], [Globalization.CultureInfo]::InvariantCulture)
 }
+function Get-ArgInt($a, [string]$key) {
+  if ($null -eq $a -or -not $a.ContainsKey($key) -or $null -eq $a[$key]) { return $null }
+  try { return [int]$a[$key] } catch { return $null }
+}
 function Get-ArgBool($a, [string]$key) {
   return $null -ne $a -and $a.ContainsKey($key) -and ($a[$key] -is [bool]) -and $a[$key]
 }

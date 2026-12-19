@@ -308,7 +308,5 @@ export function useLiteController(host: LiteHost) {
     history, message, setMessage, info, fail, thinktankView, setThinktankView, filter, setFilter, editorRef,
     openVault, reloadList, openThink, save, thinkTagFor, createThink, trashOpen, closeThink,
     goBack, goForward, setViewMode, savePreviewFolding, pickFolder, flushEditor,
-    loadCliStatus: () => host.cliStatus(),
-    openExternal: (target: string) => { void host.openExternal(target); },
   };
 }

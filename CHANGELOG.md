@@ -2,6 +2,18 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.62 feat(tiny): AI CLI との連携を非同期の裏実行にし、CLI の呼び名とログイン判定を本体に合わせる
+
+- 日付: 2026-12-19
+
+- ホストに AI CLI の裏実行を追加（`HostCliJobs.ps1` / `HostCliWorker.ps1`）。RunspacePool で CLI プロセスを動かし、UI スレッドは待たない。依頼 `cliRun` はすぐ jobId を返し、出力は `cliOutput`、終了は `cliDone` のイベントで流す。`cliCancel` で孫プロセスごと止める（Windows は `taskkill /T`）。タイムアウト 10 分・出力 200 万字・同時 3 件の上限つき。
+- ログイン確認を、推測のファイル有無から、本体と同じ「CLI の確認コマンド」（`claude auth status` / `codex login status` / `agy models` / `nlm login --check`）に変更。CLI ごとに並列で走らせ、できた順に画面へ反映する（遅い CLI を待たない）。結果は 60 秒だけホスト側で覚える。
+- 訂正: Antigravity のコマンドは `agy`、Gemini Notebook は `nlm`（前版は `antigravity` と Gemini CLI を仮置きしていた）。ログイン URL は本体の値に揃えた。
+- 安全面: 起動できるのはホストの表にある CLI だけ。プロンプトは引数でなく標準入力（UTF-8）で渡し、CLI は空の専用フォルダ（`cli-sandbox`）で動かす。引数は表の固定値のみ。
+- 画面: AI CLI の各カードに「動作確認」（テスト送信）と「中止」、出力の逐次表示を追加。Antigravity の NDJSON は本体と同じ規則で最終応答だけを出す（`cliOutput.ts`、単体テスト付き）。
+- `LiteHost` に `cliLoginCheck` / `cliRun` / `cliCancel` / `onCliEvent` を追加（webview2・mock・fs の各ホスト）。`cliStatus` は在/不在だけを速く返す形に変更。
+- 検証: Linux の pwsh で偽 CLI を使い、並列確認・ストリーミング・日本語 stdin・中止・タイムアウト・拒否・同時上限を確認。e2e 30 件（AI CLI 5 件を追加）・単体 55 件 green。Windows 実機（`.cmd` 経由の起動、`taskkill /T`、実際の各 CLI）は未確認。
+
 ### v2.7.61 perf(tiny): Think 一覧をキャッシュ＋差分更新にして数千件でも速く開く
 
 - 日付: 2026-12-19

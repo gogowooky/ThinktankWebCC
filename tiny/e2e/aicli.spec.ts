@@ -1,0 +1,80 @@
+/**
+ * tiny/e2e/aicli.spec.ts
+ * Thinktank>AI CLI。在/不在はすぐ出て、ログイン状態は遅れて反映され（確認を待って固まらない）、
+ * 動作確認の実行は出力を少しずつ受けて出し、中止もできることを、見本のホストで確かめる。
+ */
+import { expect, test, type Page } from './fixture';
+
+const card = (page: Page, id: string) => page.locator(`section[data-cli="${id}"]`);
+const badge = (page: Page, id: string) => card(page, id).locator('.lite-aicli__badge');
+
+let consoleErrors: string[] = [];
+
+test.beforeEach(async ({ page }) => {
+  consoleErrors = [];
+  page.on('pageerror', (err) => consoleErrors.push(err.message));
+});
+
+test.afterEach(() => {
+  expect(consoleErrors).toEqual([]);
+});
+
+async function openAiCli(page: Page) {
+  await page.goto('index.html');
+  await page.getByLabel('ThinktankAiCli').click();
+  await expect(page.locator('.panel-title-row')).toHaveText('Thinktank>AI CLI');
+}
+
+test('4つの CLI を並べ、在/不在はすぐ、ログイン状態は遅れて反映する', async ({ page }) => {
+  await openAiCli(page);
+  // 在/不在はすぐ出る。確認が終わるまでの間、インストール済みの CLI は「確認中」
+  await expect(badge(page, 'antigravity')).toHaveText('未インストール');
+  await expect(badge(page, 'claude')).toHaveText('確認中…');
+  await expect(card(page, 'claude')).toContainText('ログイン状態を確認しています');
+  // 確認ができたものから反映される
+  await expect(badge(page, 'claude')).toHaveText('ログイン済み');
+  await expect(badge(page, 'codex')).toHaveText('未ログイン');
+  await expect(badge(page, 'geminiNotebook')).toHaveText('ログイン状態 不明');
+  await expect(card(page, 'geminiNotebook').getByRole('button', { name: '動作確認' })).toHaveCount(0);   // 実行できない CLI
+});
+
+test('ダウンロード／ログインのリンクは外部で開く', async ({ page }) => {
+  await openAiCli(page);
+  await card(page, 'antigravity').getByRole('button', { name: /ダウンロード/ }).click();
+  await expect(card(page, 'codex')).toContainText('codex login');
+  await expect(badge(page, 'codex')).toHaveText('未ログイン');
+  await card(page, 'codex').getByRole('button', { name: /ログイン/ }).click();
+  const opened = await page.evaluate(() => (window as unknown as { __ttLiteMock: { opened: string[] } }).__ttLiteMock.opened);
+  expect(opened).toEqual(['https://antigravity.google/', 'https://chatgpt.com/auth/login']);
+});
+
+test('動作確認は裏で実行して出力を少しずつ出し、完了を表示する', async ({ page }) => {
+  await openAiCli(page);
+  await expect(badge(page, 'claude')).toHaveText('ログイン済み');
+  await card(page, 'claude').getByRole('button', { name: '動作確認' }).click();
+  await expect(card(page, 'claude').getByLabel('Claude Code の実行状態')).toHaveText('完了');
+  const output = card(page, 'claude').getByLabel('Claude Code の出力');
+  await expect(output).toContainText('モック応答');
+  await expect(output).toContainText('おわり');
+  const runs = await page.evaluate(() => (window as unknown as { __ttLiteMock: { cliRuns: { id: string; prompt: string }[] } }).__ttLiteMock.cliRuns);
+  expect(runs).toEqual([{ id: 'claude', prompt: '「OK」とだけ返してください。' }]);
+  // 終わったらまた実行できる
+  await expect(card(page, 'claude').getByRole('button', { name: '動作確認' })).toBeEnabled();
+});
+
+test('実行中は中止でき、中止したと表示する', async ({ page }) => {
+  await page.addInitScript(() => { (window as unknown as { __ttLiteMockCliSlow: boolean }).__ttLiteMockCliSlow = true; });
+  await openAiCli(page);
+  await expect(badge(page, 'claude')).toHaveText('ログイン済み');
+  await card(page, 'claude').getByRole('button', { name: '動作確認' }).click();
+  await expect(card(page, 'claude').getByLabel('Claude Code の実行状態')).toHaveText('実行中…');
+  await card(page, 'claude').getByRole('button', { name: '中止' }).click();
+  await expect(card(page, 'claude').getByLabel('Claude Code の実行状態')).toHaveText('中止しました');
+  await expect(card(page, 'claude').getByRole('button', { name: '動作確認' })).toBeEnabled();
+});
+
+test('未ログインの CLI には動作確認を出さない', async ({ page }) => {
+  await openAiCli(page);
+  await expect(badge(page, 'codex')).toHaveText('未ログイン');
+  await expect(card(page, 'codex').getByRole('button', { name: '動作確認' })).toHaveCount(0);
+});

@@ -49,19 +49,30 @@ export interface ThinkFileRaw {
 /** ThinkID → 本文に見つかった語の添字 */
 export type BodySearchHits = Record<string, number[]>;
 
-/**
- * ローカルにインストールされた AI CLI の状態。
- * installed: PATH 上にコマンドがあるか。
- * login: 既知の認証ファイルの有無から見た状態。認証の調べ方が分からない CLI は 'unknown'。
- */
+/** AI CLI のログイン状態。確認コマンドが時間切れ・起動失敗のときは 'unknown'。 */
 export type CliLoginState = 'unknown' | 'logged-in' | 'logged-out';
 
+/**
+ * ローカルの AI CLI の在/不在。PATH を見るだけで速い（CLI は起動しない）。
+ * ログイン状態は確認コマンドを走らせるので遅く、cliLoginCheck で別に（非同期に）調べる。
+ */
 export interface CliStatus {
   /** aiCliDefs.ts の定義と突き合わせる識別子（例: 'claude'） */
   id: string;
   installed: boolean;
+  /** tiny から実行（cliRun）できるか。状態表示だけの CLI（Gemini Notebook）は false */
+  runnable: boolean;
+}
+
+export interface CliLogin {
+  id: string;
   login: CliLoginState;
 }
+
+/** 実行中の CLI からホストが流すイベント。画面の操作とは非同期に届く */
+export type CliJobEvent =
+  | { event: 'cliOutput'; jobId: number; stream: 'stdout' | 'stderr'; text: string }
+  | { event: 'cliDone'; jobId: number; exitCode: number | null; timedOut: boolean; canceled: boolean; error: string | null };
 
 export interface LiteHost {
   /** 実際のホスト（WebView2）か、ブラウザで確かめるための見本か */
@@ -79,8 +90,16 @@ export interface LiteHost {
    * 返すのは「どれかの語が本文にあった Think の ID → 本文にあった語の添字（terms の番号）」。
    */
   searchBodies(terms: readonly string[]): Promise<BodySearchHits>;
-  /** ローカルの各 AI CLI の在/不在とログイン状態を調べる（CLI 本体は起動しない） */
+  /** ローカルの各 AI CLI の在/不在を調べる（CLI は起動しない） */
   cliStatus(): Promise<CliStatus[]>;
+  /** その CLI のログイン状態を、確認コマンドを裏で走らせて調べる（数秒かかることがある）。force でホストの短期キャッシュを使わない */
+  cliLoginCheck(id: string, force?: boolean): Promise<CliLogin>;
+  /** プロンプトを標準入力で渡して CLI を裏で実行する。すぐ jobId を返し、出力と終了は onCliEvent で届く */
+  cliRun(id: string, prompt: string): Promise<{ jobId: number }>;
+  /** 実行中のジョブを止める（終了は cliDone で届く）。そのジョブが無ければ false */
+  cliCancel(jobId: number): Promise<boolean>;
+  /** cliRun のジョブのイベントを受け取る。戻り値で登録を外す */
+  onCliEvent(handler: (event: CliJobEvent) => void): () => void;
   /** md / support が null のときはそのファイルに触れない */
   writeThink(id: string, md: string | null, support: string | null): Promise<{ mtimeMs: number }>;
   trashThink(id: string): Promise<void>;

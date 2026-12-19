@@ -3,7 +3,9 @@
  * WebView2 のメッセージ（window.chrome.webview）でホスト（lite/host/LiteHost.cs）に依頼する。
  * 依頼ごとに id を付け、同じ id の応答で Promise を解決する。
  */
-import type { BodySearchHits, CliStatus, HostHello, LiteHost, ThinkFileHead, ThinkFileRaw, VaultInfo } from './hostTypes';
+import type {
+  BodySearchHits, CliJobEvent, CliLogin, CliStatus, HostHello, LiteHost, ThinkFileHead, ThinkFileRaw, VaultInfo,
+} from './hostTypes';
 
 interface WebViewMessageEvent { data: unknown }
 
@@ -35,10 +37,15 @@ function isEvent(data: unknown): data is HostEvent {
   return typeof data === 'object' && data !== null && typeof (data as HostEvent).event === 'string';
 }
 
+function isCliJobEvent(data: HostEvent): data is CliJobEvent {
+  return (data.event === 'cliOutput' || data.event === 'cliDone') && typeof (data as { jobId?: unknown }).jobId === 'number';
+}
+
 export function createWebView2Host(bridge: WebViewBridge): LiteHost {
   let nextId = 1;
   const pending = new Map<number, { resolve: (value: unknown) => void; reject: (err: Error) => void }>();
   const beforeCloseHandlers: (() => void)[] = [];
+  const cliHandlers: ((event: CliJobEvent) => void)[] = [];
 
   bridge.addEventListener('message', (event) => {
     const data = event.data;
@@ -50,6 +57,8 @@ export function createWebView2Host(bridge: WebViewBridge): LiteHost {
       else waiter.reject(new Error(data.error ?? 'ホストでエラーが起きました'));
     } else if (isEvent(data) && data.event === 'beforeClose') {
       for (const handler of beforeCloseHandlers) handler();
+    } else if (isEvent(data) && isCliJobEvent(data)) {
+      for (const handler of [...cliHandlers]) handler(data);
     }
   });
 
@@ -75,6 +84,16 @@ export function createWebView2Host(bridge: WebViewBridge): LiteHost {
     readThink: (id) => call<ThinkFileRaw | null>('readThink', { id }),
     searchBodies: (terms) => call<BodySearchHits>('searchBodies', { terms }),
     cliStatus: () => call<CliStatus[]>('cliStatus'),
+    cliLoginCheck: (id, force = false) => call<CliLogin>('cliLoginCheck', { id, force }),
+    cliRun: (id, prompt) => call<{ jobId: number }>('cliRun', { id, prompt }),
+    cliCancel: (jobId) => call<boolean>('cliCancel', { jobId }),
+    onCliEvent: (handler) => {
+      cliHandlers.push(handler);
+      return () => {
+        const i = cliHandlers.indexOf(handler);
+        if (i >= 0) cliHandlers.splice(i, 1);
+      };
+    },
     writeThink: (id, md, support) => call<{ mtimeMs: number }>('writeThink', { id, md, support }),
     trashThink: (id) => call<void>('trashThink', { id }),
     stashThink: (id, reason) => call<boolean>('stashThink', { id, reason }),

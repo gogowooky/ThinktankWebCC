@@ -16,9 +16,8 @@ import { filterByTypes, LITE_SEARCH_LIMIT } from '../../models/liteSearch';
 import type { LiteContentSearch } from './useLiteContentSearch';
 import { LiteTabBar, LiteTabButton } from '../LiteLayout/LiteTabBar';
 import { LiteSettingsView } from './LiteSettingsView';
-import { LiteAiCliView } from './LiteAiCliView';
+import { LiteAiCliView, type AiCliApi } from './LiteAiCliView';
 import { LiteThoughtsList } from './LiteThoughtsList';
-import type { CliStatus } from '../../host/hostTypes';
 import '../../../components/Layout/MenuRibbon.css';
 import '../../../components/ThinktankPanel/ThinktankPanel.css';
 import '../../../components/ThinktankPanel/ThinktankArea.css';
@@ -53,8 +52,8 @@ interface Props {
   recentRoots: readonly string[];
   onPickFolder(): void;
   onOpenRoot(root: string, create: boolean): void;
-  onLoadCliStatus(): Promise<CliStatus[]>;
-  onOpenExternal(target: string): void;
+  /** AI CLI の状態・実行（ホストが裏で動かす）。LiteHost をそのまま渡す */
+  cliApi: AiCliApi;
 }
 
 const VIEW_NAMES: Record<LiteThinktankView, string> = { list: 'Think一覧', folder: '設定', aicli: 'AI CLI' };
@@ -153,7 +152,7 @@ export function LiteThinktankPanel(props: Props) {
             </>
           ) : view === 'aicli' ? (
             <div className="thinktank-area__body">
-              <LiteAiCliView onLoadStatus={props.onLoadCliStatus} onOpenExternal={props.onOpenExternal} />
+              <LiteAiCliView api={props.cliApi} />
             </div>
           ) : (
             <div className="thinktank-area__body">

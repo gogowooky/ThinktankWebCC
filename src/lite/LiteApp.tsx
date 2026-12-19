@@ -102,8 +102,7 @@ export function LiteApp({ host }: { host: LiteHost }) {
           recentRoots={c.settings.recentRoots}
           onPickFolder={() => { void c.pickFolder(); }}
           onOpenRoot={(root, create) => { void c.openVault(root, create); }}
-          onLoadCliStatus={c.loadCliStatus}
-          onOpenExternal={c.openExternal}
+          cliApi={host}
         />
         <LiteWorkingPanel
           doc={c.doc}

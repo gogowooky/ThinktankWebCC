@@ -72,6 +72,10 @@ export function createFsLiteHost(root: string, machineName = 'TESTPC'): LiteHost
       .filter((f) => f.endsWith('.md') && SAFE_ID_RE.test(f.slice(0, -3)))
       .map((f): [string, string] => [f.slice(0, -3), fs.readFileSync(join(thinksDir, f), 'utf8')]), terms),
     cliStatus: async () => [],
+    cliLoginCheck: async (id) => ({ id, login: 'unknown' }),
+    cliRun: async () => { throw new Error('テスト用ホストは AI CLI を実行しません'); },
+    cliCancel: async () => false,
+    onCliEvent: () => () => {},
     writeThink: async (id, text, support) => {
       if (text !== null) atomicWrite(md(id), text);
       if (support !== null) atomicWrite(sup(id), support);
