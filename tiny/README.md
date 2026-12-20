@@ -22,6 +22,20 @@ tiny/host/VaultSearch.ps1    全文検索。Select-String 版と、本文を覚�
 tiny/e2e/                    画面の自動テスト（Playwright、メモリ上の見本ホストで動かす）
 ```
 
+## 開発フォルダから直接起動する（zip を作らない）
+
+```
+npm run tiny:run              開発サーバー（vite）の画面を、本物の PowerShell ホストで表示する（画面は保存すると自動で差し替わる）
+npm run tiny:run -- --dist    画面だけビルドして（release-tiny/ThinktankTiny/web）、同じ開発フォルダのホストで起動する
+npm run tiny:dev              ブラウザで画面だけ確かめる（ホストはメモリ上の見本。Windows 以外でも可）
+```
+
+- ホストは `tiny/host/*.ps1` をそのまま読むので、ps1 を直したら Tiny の窓を閉じて `npm run tiny:run` をやり直すだけです。
+- 初回だけ WebView2 SDK（`release-tiny/ThinktankTiny/lib`）が要るので、無ければ一度だけ `tiny:build` を走らせます。
+- `tiny\ThinktankTiny.cmd` を直接ダブルクリックしても、開発フォルダのホストで起動します（画面は直前の `tiny:build` か `--dist` の web を使う）。
+- 開発サーバーを使うとき、ホストは `-DevUrl http://localhost:5174/` を受け取ります。`localhost` / `127.0.0.1` 以外は受け付けず、
+  画面の出どころ以外へは移らず、その出どころ以外からの依頼も受けません（配布時の仮想ホストと同じ扱い）。
+
 ## リリースの作り方
 
 ```

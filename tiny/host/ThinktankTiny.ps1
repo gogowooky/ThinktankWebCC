@@ -10,7 +10,11 @@
   Windows PowerShell 5.1 で動かす。PowerShell 7 から起動したときは Windows PowerShell で起動し直す。
 #>
 [CmdletBinding()]
-param([switch]$Rebuild)   # 互換のため受けるが、tiny はコンパイルしないので何もしない
+param(
+  [switch]$Rebuild,   # 互換のため受けるが、tiny はコンパイルしないので何もしない
+  # 開発用: 配布フォルダの web\ の代わりに、この開発サーバーの画面を表示する（npm run tiny:run が付ける）。localhost だけ受け付ける
+  [string]$DevUrl = ''
+)
 
 # .NET 型の呼び出し（[IO.Path]::… / [Threading.Thread]::… / Add-Type / New-Object）は、この後ずっと使う。
 # 制約言語モード（Smart App Control / WDAC / AppLocker）ではそれらが禁止され、try/catch に入る前に無言で落ちる。
@@ -65,6 +69,7 @@ $isSta = [System.Threading.Thread]::CurrentThread.GetApartmentState() -eq [Syste
 if ($isCore -or -not $isSta) {
   $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
   $argList = @('-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-File', ('"{0}"' -f $MyInvocation.MyCommand.Path))
+  if ($DevUrl) { $argList += @('-DevUrl', $DevUrl) }
   Start-Process -FilePath $ps -ArgumentList $argList -WindowStyle Hidden
   return
 }
@@ -90,7 +95,10 @@ function Copy-TinyLib([string]$from, [string]$to) {
 }
 
 try {
-  if (-not (Test-Path -LiteralPath (Join-Path $webDir 'index.html') -PathType Leaf)) {
+  if ($DevUrl -and $DevUrl -notmatch '^http://(localhost|127\.0\.0\.1)(:\d+)?(/\S*)?$') {
+    throw "-DevUrl は http://localhost:ポート/ の形だけ使えます: $DevUrl"
+  }
+  if (-not $DevUrl -and -not (Test-Path -LiteralPath (Join-Path $webDir 'index.html') -PathType Leaf)) {
     throw "画面のファイルがありません: $webDir\index.html。$repoRoot で npm run tiny:build を実行してください。"
   }
   $coreDll = Join-Path $libDir 'Microsoft.Web.WebView2.Core.dll'
@@ -123,7 +131,7 @@ try {
 
   $versionFile = Join-Path $pkgRoot 'version.txt'
   $version = if (Test-Path $versionFile) { (Get-Content -LiteralPath $versionFile -Raw).Trim() } else { 'tiny-dev' }
-  Start-TinyWindow $webDir $dataDir $loaderDir $version $here
+  Start-TinyWindow $webDir $dataDir $loaderDir $version $here $DevUrl
 } catch {
   $detail = $_ | Out-String
   New-Item -ItemType Directory -Force -Path $dataDir | Out-Null

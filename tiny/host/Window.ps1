@@ -13,7 +13,9 @@ Set-StrictMode -Version Latest
 $script:TinyHostName = 'thinktank-tiny.example'
 $script:Tiny = $null
 
-function Start-TinyWindow([string]$webDir, [string]$dataDir, [string]$loaderDir, [string]$version, [string]$hostDir) {
+# $devUrl は開発用（npm run tiny:run）。配布フォルダの web\ の代わりに、開発サーバー（http://localhost:…/）を表示する。
+# 画面を直すたびにビルドし直さずに済む（保存すると画面が差し替わる）。localhost 以外は ThinktankTiny.ps1 が受け付けない。
+function Start-TinyWindow([string]$webDir, [string]$dataDir, [string]$loaderDir, [string]$version, [string]$hostDir, [string]$devUrl = '') {
   [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::SetLoaderDllFolderPath($loaderDir)
   [System.Windows.Forms.Application]::EnableVisualStyles()
 
@@ -38,6 +40,9 @@ function Start-TinyWindow([string]$webDir, [string]$dataDir, [string]$loaderDir,
     Web = $web; Core = $null; Form = $form; Bridge = (New-Bridge $dataDir $version)
     Ser = $ser; WebDir = $webDir; DataDir = $dataDir
     PageReady = $false; AllowClose = $false
+    # 画面の出どころ（配布時は仮想ホスト、開発時は開発サーバー）。この出どころ以外へは移らず、依頼も受けない
+    Origin = if ($devUrl) { ([Uri]$devUrl).GetLeftPart([UriPartial]::Authority) + '/' } else { 'https://' + $script:TinyHostName + '/' }
+    StartUrl = if ($devUrl) { $devUrl } else { 'https://' + $script:TinyHostName + '/index.html' }
   }
 
   Initialize-TinySearch $hostDir
@@ -73,7 +78,9 @@ function OnTinyCoreReady($sender, $e) {
   $core = $script:Tiny.Web.CoreWebView2
   $script:Tiny.Core = $core
   $hostName = $script:TinyHostName
-  $core.SetVirtualHostNameToFolderMapping($hostName, $script:Tiny.WebDir, [Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind]::Deny)
+  if ($script:Tiny.Origin -eq ('https://' + $hostName + '/')) {
+    $core.SetVirtualHostNameToFolderMapping($hostName, $script:Tiny.WebDir, [Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind]::Deny)
+  }
   $core.Settings.IsStatusBarEnabled = $false
   $core.Settings.IsZoomControlEnabled = $true
   # F5 の再読み込みで編集中の内容を失わないよう、ブラウザのショートカットは切る（Ctrl+S 等は画面側で扱う）
@@ -83,11 +90,11 @@ function OnTinyCoreReady($sender, $e) {
   $core.add_NavigationStarting({
     param($s, $e)
     # 画面の中でリンクを踏んでも別サイトへ移らない（編集中の画面を失わない）
-    if ($e.Uri.StartsWith('https://' + $script:TinyHostName + '/', [StringComparison]::OrdinalIgnoreCase)) { return }
+    if ($e.Uri.StartsWith($script:Tiny.Origin, [StringComparison]::OrdinalIgnoreCase)) { return }
     $e.Cancel = $true
     Open-TinyExternalSafe $e.Uri
   })
-  $core.Navigate('https://' + $script:TinyHostName + '/index.html')
+  $core.Navigate($script:Tiny.StartUrl)
 }
 
 function Open-TinyExternalSafe([string]$uri) {
@@ -95,7 +102,7 @@ function Open-TinyExternalSafe([string]$uri) {
 }
 
 function OnTinyWebMessage($sender, $e) {
-  if (-not $e.Source.Equals('https://' + $script:TinyHostName + '/index.html', [StringComparison]::OrdinalIgnoreCase)) { return }
+  if (-not $e.Source.StartsWith($script:Tiny.Origin, [StringComparison]::OrdinalIgnoreCase)) { return }
   try { $msg = $script:Tiny.Ser.DeserializeObject($e.WebMessageAsJson) } catch { return }
   if ($null -eq $msg) { return }
 
