@@ -1,7 +1,7 @@
 {
   "name": "thinktank",
   "private": true,
-  "version": "2.7.64",
+  "version": "2.7.65",
   "type": "module",
   "scripts": {
     "build:electron-shared": "node scripts/build-electron-shared.mjs",

@@ -7,6 +7,8 @@ import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, FolderOpen } from 'lucide-react';
 import type { VaultInfo, VaultKind } from '../../host/hostTypes';
 import '../../../components/ThinktankPanel/ThinktankSettingsView.css';
+import '../../liteLinks.css';
+import './LiteSettingsCommon.css';
 
 const KIND_NOTES: Record<VaultKind, string> = {
   local: '本体のローカル運用の ThinkファイルFolder です。閲覧・編集できます。',
@@ -35,7 +37,7 @@ export function LiteSettingsView({ vault, recentRoots, onPickFolder, onOpenRoot 
           <h2 className="tt-settings-section__title">ThinkファイルFolder</h2>
         </div>
         {isFolderOpen && (
-          <>
+          <div className="lite-settings-body">
             <p className="tt-settings-section__desc">
               開く ThinkファイルFolder を選びます。本体のローカル運用の thinks/ を持つフォルダか、.md の入ったフォルダを指定します。
             </p>
@@ -57,9 +59,9 @@ export function LiteSettingsView({ vault, recentRoots, onPickFolder, onOpenRoot 
               </button>
             </div>
 
-            <div className="lite-folder__row">
-              <button className="lite-button" onClick={() => onOpenRoot(path.trim(), false)} disabled={!path.trim()}>開く</button>
-              <button className="lite-button" onClick={() => onOpenRoot(path.trim(), true)} disabled={!path.trim()}
+            <div className="lite-links-row">
+              <button className="lite-link" onClick={() => onOpenRoot(path.trim(), false)} disabled={!path.trim()}>開く</button>
+              <button className="lite-link" onClick={() => onOpenRoot(path.trim(), true)} disabled={!path.trim()}
                 data-tip="空のフォルダに thinks/ trash/ system/ を作り、本体のローカル運用と同じ構成にします">新規作成</button>
             </div>
 
@@ -76,13 +78,13 @@ export function LiteSettingsView({ vault, recentRoots, onPickFolder, onOpenRoot 
                 <ul className="lite-folder__recent">
                   {recentRoots.map((root) => (
                     <li key={root}>
-                      <button className="lite-folder__recent-btn" onClick={() => onOpenRoot(root, false)}>{root}</button>
+                      <button className="lite-link lite-link--url lite-folder__recent-btn" onClick={() => onOpenRoot(root, false)}>{root}</button>
                     </li>
                   ))}
                 </ul>
               </>
             )}
-          </>
+          </div>
         )}
       </section>
     </div>

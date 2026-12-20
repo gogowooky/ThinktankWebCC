@@ -1,0 +1,21 @@
+/* liteTooltip.css
+   useTooltipFit.ts が付ける data 属性に応じて、ツールチップの位置を決める（本体の index.css の定義を上書きできる詳細度）。 */
+
+[data-tip][data-tip-fit]::after {
+  width: max-content;
+  max-width: var(--tip-max, none);
+  white-space: normal;
+  text-align: left;
+  line-height: 1.4;
+  bottom: auto;
+  top: auto;
+  left: auto;
+  right: auto;
+  transform: none;
+}
+
+[data-tip][data-tip-fit][data-tip-h='center']::after { left: 50%; transform: translateX(-50%); }
+[data-tip][data-tip-fit][data-tip-h='start']::after { left: 0; }
+[data-tip][data-tip-fit][data-tip-h='end']::after { right: 0; }
+[data-tip][data-tip-fit][data-tip-v='above']::after { bottom: calc(100% + 8px); }
+[data-tip][data-tip-fit][data-tip-v='below']::after { top: calc(100% + 8px); }

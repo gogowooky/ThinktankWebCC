@@ -35,34 +35,6 @@
   opacity: 0.7;
 }
 
-.lite-aicli__body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  align-items: flex-start;
-}
-
-/* ダウンロード／ログイン／動作確認／ログ消去／中止は「リンク文字」。枠なしの文字リンクにする */
-.lite-aicli__link {
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--accent-color, #1a73e8);
-  font-size: calc(12px * var(--tt-font-scale, 1));
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-
-.lite-aicli__link:hover {
-  opacity: 0.8;
-}
-
-.lite-aicli__link:disabled {
-  opacity: 0.5;
-  cursor: default;
-  text-decoration: none;
-}
 
 .lite-aicli__error {
   color: #dc2626;
@@ -72,12 +44,6 @@
 .lite-aicli__badge[data-tone='pending'] {
   opacity: 0.7;
   font-style: italic;
-}
-
-.lite-aicli__actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .lite-aicli__run-state {
@@ -95,9 +61,14 @@
   border: 1px solid var(--border);
   border-radius: 4px;
   background: rgba(0, 0, 0, 0.06);
-  color: var(--text-primary);
+  color: var(--lite-text-color);
   font-size: calc(11px * var(--tt-font-scale, 1));
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* カードどうしの間隔は、節の中の行間（6px）より少し空けて、CLI ごとのまとまりを見せる */
+.lite-aicli__cards {
+  gap: 14px;
 }

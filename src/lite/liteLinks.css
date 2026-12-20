@@ -1,0 +1,38 @@
+/* liteLinks.css
+   簡易版のリンク（枠なしの文字）。ルール:
+   - アクションを起こすリンク（動作確認・開く・新規作成・ログ消去・中止）= 地の文字色＋下線（.lite-link）
+   - URL や path を指すリンク（ダウンロード・ログイン・最近開いたフォルダ）= URL 用の文字色＋下線（.lite-link--url）
+   URL 用の色は編集欄の URL と同じ TextEditor.Url.Style の色（LiteApp が --lite-url-color に入れる。既定 #0000ff）。 */
+
+/* 明るいパネルの地に合う、地の文字色（本体の AI モデル欄の入力と同じ計算） */
+:root {
+  --lite-text-color: color-mix(in srgb, var(--thinktank-base, #1d618f) 30%, #16161f);
+}
+
+.lite-link {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--lite-text-color);
+  font: inherit;
+  font-size: calc(12px * var(--tt-font-scale, 1));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.lite-link--url {
+  color: var(--lite-url-color, #0000ff);
+}
+
+.lite-link:hover:not(:disabled) {
+  opacity: 0.75;
+}
+
+.lite-link:disabled {
+  opacity: 0.45;
+  cursor: default;
+  text-decoration: none;
+}

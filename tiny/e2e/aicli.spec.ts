@@ -30,9 +30,10 @@ test('4つの CLI を並べ、在/不在はすぐ、ログイン状態は遅れ�
   // 在/不在はすぐ出る。確認が終わるまでの間、インストール済みの CLI は「確認中」
   await expect(badge(page, 'antigravity')).toHaveText('未インストール');
   await expect(badge(page, 'claude')).toHaveText('確認中…');
-  await expect(card(page, 'claude')).toContainText('ログイン状態を確認しています');
   // 確認ができたものから反映される
   await expect(badge(page, 'claude')).toHaveText('ログイン済み');
+  // バッジで分かるので、ログイン済み・確認中の本文は出さない
+  await expect(card(page, 'claude')).not.toContainText('ログイン済みです');
   await expect(badge(page, 'codex')).toHaveText('未ログイン');
   await expect(badge(page, 'geminiNotebook')).toHaveText('ログイン状態 不明');
   await expect(card(page, 'geminiNotebook').getByRole('button', { name: '動作確認' })).toHaveCount(0);   // 実行できない CLI
@@ -99,4 +100,35 @@ test('未ログインの CLI には動作確認を出さない', async ({ page }
   await openAiCli(page);
   await expect(badge(page, 'codex')).toHaveText('未ログイン');
   await expect(card(page, 'codex').getByRole('button', { name: '動作確認' })).toHaveCount(0);
+});
+
+test('リンクの色: アクションは地の文字色、URL を開くものは URL 色（どちらも下線）', async ({ page }) => {
+  await openAiCli(page);
+  await expect(badge(page, 'claude')).toHaveText('ログイン済み');
+  const style = (loc: ReturnType<typeof card>) => loc.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { color: cs.color, underline: cs.textDecorationLine };
+  });
+  const action = await style(card(page, 'claude').getByRole('button', { name: '動作確認' }));
+  const url = await style(card(page, 'antigravity').getByRole('button', { name: /ダウンロード/ }));
+  expect(action.underline).toBe('underline');
+  expect(url.underline).toBe('underline');
+  expect(url.color).toBe('rgb(0, 0, 255)');
+  expect(action.color).not.toBe(url.color);
+});
+
+test('右端・上端のアイコンのツールチップは、パネルの内側に収まる位置で出す', async ({ page }) => {
+  await openAiCli(page);
+  const refresh = page.getByRole('button', { name: '状態を調べ直す' });
+  await refresh.hover();
+  // 右端のアイコンなので中央寄せにせず右揃え、スクロール枠の上端なので下に出す
+  await expect(refresh).toHaveAttribute('data-tip-h', 'end');
+  await expect(refresh).toHaveAttribute('data-tip-v', 'below');
+  const tip = await refresh.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const w = parseFloat(getComputedStyle(el, '::after').width) + 14;
+    const area = el.closest('.panel-area')?.getBoundingClientRect();
+    return { left: r.right - w, areaLeft: area?.left ?? 0 };
+  });
+  expect(tip.left).toBeGreaterThanOrEqual(tip.areaLeft);
 });

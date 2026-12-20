@@ -18,9 +18,11 @@ import { useLiteBindingMemo } from './hooks/useLiteBindingMemo';
 import { COLOR_BINDING_MEMO_TITLE, colorStoreOfMemo } from './services/liteColorBinding';
 import { addHighlighterGroup } from './services/liteHighlighter';
 import { useLiteCursorOpen } from './useLiteCursorOpen';
+import { useTooltipFit } from './hooks/useTooltipFit';
 import type { ContentType } from '../types';
 import '../components/Layout/AppLayout.css';
 import './LiteApp.css';
+import './liteTooltip.css';
 
 // 本体と同じパネルの色（docs/DefaultColor.md の <Panel>.Theme）を :root に入れる（色のメモを読んだら入れ直す）
 applyPanelThemeCss(undefined);
@@ -31,6 +33,12 @@ export function LiteApp({ host }: { host: LiteHost }) {
   const colorMemo = useLiteBindingMemo(c.vault, c.metas, COLOR_BINDING_MEMO_TITLE);
   const colorStore = useMemo(() => colorStoreOfMemo(colorMemo), [colorMemo]);
   useEffect(() => { applyPanelThemeCss(colorStore); }, [colorStore]);
+  // URL／path のリンク色は、編集欄の URL と同じ色（TextEditor.Url.Style）にそろえる
+  useEffect(() => {
+    const color = colorStore?.['TextEditor.Url.Style']?.Color;
+    document.documentElement.style.setProperty('--lite-url-color', color && color !== 'undefined' ? color : '#0000ff');
+  }, [colorStore]);
+  useTooltipFit();
   const baseSettings = useMemo(() => buildLiteEditorSettings(colorStore), [colorStore]);
   const { editorOptions, highlighter } = c.settings;
   const editorSettings = useMemo(() => ({

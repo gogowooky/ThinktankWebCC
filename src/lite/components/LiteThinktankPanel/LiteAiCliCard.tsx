@@ -55,31 +55,30 @@ export function LiteAiCliCard({ def, status, login, run, onOpenExternal, onRun, 
         <h2 className="tt-settings-section__title">{def.name}</h2>
         <span className="lite-aicli__badge" data-tone={badge.tone}>{badge.text}</span>
       </div>
-      <div className="lite-aicli__body">
+      <div className="lite-settings-body">
         {!installed && (
           <>
             <p className="tt-settings-section__desc">インストールされていません。</p>
-            <button className="lite-aicli__link" onClick={() => onOpenExternal(def.downloadUrl)}>ダウンロード ↗</button>
+            <button className="lite-link lite-link--url" onClick={() => onOpenExternal(def.downloadUrl)}>ダウンロード ↗</button>
           </>
         )}
-        {installed && loginView === 'checking' && <p className="tt-settings-section__desc">ログイン状態を確認しています…</p>}
-        {installed && loginView === 'logged-in' && <p className="tt-settings-section__desc">ログイン済みです。</p>}
+        {/* 確認中・ログイン済みは、見出しのバッジで分かるので本文は出さない（高さを縮める） */}
         {installed && (loginView === 'logged-out' || loginView === 'unknown') && (
           <>
             <p className="tt-settings-section__desc">{def.loginHint}</p>
             {def.loginUrl && (
-              <button className="lite-aicli__link" onClick={() => onOpenExternal(def.loginUrl as string)}>ログイン ↗</button>
+              <button className="lite-link lite-link--url" onClick={() => onOpenExternal(def.loginUrl as string)}>ログイン ↗</button>
             )}
           </>
         )}
         {canRun && (
-          <div className="lite-aicli__actions">
+          <div className="lite-links-row">
             {/* 実行中は「中止」、ログが出ている間は「ログ消去」、それ以外は「動作確認」（どれも枠なしのリンク） */}
             {busy
-              ? <button className="lite-aicli__link" onClick={onCancel} disabled={run?.phase === 'starting'}>中止</button>
+              ? <button className="lite-link" onClick={onCancel} disabled={run?.phase === 'starting'}>中止</button>
               : run
-                ? <button className="lite-aicli__link" onClick={onClear} data-tip="この実行結果のログを消します">ログ消去</button>
-                : <button className="lite-aicli__link" onClick={onRun} data-tip={`「${def.smokePrompt}」を送って、裏で実行できるか確かめます`}>動作確認</button>}
+                ? <button className="lite-link" onClick={onClear} data-tip="この実行結果のログを消します">ログ消去</button>
+                : <button className="lite-link" onClick={onRun} data-tip={`「${def.smokePrompt}」を送って、裏で実行できるか確かめます`}>動作確認</button>}
             {run && <span className="lite-aicli__run-state" aria-label={`${def.name} の実行状態`}>{runSummary(run)}</span>}
           </div>
         )}

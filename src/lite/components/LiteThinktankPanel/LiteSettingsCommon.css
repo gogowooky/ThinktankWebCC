@@ -1,0 +1,31 @@
+/* LiteSettingsCommon.css
+   「設定」と「AI CLI」の2つの画面で、節の中身の並べ方（行間・余白）と、明るいパネルでの入力・出力の文字色をそろえる。 */
+
+/* リンクを横に並べる行（設定の「開く／新規作成」、AI CLI の「動作確認／ログ消去」） */
+.lite-links-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+/* 設定と AI CLI の節の中身の並べ方（行間・余白）をそろえる共通の枠 */
+.lite-settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* 共通の .tt-settings-input は暗い地色向けの淡い文字なので、明るいパネルでも読める色にする */
+.lite-settings-body .tt-settings-input {
+  color: var(--lite-text-color);
+  background: var(--thinktank-content-bg, #ffffff);
+  border: 1px solid var(--thinktank-border);
+}
+
+/* 見出しの右のアイコンは、見出しの高さを広げないよう詰める（設定の見出しと同じ高さにする） */
+.tt-settings-section__header .tt-settings-icon-btn {
+  width: 22px;
+  height: 18px;
+  padding: 0;
+}
