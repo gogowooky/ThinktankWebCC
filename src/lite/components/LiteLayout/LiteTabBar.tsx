@@ -9,24 +9,26 @@ import '../../../components/Layout/VerticalTabBar.css';
 import '../../../components/ThinktankPanel/ThinktankTabBar.css';
 
 interface Props {
-  panelId: 'thinktank' | 'working';
+  panelId: 'thinktank' | 'working' | 'seeds' | 'harvest';
   isOpen?: boolean;
-  onToggle?: () => void;
+  onToggle?: (step: boolean) => void;
   children?: ReactNode;
   bottomLabel?: string;
 }
 
 export function LiteTabBar({ panelId, isOpen, onToggle, children, bottomLabel }: Props) {
+  const right = panelId === 'harvest';
   return (
-    <div className={`vertical-tab-bar vertical-tab-bar--${panelId}`} data-panel={panelId} data-side="left">
+    <div className={`vertical-tab-bar vertical-tab-bar--${panelId}`} data-panel={panelId} data-side={right ? 'right' : 'left'}>
       {onToggle && (
         <button
           className="vertical-tab-bar__toggle"
-          onClick={onToggle}
-          data-tip={isOpen ? 'エリアを閉じる' : 'エリアを開く'}
+          onClick={e => onToggle(e.shiftKey)}
+          data-tip={isOpen ? 'エリアを閉じる（Shift+クリックで段階的に閉じる）' : 'エリアを開く'}
+          aria-expanded={isOpen}
           aria-label={isOpen ? 'エリアを閉じる' : 'エリアを開く'}
         >
-          {isOpen ? <ChevronLeft size={14} /> : <ChevronRight size={14} />}
+          {isOpen !== right ? <ChevronLeft size={14} /> : <ChevronRight size={14} />}
         </button>
       )}
       {children && <div className="vertical-tab-bar__buttons">{children}</div>}
@@ -47,6 +49,7 @@ export function LiteTabButton({ active, tip, label, onClick, children, disabled 
     <button
       className={`tab-icon-btn${active ? ' tab-icon-btn--active' : ''}`}
       data-tip={tip}
+      aria-pressed={active}
       aria-label={label}
       onClick={onClick}
       disabled={disabled}

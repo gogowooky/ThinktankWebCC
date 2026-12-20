@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.67 feat(tiny): Edit 画面の操作・設定を拡充し、Think モード（Seeds・Harvest）と分割参照ペインを追加
+
+- 日付: 2026-12-20
+
+- Edit 画面: 一覧の表示項目・ソート・フィルター選択（作成日・更新日など）・チェック操作・右クリックとキー操作、複数件の文書タブ（`Ctrl+Tab` / `Ctrl+W`）、Working の Pane 設定・TextEditor 設定、ステータスバーの情報表示（位置・行数・文字数・フォルダ情報）を追加。
+- Think モード（左下のボタンで切替、使用時に遅延読込）: Seeds パネル（プロジェクトの対象・参照の絞り込みとチェックした資料からの新規プロジェクト作成）と Harvest パネル（AIView 閲覧、AI CLI を使った AIChat・本文挿入・回答や会話の保存・中止）を追加（`src/lite/components/LiteSidePanels/`）。
+- Working の分割表示と参照ペイン（`LiteReferencePane.tsx`）: エディタを1つに保ったまま左右・上下に分割し、追従／ピン固定・編集先の交換と5つの参照形式（Markdown・テキスト・見出し・データ表・差分）に対応。
+- 単体テスト・E2E テスト（`tiny/e2e/edit-mode.spec.ts`、`think-mode.spec.ts`）と使い方説明（`tiny/README.md`）を追加。
+
 ### v2.7.66 feat(tiny): 開発フォルダから zip なしで直接起動できるようにする（npm run tiny:run）
 
 - `npm run tiny:run` を追加。開発サーバー（vite）の画面を、開発フォルダの本物の PowerShell ホストで表示する。画面を直して保存すると自動で差し替わり、毎回のビルド・zip・展開が要らない。

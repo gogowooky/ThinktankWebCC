@@ -1,10 +1,11 @@
 /**
  * LiteSettingsView.tsx
  * Thinktank>設定。本体の ThinktankSettingsView と同じ見た目（開閉できる節＋設定フィールド）で、
- * 今は「ThinkファイルFolder」（開く Vault の選択）だけを置く。設定項目はここに足していく。
+ * フォルダと一覧、エディタの設定。
  */
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, FolderOpen } from 'lucide-react';
+import { EditorOptions, ListOptions, type Preferences } from '../LiteWorkingPanel/LitePreferences';
 import type { VaultInfo, VaultKind } from '../../host/hostTypes';
 import '../../../components/ThinktankPanel/ThinktankSettingsView.css';
 import '../../liteLinks.css';
@@ -17,13 +18,14 @@ const KIND_NOTES: Record<VaultKind, string> = {
 };
 
 interface Props {
+  preferences: Preferences;
   vault: VaultInfo | null;
   recentRoots: readonly string[];
   onPickFolder(): void;
   onOpenRoot(root: string, create: boolean): void;
 }
 
-export function LiteSettingsView({ vault, recentRoots, onPickFolder, onOpenRoot }: Props) {
+export function LiteSettingsView({ vault, recentRoots, onPickFolder, onOpenRoot, preferences }: Props) {
   const [path, setPath] = useState(vault?.root ?? '');
   const [isFolderOpen, setIsFolderOpen] = useState(true);
   useEffect(() => { setPath(vault?.root ?? ''); }, [vault?.root]);
@@ -87,6 +89,14 @@ export function LiteSettingsView({ vault, recentRoots, onPickFolder, onOpenRoot 
           </div>
         )}
       </section>
+      <details className="tt-settings-section lite-pref">
+        <summary className="tt-settings-section__header"><ChevronRight size={12} />一覧・文書タブ</summary>
+        <ListOptions {...preferences} />
+      </details>
+      <details className="tt-settings-section lite-pref">
+        <summary className="tt-settings-section__header"><ChevronRight size={12} />TextEditor設定</summary>
+        <EditorOptions {...preferences} />
+      </details>
     </div>
   );
 }

@@ -26,10 +26,17 @@ async function openAiCli(page: Page) {
 }
 
 test('4つの CLI を並べ、在/不在はすぐ、ログイン状態は遅れて反映する', async ({ page }) => {
+  // マシンの負荷によらず、確認中の表示を検証してから応答を返す。
+  await page.addInitScript(() => {
+    window.__ttLiteMockLoginWait = new Promise<void>(resolve => {
+      window.addEventListener('mock-login-ready', () => resolve(), { once: true });
+    });
+  });
   await openAiCli(page);
   // 在/不在はすぐ出る。確認が終わるまでの間、インストール済みの CLI は「確認中」
   await expect(badge(page, 'antigravity')).toHaveText('未インストール');
   await expect(badge(page, 'claude')).toHaveText('確認中…');
+  await page.evaluate(() => window.dispatchEvent(new Event('mock-login-ready')));
   // 確認ができたものから反映される
   await expect(badge(page, 'claude')).toHaveText('ログイン済み');
   // バッジで分かるので、ログイン済み・確認中の本文は出さない

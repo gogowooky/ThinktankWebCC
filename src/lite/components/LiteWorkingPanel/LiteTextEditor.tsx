@@ -35,6 +35,9 @@ const THEME = 'thinktank-lite-markdown';
 export interface LiteTextEditorHandle {
   /** 保存待ちの変更があれば保存する（別の Think へ移る前・閉じる前に呼ぶ） */
   flush(): Promise<boolean>;
+  version(): number | undefined;
+  text(): string;
+  reveal(line: number): void;
   getEditorState(): LiteEditorState;
   focus(): void;
 }
@@ -55,6 +58,8 @@ interface Props {
   thinkTagFor(id: string): Promise<string>;
   resolveDroppedPaths(files: File[]): Promise<string[]>;
   onMessage(text: string): void;
+  onStats(text: string): void;
+  onDraft?(value: string): void;
   /** 疑似キー（"alt+localfiledrag" など）の行を実行する。行が無ければ false */
   runKey(keyStr: string, mods: string): boolean;
 }
@@ -126,6 +131,14 @@ export const LiteTextEditor = forwardRef<LiteTextEditorHandle, Props>(function L
 
   useImperativeHandle(ref, () => ({
     flush: save,
+    version: () => editorRef.current?.getModel()?.getVersionId(),
+    text: () => editorRef.current?.getValue() ?? propsRef.current.doc.content,
+    reveal: line => {
+      const editor = editorRef.current;
+      editor?.setPosition({ lineNumber: line, column: 1 });
+      editor?.revealLineInCenter(line);
+      editor?.focus();
+    },
     getEditorState: currentState,
     focus: () => editorRef.current?.focus(),
   }), [save, currentState]);
@@ -148,6 +161,20 @@ export const LiteTextEditor = forwardRef<LiteTextEditorHandle, Props>(function L
 
   const handleMount: OnMount = useCallback((editor, monaco) => {
     editorRef.current = editor;
+    // 行・列・文字数はモデルから取得し、カーソル移動で一覧を再描画しない。
+    let frame = 0;
+    const updateStats = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const model = editor.getModel();
+        const pos = editor.getPosition();
+        if (model && pos) propsRef.current.onStats(`${pos.lineNumber} 行 ${pos.column} 列　${model.getLineCount()} 行 / ${model.getValueLength()} 文字`);
+      });
+    };
+    updateStats();
+    disposables.current.push(editor.onDidChangeCursorPosition(updateStats), editor.onDidChangeModelContent(updateStats),
+      { dispose: () => { cancelAnimationFrame(frame); propsRef.current.onStats(''); } });
     monacoRef.current = monaco;
     registerMarkdownFolding(monaco);
     registerHexColorProvider(monaco);
@@ -182,7 +209,8 @@ export const LiteTextEditor = forwardRef<LiteTextEditorHandle, Props>(function L
         editor.setPosition(caret);
         editor.revealPositionInCenter(caret);
       }
-      if (target || propsRef.current.autoFocus) editor.focus();
+      // 復元待ちの間に検索欄やチャットなどに移った場合は入力先を奪わない。
+      if ((target || propsRef.current.autoFocus) && document.activeElement === document.body) editor.focus();
     };
     let tries = 0;
     const waitFolding = () => {
@@ -227,9 +255,10 @@ export const LiteTextEditor = forwardRef<LiteTextEditorHandle, Props>(function L
 
   const handleChange = useCallback((value: string | undefined) => {
     const v = value ?? '';
+    propsRef.current.onDraft?.(v);
     const dirty = v !== savedValueRef.current;
     propsRef.current.onDirtyChange(dirty);
-    propsRef.current.onTitleChange(v.split('\n')[0]?.replace(/\r$/, '') ?? '');
+    propsRef.current.onTitleChange(v.split('\n', 1)[0]?.replace(/\r$/, '') ?? '');
     if (decorationTimer.current) clearTimeout(decorationTimer.current);
     decorationTimer.current = setTimeout(updateDecorations, DECORATION_DELAY_MS);
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
@@ -328,8 +357,8 @@ export const LiteTextEditor = forwardRef<LiteTextEditorHandle, Props>(function L
 
   const options = useMemo((): MonacoEditor.IStandaloneEditorConstructionOptions => ({
     minimap: { enabled: settings.minimap },
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: settings.fontSize,
+    lineHeight: Math.round(settings.fontSize * 1.45),
     lineNumbers: settings.lineNumbers ? 'on' : 'off',
     wordWrap: settings.wordWrap ? 'on' : 'off',
     scrollBeyondLastLine: false,

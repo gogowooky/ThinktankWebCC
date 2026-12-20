@@ -4,6 +4,41 @@
  */
 
 import { CONTENT_TYPES, type ContentType } from '../../types';
+import { DEFAULT_COLUMNS, DEFAULT_SORT, type ColumnConfig, type SortConfig } from '../../components/ThinktankPanel/ColumnSortDialog';
+import { DEFAULT_FILTER_VISIBILITY, type FilterVisibility } from '../../components/ThinktankPanel/FilterSelectDialog';
+
+const columns = DEFAULT_COLUMNS.filter(c => !['Bundle', 'RelatedIDs'].includes(c.field));
+
+export interface LiteListOptions {
+  columns: ColumnConfig[];
+  sort: SortConfig;
+  filters: FilterVisibility;
+}
+
+export const DEFAULT_LIST_OPTIONS: LiteListOptions = { columns, sort: DEFAULT_SORT, filters: DEFAULT_FILTER_VISIBILITY };
+
+function parseListOptions(raw: unknown): LiteListOptions {
+  if (!raw || typeof raw !== 'object') return DEFAULT_LIST_OPTIONS;
+  const value = raw as Partial<LiteListOptions>;
+  const ordered: ColumnConfig[] = [];
+  const remaining = new Map(columns.map(c => [c.field, c]));
+  if (Array.isArray(value.columns)) for (const entry of value.columns) {
+    const col = remaining.get(entry?.field);
+    if (!col) continue;
+    ordered.push({ ...col, visible: typeof entry.visible === 'boolean' ? entry.visible : col.visible });
+    remaining.delete(col.field);
+  }
+  ordered.push(...remaining.values());
+  const filters = { ...DEFAULT_FILTER_VISIBILITY };
+  for (const key of Object.keys(filters) as (keyof FilterVisibility)[]) {
+    const flag = value.filters?.[key];
+    if (typeof flag === 'boolean') filters[key] = flag;
+  }
+  const s = value.sort;
+  const sort = s && ((s.field === null && s.dir === null) ||
+    (columns.some(c => c.field === s.field) && (s.dir === 'asc' || s.dir === 'desc'))) ? s : DEFAULT_SORT;
+  return { columns: ordered.some(c => c.visible) ? ordered : columns, filters, sort };
+}
 
 export type LiteViewMode = 'editor' | 'preview';
 
@@ -24,10 +59,18 @@ export interface LiteHighlighter {
 export const DEFAULT_LITE_HIGHLIGHTER: LiteHighlighter = { text: '', matchCase: false, isRegex: false, matchWidth: false };
 
 export interface LiteSettings {
+  thinkMode: boolean;
+  seedsWidth: number;
+  harvestWidth: number;
+  splitRatio: number;
   vaultRoot: string;
   /** 最近開いたフォルダ（新しい順） */
   recentRoots: string[];
   listWidth: number;
+  listOptions: LiteListOptions;
+  singleClickOpen: boolean;
+  showTabs: boolean;
+  fontSize: number;
   isListOpen: boolean;
   lastOpenId: string;
   viewMode: LiteViewMode;
@@ -38,9 +81,17 @@ export interface LiteSettings {
 }
 
 export const DEFAULT_LITE_SETTINGS: LiteSettings = {
+  thinkMode: false,
+  seedsWidth: 280,
+  harvestWidth: 320,
+  splitRatio: 50,
   vaultRoot: '',
   recentRoots: [],
   listWidth: 300,
+  listOptions: DEFAULT_LIST_OPTIONS,
+  singleClickOpen: true,
+  showTabs: true,
+  fontSize: 14,
   isListOpen: true,
   lastOpenId: '',
   viewMode: 'editor',
@@ -63,8 +114,18 @@ export function parseLiteSettings(text: string | null): LiteSettings {
   if (typeof raw !== 'object' || raw === null) return { ...DEFAULT_LITE_SETTINGS };
   const o = raw as Record<string, unknown>;
   const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d);
+  const bounded = (v: unknown, fallback: number, min: number, max: number) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
   return {
+    thinkMode: o.thinkMode === true,
+    seedsWidth: bounded(o.seedsWidth, 280, 200, 600),
+    harvestWidth: bounded(o.harvestWidth, 320, 240, 600),
+    splitRatio: bounded(o.splitRatio, 50, 20, 80),
     vaultRoot: str(o.vaultRoot, ''),
+    listOptions: parseListOptions(o.listOptions),
+    singleClickOpen: o.singleClickOpen !== false,
+    showTabs: o.showTabs !== false,
+    fontSize: typeof o.fontSize === 'number' ? Math.max(10, Math.min(28, Math.round(o.fontSize))) : 14,
     recentRoots: Array.isArray(o.recentRoots) ? o.recentRoots.filter((r): r is string => typeof r === 'string').slice(0, MAX_RECENT) : [],
     listWidth: typeof o.listWidth === 'number' && Number.isFinite(o.listWidth) ? Math.min(800, Math.max(180, o.listWidth)) : DEFAULT_LITE_SETTINGS.listWidth,
     isListOpen: typeof o.isListOpen === 'boolean' ? o.isListOpen : true,

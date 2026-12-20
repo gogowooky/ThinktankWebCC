@@ -13,7 +13,7 @@ import {
   type ColorStyle, type MarkKind, type MarkStyle,
 } from '../../../utils/defaultColor';
 
-export type LiteEditorSettings = NonNullable<MediaProps['editorSettings']>;
+export type LiteEditorSettings = NonNullable<MediaProps['editorSettings']> & { fontSize: number };
 
 /** store は色のストア（StatusID → 色）。undefined なら docs/DefaultColor.md の既定 */
 export function buildLiteEditorSettings(store?: Record<string, ColorStyle>): LiteEditorSettings {
@@ -23,6 +23,7 @@ export function buildLiteEditorSettings(store?: Record<string, ColorStyle>): Lit
   const colorOr = (value: string, fallback: string) => (isUnset(value) ? fallback : value);
   return {
     lineNumbers: false,
+    fontSize: 14,
     wordWrap: true,
     minimap: false,
     showFullWidthSpace: false,

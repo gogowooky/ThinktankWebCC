@@ -94,7 +94,7 @@ export function ColumnSortDialog({ columns, sort, onColumnsChange, onSortChange,
           <thead>
             <tr>
               <th className="col-sort-dialog__th col-sort-dialog__th--grip">
-                <button className="col-sort-dialog__close-in-table" onClick={onClose}>
+                <button className="col-sort-dialog__close-in-table" aria-label="列設定を閉じる" onClick={onClose}>
                   <X size={10} />
                 </button>
               </th>
@@ -126,6 +126,7 @@ export function ColumnSortDialog({ columns, sort, onColumnsChange, onSortChange,
                   <input
                     type="checkbox"
                     checked={col.visible}
+                    aria-label={col.label + 'を表示'}
                     onChange={() => toggleVisible(col.field)}
                   />
                 </td>
@@ -133,6 +134,7 @@ export function ColumnSortDialog({ columns, sort, onColumnsChange, onSortChange,
                   <input
                     type="checkbox"
                     checked={sort.field === col.field && sort.dir === 'asc'}
+                    aria-label={col.label + 'の昇順'}
                     onChange={() => handleSort(col.field, 'asc')}
                   />
                 </td>
@@ -140,6 +142,7 @@ export function ColumnSortDialog({ columns, sort, onColumnsChange, onSortChange,
                   <input
                     type="checkbox"
                     checked={sort.field === col.field && sort.dir === 'desc'}
+                    aria-label={col.label + 'の降順'}
                     onChange={() => handleSort(col.field, 'desc')}
                   />
                 </td>

@@ -14,7 +14,7 @@ interface Props {
   content: string;
   closedHeadings: string | undefined;
   settings: LiteEditorSettings;
-  onClosedHeadingsChange(closedHeadings: string): void;
+  onClosedHeadingsChange?(closedHeadings: string): void;
   onOpenText(text: string): void;
 }
 
@@ -40,7 +40,7 @@ export function LiteMarkdownView({ content, closedHeadings, settings, onClosedHe
 
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || !onClosedHeadingsChange) return;
     const handleToggle = () => {
       const closed = new Set<number>();
       const known = new Set<number>();

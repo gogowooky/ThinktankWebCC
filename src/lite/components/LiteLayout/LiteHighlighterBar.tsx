@@ -26,7 +26,6 @@ const OPTIONS = [
 export function LiteHighlighterBar({ inputRef, value, onChange, onLeave }: Props) {
   return (
     <div className="lite-highlighter ApplicationStatusBarArea__input-wrap" data-key-panel="ToolBar" data-key-subpanel="Highlighter">
-      <span className="lite-highlighter__label">Highlighter</span>
       <div className="ApplicationStatusBarArea__highlighter-modes" role="group" aria-label="ハイライト検索オプション">
         {OPTIONS.map((o) => (
           <button

@@ -36,6 +36,8 @@ export interface FilterPanelProps {
 
   /** テキスト入力欄のガイド（プレースホルダ）。省略時は既定文言 */
   textPlaceholder?: string;
+  textLabel?: string;
+  clearLabel?: string;
   /** テキスト入力欄の先頭アイコン。省略時は Type */
   textIcon?:        LucideIcon;
 }
@@ -53,6 +55,7 @@ export const FilterPanel = React.memo(forwardRef<FilterPanelRef, FilterPanelProp
   showCreatedDateFilter = true,
   showUpdatedDateFilter = true,
   textPlaceholder = 'タイトル・キーワードで絞り込み...',
+  textLabel, clearLabel,
   textIcon: TextIcon = Type,
 }, ref) {
   const [showHistory, setShowHistory] = useState(false);
@@ -95,6 +98,7 @@ export const FilterPanel = React.memo(forwardRef<FilterPanelRef, FilterPanelProp
             <div className="unified-filter-text-wrapper">
               <input
                 ref={textInputRef}
+                aria-label={textLabel}
                 className="unified-filter-text-input"
                 type="text"
                 value={textValue}
@@ -124,6 +128,7 @@ export const FilterPanel = React.memo(forwardRef<FilterPanelRef, FilterPanelProp
               <button 
                 className="unified-filter-btn unified-filter-btn--clear"
                 onClick={() => onTextChange('')}
+                aria-label={clearLabel}
                 disabled={!textValue}
               >
                 <X size={12} />
@@ -146,6 +151,7 @@ export const FilterPanel = React.memo(forwardRef<FilterPanelRef, FilterPanelProp
               className="unified-filter-date-input"
               type="date"
               value={createdDate}
+              aria-label="作成日(ID)"
               onChange={e => onCreatedDateChange(e.target.value)}
               disabled={createdRange.trim().startsWith('@')}
             />
@@ -153,6 +159,7 @@ export const FilterPanel = React.memo(forwardRef<FilterPanelRef, FilterPanelProp
               className={`unified-filter-range-input ${cRangeInvalid ? 'unified-filter-range-input--invalid' : ''}`}
               type="text"
               value={createdRange}
+              aria-label="作成日の範囲"
               onChange={e => onCreatedRangeChange(e.target.value)}
               placeholder="+Nd / @Nd"
               data-tip="範囲指定: +Nd(以降), -Nd(以前), +-Nd(前後), @Nd(現在から遡り)"
@@ -183,6 +190,7 @@ export const FilterPanel = React.memo(forwardRef<FilterPanelRef, FilterPanelProp
               className="unified-filter-date-input"
               type="date"
               value={updatedDate}
+              aria-label="更新日"
               onChange={e => onUpdatedDateChange(e.target.value)}
               disabled={updatedRange.trim().startsWith('@')}
             />
@@ -190,6 +198,7 @@ export const FilterPanel = React.memo(forwardRef<FilterPanelRef, FilterPanelProp
               className={`unified-filter-range-input ${uRangeInvalid ? 'unified-filter-range-input--invalid' : ''}`}
               type="text"
               value={updatedRange}
+              aria-label="更新日の範囲"
               onChange={e => onUpdatedRangeChange(e.target.value)}
               placeholder="+Nd / @Nd"
               autoComplete="off"

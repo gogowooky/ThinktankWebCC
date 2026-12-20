@@ -46,6 +46,30 @@ describe('classifyCursorText', () => {
 });
 
 describe('liteSettings', () => {
+  it('Thinkモードとパネル幅・分割比を復元し、極端な値は表示できる範囲に収める', () => {
+    const settings = { ...DEFAULT_LITE_SETTINGS, thinkMode: true, seedsWidth: 222, harvestWidth: 432, splitRatio: 65 };
+    expect(parseLiteSettings(serializeLiteSettings(settings))).toEqual(settings);
+    expect(parseLiteSettings('{"thinkMode":"false","seedsWidth":0,"harvestWidth":9000,"splitRatio":101}'))
+      .toMatchObject({ thinkMode: false, seedsWidth: 200, harvestWidth: 600, splitRatio: 80 });
+  });
+
+  it('以前の設定を読めて、文書タブ・列順・表示項目・絞り込みの設定を復元する', () => {
+    const old = parseLiteSettings('{"listWidth":280}');
+    expect(old.showTabs).toBe(true);
+    expect(old.listOptions).toEqual(DEFAULT_LITE_SETTINGS.listOptions);
+    const options = {
+      ...old.listOptions,
+      columns: [...old.listOptions.columns].reverse(),
+      filters: { ...old.listOptions.filters, updatedDate: false },
+    };
+    const settings = { ...old, listOptions: options, showTabs: false, fontSize: 17, singleClickOpen: false };
+    expect(parseLiteSettings(serializeLiteSettings(settings))).toEqual(settings);
+    const broken = parseLiteSettings('{"fontSize":400,"listOptions":{"columns":[null,{"field":"ID"},{"field":"ID"}],"sort":{"field":"unknown","dir":"asc"}}}');
+    expect(broken.fontSize).toBe(28);
+    expect(broken.listOptions.sort).toEqual(old.listOptions.sort);
+    expect(broken.listOptions.columns).toHaveLength(old.listOptions.columns.length);
+  });
+
   it('壊れた設定や未知の値は既定に戻す', () => {
     expect(parseLiteSettings(null)).toEqual(DEFAULT_LITE_SETTINGS);
     expect(parseLiteSettings('{')).toEqual(DEFAULT_LITE_SETTINGS);
