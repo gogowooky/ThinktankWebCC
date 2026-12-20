@@ -19,6 +19,7 @@ interface Props {
   onOpenExternal(target: string): void;
   onRun(): void;
   onCancel(): void;
+  onClear(): void;
 }
 
 const BADGE: Record<'absent' | LoginView, { text: string; tone: string }> = {
@@ -39,7 +40,7 @@ function runSummary(run: AiCliRun): string {
   return run.exitCode === 0 ? '完了' : `終了コード ${run.exitCode ?? '不明'} で終わりました`;
 }
 
-export function LiteAiCliCard({ def, status, login, run, onOpenExternal, onRun, onCancel }: Props) {
+export function LiteAiCliCard({ def, status, login, run, onOpenExternal, onRun, onCancel, onClear }: Props) {
   const installed = status?.installed ?? false;
   const loginView: LoginView = login ?? 'checking';
   const badge = installed ? BADGE[loginView] : BADGE.absent;
@@ -73,9 +74,12 @@ export function LiteAiCliCard({ def, status, login, run, onOpenExternal, onRun, 
         )}
         {canRun && (
           <div className="lite-aicli__actions">
+            {/* 実行中は「中止」、ログが出ている間は「ログ消去」、それ以外は「動作確認」（どれも枠なしのリンク） */}
             {busy
-              ? <button className="lite-button" onClick={onCancel} disabled={run?.phase === 'starting'}>中止</button>
-              : <button className="lite-button" onClick={onRun} data-tip={`「${def.smokePrompt}」を送って、裏で実行できるか確かめます`}>動作確認</button>}
+              ? <button className="lite-aicli__link" onClick={onCancel} disabled={run?.phase === 'starting'}>中止</button>
+              : run
+                ? <button className="lite-aicli__link" onClick={onClear} data-tip="この実行結果のログを消します">ログ消去</button>
+                : <button className="lite-aicli__link" onClick={onRun} data-tip={`「${def.smokePrompt}」を送って、裏で実行できるか確かめます`}>動作確認</button>}
             {run && <span className="lite-aicli__run-state" aria-label={`${def.name} の実行状態`}>{runSummary(run)}</span>}
           </div>
         )}

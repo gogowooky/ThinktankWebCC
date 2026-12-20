@@ -58,7 +58,12 @@ test('動作確認は裏で実行して出力を少しずつ出し、完了を�
   await expect(output).toContainText('おわり');
   const runs = await page.evaluate(() => (window as unknown as { __ttLiteMock: { cliRuns: { id: string; prompt: string }[] } }).__ttLiteMock.cliRuns);
   expect(runs).toEqual([{ id: 'claude', prompt: '「OK」とだけ返してください。' }]);
-  // 終わったらまた実行できる
+  // ログが出ている間は「動作確認」の代わりに「ログ消去」。消すと元に戻り、また実行できる
+  await expect(card(page, 'claude').getByRole('button', { name: '動作確認' })).toHaveCount(0);
+  await card(page, 'claude').getByRole('button', { name: 'ログ消去' }).click();
+  await expect(output).toHaveCount(0);
+  await expect(card(page, 'claude').getByLabel('Claude Code の実行状態')).toHaveCount(0);
+  await expect(card(page, 'claude').getByRole('button', { name: 'ログ消去' })).toHaveCount(0);
   await expect(card(page, 'claude').getByRole('button', { name: '動作確認' })).toBeEnabled();
 });
 
@@ -70,7 +75,24 @@ test('実行中は中止でき、中止したと表示する', async ({ page }) 
   await expect(card(page, 'claude').getByLabel('Claude Code の実行状態')).toHaveText('実行中…');
   await card(page, 'claude').getByRole('button', { name: '中止' }).click();
   await expect(card(page, 'claude').getByLabel('Claude Code の実行状態')).toHaveText('中止しました');
+  await card(page, 'claude').getByRole('button', { name: 'ログ消去' }).click();
   await expect(card(page, 'claude').getByRole('button', { name: '動作確認' })).toBeEnabled();
+});
+
+test('「ローカルの AI CLI」の見出しで折りたため、開き直すと元の表示に戻る', async ({ page }) => {
+  await openAiCli(page);
+  const head = page.getByRole('button', { name: 'ローカルの AI CLI', exact: true });
+  await expect(head).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('section[data-cli]')).toHaveCount(4);
+  await head.click();
+  await expect(head).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('section[data-cli]')).toHaveCount(0);
+  // 状態を調べ直すは見出しの中にあっても、開閉は起こさない
+  await page.getByRole('button', { name: '状態を調べ直す' }).click();
+  await expect(head).toHaveAttribute('aria-expanded', 'false');
+  await head.click();
+  await expect(page.locator('section[data-cli]')).toHaveCount(4);
+  await expect(badge(page, 'claude')).toHaveText('ログイン済み');
 });
 
 test('未ログインの CLI には動作確認を出さない', async ({ page }) => {

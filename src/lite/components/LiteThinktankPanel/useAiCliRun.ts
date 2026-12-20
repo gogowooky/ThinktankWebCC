@@ -77,5 +77,15 @@ export function useAiCliRun(api: AiCliRunApi) {
     if (jobId !== null && jobId !== undefined) void api.cliCancel(jobId).catch(() => {});
   }, [api]);
 
-  return { runs, start, cancel };
+  /** 終わった実行の結果（ログ）を画面から消す。実行中は消さない */
+  const clear = useCallback((cliId: string) => {
+    setRuns((prev) => {
+      const run = prev[cliId];
+      if (!run || run.phase === 'starting' || run.phase === 'running') return prev;
+      const { [cliId]: _removed, ...rest } = prev;
+      return rest;
+    });
+  }, []);
+
+  return { runs, start, cancel, clear };
 }

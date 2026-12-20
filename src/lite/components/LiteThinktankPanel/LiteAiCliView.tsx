@@ -5,7 +5,7 @@
  * 表示名・URL は aiCliDefs.ts、ホストとの約束は hostTypes.ts（LiteHost）。
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import type { CliStatus, LiteHost } from '../../host/hostTypes';
 import { AI_CLI_DEFS } from './aiCliDefs';
 import { LiteAiCliCard, type LoginView } from './LiteAiCliCard';
@@ -25,7 +25,8 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 export function LiteAiCliView({ api }: { api: AiCliApi }) {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [logins, setLogins] = useState<Record<string, LoginView>>({});
-  const { runs, start, cancel } = useAiCliRun(api);
+  const { runs, start, cancel, clear } = useAiCliRun(api);
+  const [isOpen, setIsOpen] = useState(true);
   const stopRef = useRef<() => void>(() => {});
 
   const reload = useCallback((force: boolean) => {
@@ -63,19 +64,36 @@ export function LiteAiCliView({ api }: { api: AiCliApi }) {
 
   return (
     <div className="tt-settings-view lite-aicli">
-      <div className="lite-aicli__toolbar">
-        <span className="tt-settings-section__desc">ローカルの AI CLI</span>
-        <button className="tt-settings-icon-btn" onClick={() => reload(true)} data-tip="状態を調べ直す" aria-label="状態を調べ直す">
+      {/* 見出しで折りたためる（本体の設定と同じ開閉）。折りたたんでも確認と実行は続く */}
+      <div
+        className="tt-settings-section__header lite-aicli__toolbar"
+        role="button"
+        tabIndex={0}
+        aria-expanded={isOpen}
+        aria-label="ローカルの AI CLI"
+        onClick={() => setIsOpen((v) => !v)}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setIsOpen((v) => !v); } }}
+      >
+        {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+        <h2 className="tt-settings-section__title">ローカルの AI CLI</h2>
+        <span className="lite-aicli__toolbar-spacer" />
+        <button
+          className="tt-settings-icon-btn"
+          onClick={(e) => { e.stopPropagation(); reload(true); }}
+          onKeyDown={(e) => e.stopPropagation()}
+          data-tip="状態を調べ直す"
+          aria-label="状態を調べ直す"
+        >
           <RefreshCw size={14} className={load.state === 'loading' ? 'spin' : undefined} />
         </button>
       </div>
 
-      {load.state === 'loading' && <p className="tt-settings-section__desc">確認中…</p>}
-      {load.state === 'error' && (
+      {isOpen && load.state === 'loading' && <p className="tt-settings-section__desc">確認中…</p>}
+      {isOpen && load.state === 'error' && (
         <p className="tt-settings-section__desc lite-aicli__error">状態を取得できませんでした: {load.message}</p>
       )}
 
-      {load.state === 'ready' && AI_CLI_DEFS.map((def) => (
+      {isOpen && load.state === 'ready' && AI_CLI_DEFS.map((def) => (
         <LiteAiCliCard
           key={def.id}
           def={def}
@@ -85,6 +103,7 @@ export function LiteAiCliView({ api }: { api: AiCliApi }) {
           onOpenExternal={(target) => { void api.openExternal(target); }}
           onRun={() => { void start(def.id, def.smokePrompt); }}
           onCancel={() => cancel(def.id)}
+          onClear={() => clear(def.id)}
         />
       ))}
     </div>
