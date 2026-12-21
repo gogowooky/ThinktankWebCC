@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { EditorJump } from '../utils/editorJump';
 import { captionOfLinkFile, formatLinkTagWithCaption, linkTagOfFile, parseLinkFile } from '../utils/linkFormat';
-import { DEFAULT_PRODUCT_NAME, type HostHello, type ListProgress, type LiteHost } from './host/hostTypes';
+import type { HostHello, ListProgress, LiteHost } from './host/hostTypes';
 import { LiteVault, liteDeviceId, metaOfDoc, type LiteEditorState, type LiteThinkDoc, type LiteThinkMeta } from './models/LiteVault';
 import {
   DEFAULT_LITE_SETTINGS, parseLiteSettings, serializeLiteSettings, withRecentRoot, type LiteSettings, type LiteViewMode,
@@ -26,6 +26,9 @@ export function useLiteController(host: LiteHost) {
   const [loading, setLoading] = useState(false);
   const [listProgress, setListProgress] = useState<ListProgress | null>(null);
   const [doc, setDoc] = useState<LiteThinkDoc | null>(null);
+  // 非表示のタブには本文も Monaco のモデルも保持しない。
+  const [tabs, setTabs] = useState<{ id: string; title: string }[]>([]);
+  const navigation = useRef(0);
   const [title, setTitle] = useState('');
   const [dirty, setDirty] = useState(false);
   const [jump, setJump] = useState<EditorJump | undefined>(undefined);
@@ -58,10 +61,11 @@ export function useLiteController(host: LiteHost) {
     return () => clearTimeout(timer);
   }, [host, settings]);
 
+  const activeId = doc?.id;
   useEffect(() => {
-    const product = hello?.productName ?? DEFAULT_PRODUCT_NAME;
-    void host.setTitle(doc ? `${title || '（無題）'} - ${product}` : product).catch(() => {});
-  }, [host, doc, title, hello?.productName]);
+    const name = hello?.productName ?? 'Thinktank Tiny';
+    void host.setTitle(activeId ? `${title || '（無題）'} - ${name}` : name).catch(() => {});
+  }, [host, activeId, title, hello?.productName]);
 
   const flushEditor = useCallback(async () => {
     try {
@@ -112,7 +116,13 @@ export function useLiteController(host: LiteHost) {
   const showDoc = useCallback((loaded: LiteThinkDoc | null, nextJump?: EditorJump, focus = false) => {
     setDoc(loaded);
     docRef.current = loaded;
-    setTitle(loaded ? loaded.content.split('\n')[0] ?? '' : '');
+    const name = loaded ? loaded.content.split('\n', 1)[0] : '';
+    setTitle(name);
+    if (loaded) setTabs(previous => {
+      const tab = { id: loaded.id, title: name };
+      if (!settingsRef.current.showTabs) return [tab];
+      return previous.some(t => t.id === tab.id) ? previous.map(t => t.id === tab.id ? tab : t) : [...previous, tab];
+    });
     setDirty(false);
     setJump(nextJump);
     setFocusEditor(focus);
@@ -122,9 +132,16 @@ export function useLiteController(host: LiteHost) {
 
   const openThink = useCallback(async (id: string, nextJump?: EditorJump, pushHistory = true, focus = false) => {
     const v = vaultRef.current;
-    if (!v || !await flushEditor()) return false;
+    const request = ++navigation.current;
+    if (!v || !await flushEditor() || request !== navigation.current) return false;
     try {
+      const version = editorRef.current?.version();
       const loaded = await v.load(id);
+      if (request !== navigation.current || vaultRef.current !== v) return false;
+      if (version !== undefined && version !== editorRef.current?.version()) {
+        info('読み込み中に編集されたため、文書の切り替えを中止しました');
+        return false;
+      }
       if (!loaded) {
         fail(`Think がありません: ${id}`);
         return false;
@@ -137,16 +154,20 @@ export function useLiteController(host: LiteHost) {
       fail(`開けませんでした: ${errorText(err)}`);
       return false;
     }
-  }, [fail, flushEditor, showDoc]);
+  }, [fail, flushEditor, info, showDoc]);
 
   const openVault = useCallback(async (root: string, create = false) => {
     if (!root || !await flushEditor()) return;
+    navigation.current++;
     try {
       const vaultInfo = await host.openVault(root, create);
       const machine = hello?.machineName ?? (await host.hello()).machineName;
       const next = new LiteVault(host, vaultInfo, liteDeviceId(machine));
       setVault(next);
       vaultRef.current = next;
+      setTabs([]);
+      setMetas([]);
+      setFilter('');
       showDoc(null);
       setHistory({ back: [], forward: [] });
       updateSettings((s) => withRecentRoot(s, vaultInfo.root));
@@ -214,6 +235,7 @@ export function useLiteController(host: LiteHost) {
               try {
                 const latest = await v.load(id);
                 if (docRef.current !== current) return;
+                if (!latest) setTabs(old => old.filter(t => t.id !== id));
                 showDoc(latest);
                 await reloadList(v);
                 info(latest ? 'ディスク上の内容を読み直しました' : 'このメモは削除されています');
@@ -229,9 +251,13 @@ export function useLiteController(host: LiteHost) {
       if (outcome.kind === 'saved') {
         docRef.current = outcome.doc;
         setDoc(outcome.doc);
-        const meta = metaOfDoc(outcome.doc);
-        setMetas((list) => [meta, ...list.filter((m) => m.id !== meta.id)].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
-        if (content !== current.content) info(`保存しました（${new Date().toLocaleTimeString()}）`);
+        // カーソル・折り畳みだけの変更では、一覧を再構築しない。
+        if (content !== current.content) {
+          const meta = metaOfDoc(outcome.doc);
+          if (current.record.title !== meta.title) setTabs(old => old.map(t => t.id === id ? { id, title: meta.title } : t));
+          setMetas(list => [meta, ...list.filter(m => m.id !== id)].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+          info(`保存しました（${new Date().toLocaleTimeString()}）`);
+        }
       }
       return outcome.kind !== 'conflict';
     } catch (err) {
@@ -249,19 +275,44 @@ export function useLiteController(host: LiteHost) {
     return file ? formatLinkTagWithCaption(linkTagOfFile(file), id, captionOfLinkFile(file)) : `[link:${id}]`;
   }, [metas]);
 
-  const createThink = useCallback(async () => {
+  const creating = useRef(false);
+  const createThink = useCallback(async (title = '', category = 'memo', body = '') => {
     const v = vaultRef.current;
-    if (!v || !await flushEditor()) return;
+    if (!v || v.readOnly || creating.current) return;
+    creating.current = true;
     try {
-      const id = await v.create(new Set(metas.map((m) => m.id)), '');
+      if (!await flushEditor() || vaultRef.current !== v) return;
+      const id = await v.create(new Set(metas.map((m) => m.id)), title, category, { body });
+      if (vaultRef.current !== v) return;
       await reloadList(v);
+      if (vaultRef.current !== v) return;
       setFilter('');
-      await openThink(id, undefined, true, true);
-      info('新しいメモを作りました。1行目がタイトルになります');
+      if (await openThink(id, undefined, true, true))
+        info(title ? '作成しました（' + title + '）' : '新しいメモを作りました。1行目がタイトルになります');
+      return id;
     } catch (err) {
       fail(`作れませんでした: ${errorText(err)}`);
+    } finally {
+      creating.current = false;
     }
   }, [fail, flushEditor, info, metas, openThink, reloadList]);
+
+  const closeThink = useCallback(async (id = docRef.current?.id) => {
+    if (!id) return;
+    if (id === docRef.current?.id) {
+      const index = tabs.findIndex(t => t.id === id);
+      const next = tabs[index + 1] ?? tabs[index - 1];
+      if (next) {
+        if (!await openThink(next.id)) return;
+      } else {
+        const request = ++navigation.current;
+        if (!await flushEditor() || request !== navigation.current) return;
+        setHistory(h => ({ back: [...h.back, id].slice(-50), forward: [] }));
+        showDoc(null);
+      }
+    }
+    setTabs(old => old.filter(t => t.id !== id));
+  }, [tabs, flushEditor, openThink, showDoc]);
 
   const trashOpen = useCallback(async () => {
     const v = vaultRef.current;
@@ -269,21 +320,22 @@ export function useLiteController(host: LiteHost) {
     if (!v || !current) return;
     if (!window.confirm(`「${title || '（無題）'}」を削除しますか？\n（ファイルは消さず、trash フォルダへ移します）`)) return;
     try {
+      if (!await flushEditor() || docRef.current?.id !== current.id) return;
+      navigation.current++;
       await v.trash(current.id);
+      setTabs(old => old.filter(t => t.id !== current.id));
+      setHistory(h => ({ back: h.back.filter(id => id !== current.id), forward: h.forward.filter(id => id !== current.id) }));
       setMetas((list) => list.filter((m) => m.id !== current.id));
-      showDoc(null);
+      if (docRef.current?.id === current.id) {
+        showDoc(null);
+        const next = tabs.find(t => t.id !== current.id);
+        if (next && !await openThink(next.id, undefined, false)) return;
+      }
       info(`削除しました（trash へ移しました）: ${current.id}`);
     } catch (err) {
       fail(`削除できませんでした: ${errorText(err)}`);
     }
-  }, [fail, info, showDoc, title]);
-
-  const closeThink = useCallback(async () => {
-    if (!await flushEditor()) return;
-    const prev = docRef.current?.id;
-    if (prev) setHistory((h) => ({ back: [...h.back, prev].slice(-50), forward: [] }));
-    showDoc(null);
-  }, [flushEditor, showDoc]);
+  }, [fail, info, showDoc, title, tabs, flushEditor, openThink]);
 
   const goBack = useCallback(async () => {
     const target = history.back[history.back.length - 1];
@@ -329,7 +381,7 @@ export function useLiteController(host: LiteHost) {
 
   return {
     hello, settings, updateSettings, vault, metas, setMetas, loading, doc, title, setTitle, dirty, setDirty, jump, focusEditor, editorKey,
-    history, message, setMessage, info, fail, thinktankView, setThinktankView, filter, setFilter, editorRef,
+    tabs, setTabs, history, message, setMessage, info, fail, thinktankView, setThinktankView, filter, setFilter, editorRef,
     listProgress, rebuildList, openVault, reloadList, openThink, save, thinkTagFor, createThink, trashOpen, closeThink,
     goBack, goForward, setViewMode, savePreviewFolding, pickFolder, flushEditor,
   };

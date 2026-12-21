@@ -1,9 +1,9 @@
 /**
  * LiteApp.tsx
  * 簡易版（Thinktank Lite）の画面の組み立て。本体の AppLayout と同じく
- * [Thinktank パネル | Working パネル] を横に並べ、下にステータスバーを置く（Seeds・Harvest・AI は無い）。
+ * Edit モードを基本に、Think モードでだけ Seeds・Harvest を読み込む。
  */
-import { useCallback, useEffect, useMemo } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { applyPanelThemeCss } from '../utils/panelTheme';
 import type { LiteHost } from './host/hostTypes';
 import { LiteThinktankPanel } from './components/LiteThinktankPanel/LiteThinktankPanel';
@@ -26,6 +26,8 @@ import './liteTooltip.css';
 
 // 本体と同じパネルの色（docs/DefaultColor.md の <Panel>.Theme）を :root に入れる（色のメモを読んだら入れ直す）
 applyPanelThemeCss(undefined);
+const Seeds = lazy(() => import('./components/LiteSidePanels/LiteSeeds'));
+const Harvest = lazy(() => import('./components/LiteSidePanels/LiteHarvest'));
 
 export function LiteApp({ host }: { host: LiteHost }) {
   const c = useLiteController(host);
@@ -44,11 +46,12 @@ export function LiteApp({ host }: { host: LiteHost }) {
   const editorSettings = useMemo(() => ({
     ...baseSettings,
     ...editorOptions,
+    fontSize: c.settings.fontSize,
     highlightWord: highlighter.text,
     highlightMatchCase: highlighter.matchCase,
     highlightIsRegex: highlighter.isRegex,
     highlightMatchWidth: highlighter.matchWidth,
-  }), [baseSettings, editorOptions, highlighter]);
+  }), [baseSettings, editorOptions, highlighter, c.settings.fontSize]);
   const readOnly = c.vault?.readOnly ?? true;
   const { setMessage, updateSettings, info } = c;
   const onSearchError = useCallback((text: string) => setMessage({ text, level: 'error' }), [setMessage]);
@@ -81,17 +84,95 @@ export function LiteApp({ host }: { host: LiteHost }) {
     [updateSettings],
   );
 
+  const stats = useRef<HTMLSpanElement>(null);
+  const [selection, setSelection] = useState<Set<string> | null>(null);
+  const [projectId, setProjectId] = useState('');
+  const [seedsOpen, setSeedsOpen] = useState(false);
+  const [harvestOpen, setHarvestOpen] = useState(false);
+  const [hasHarvest, setHasHarvest] = useState(false);
+  const think = c.settings.thinkMode;
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    if (!think) return;
+    const narrow = window.matchMedia('(max-width: 1130px)');
+    const resize = () => {
+      setCompact(narrow.matches);
+      if (narrow.matches && seedsOpen && harvestOpen) setSeedsOpen(false);
+    };
+    resize();
+    narrow.addEventListener('change', resize);
+    return () => narrow.removeEventListener('change', resize);
+  }, [think, seedsOpen, harvestOpen]);
+  const listCovered = think && compact && (seedsOpen || harvestOpen);
+  useEffect(() => { setProjectId(''); }, [c.vault]);
+  const sideProps = {
+    vault: c.vault, items: c.metas, doc: c.doc, projectId, editor: editorSettings,
+    create: c.createThink, openThink: c.openThink, message: c.info,
+    openText: (text: string) => { void cursor.openText(text); },
+  };
+  const openSide = (side: 'seeds' | 'harvest', open: boolean) => {
+    if (side === 'seeds') setSeedsOpen(open);
+    else {
+      setHarvestOpen(open);
+      if (open) setHasHarvest(true);
+    }
+    if (open && window.innerWidth <= 1130) {
+      if (side === 'seeds') setHarvestOpen(false);
+      else setSeedsOpen(false);
+    }
+  };
+  const preferences = {
+    settings: c.settings,
+    editor: editorSettings,
+    update: (patch: Partial<typeof c.settings>) => {
+      if (patch.showTabs === false) c.setTabs(old => old.filter(t => t.id === c.doc?.id));
+      updateSettings(patch);
+    },
+  };
+  const showView = (view: typeof c.thinktankView) => {
+    if (listCovered) { setSeedsOpen(false); setHarvestOpen(false); }
+    c.setThinktankView(view);
+    if (!c.settings.isListOpen) updateSettings({ isListOpen: true });
+  };
+  const toggleList = (step = false) => updateSettings(s =>
+    step && s.isListOpen && s.listWidth > 200
+      ? { ...s, listWidth: Math.max(200, s.listWidth - 100) }
+      : { ...s, isListOpen: !s.isListOpen });
+  const focusColumn = (target: EventTarget) => {
+    if (!(target instanceof Element)) return;
+    const column = target.closest<HTMLElement>('[data-key-panel]')?.dataset.keyPanel;
+    if (column && document.body.dataset.focusColumn !== column) document.body.dataset.focusColumn = column;
+  };
   return (
-    <div className="ApplicationContainer lite-app" data-host={host.kind}>
-      <div className="ApplicationLayout lite-app__layout">
+    <div className="ApplicationContainer lite-app" data-host={host.kind}
+      onFocusCapture={e => focusColumn(e.target)} onPointerDownCapture={e => focusColumn(e.target)}
+      onKeyDownCapture={e => {
+        if (e.defaultPrevented || !e.ctrlKey || e.altKey || e.nativeEvent.isComposing) return;
+        const key = e.key.toLowerCase();
+        if (key === 'w' && c.doc) {
+          e.preventDefault();
+          void c.closeThink();
+        } else if (key === 'tab' && c.tabs.length > 1) {
+          e.preventDefault();
+          const index = c.tabs.findIndex(t => t.id === c.doc?.id);
+          const next = (index + (e.shiftKey ? -1 : 1) + c.tabs.length) % c.tabs.length;
+          void c.openThink(c.tabs[next].id, undefined, true, true);
+        }
+      }}>
+      <div className="ApplicationLayout lite-app__layout" data-think={think}
+        data-sides={think ? Number(seedsOpen) + Number(harvestOpen) : 0}>
         <LiteThinktankPanel
-          isOpen={c.settings.isListOpen}
+          key={c.vault?.info.root ?? ''}
+          preferences={preferences}
+          onSelectionChange={think ? setSelection : undefined}
+          onMessage={info}
+          isOpen={c.settings.isListOpen && !listCovered}
           width={c.settings.listWidth}
           view={c.thinktankView}
-          onToggle={() => c.updateSettings((s) => ({ ...s, isListOpen: !s.isListOpen }))}
+          onToggle={listCovered ? () => showView(c.thinktankView) : toggleList}
           onResize={(dx) => c.updateSettings((s) => ({ ...s, listWidth: Math.min(800, Math.max(180, s.listWidth + dx)) }))}
           onResizeEnd={() => {}}
-          onSetView={c.setThinktankView}
+          onSetView={showView}
           items={c.metas}
           loading={c.loading}
           filter={c.filter}
@@ -101,7 +182,7 @@ export function LiteApp({ host }: { host: LiteHost }) {
           visibleTypes={c.settings.visibleTypes}
           onVisibleTypesChange={setVisibleTypes}
           openId={c.doc?.id ?? null}
-          onOpen={(id) => { void c.openThink(id); }}
+          onOpen={c.openThink}
           onNew={() => { void c.createThink(); }}
           onReload={() => { void c.reloadList(); }}
           onRebuild={() => { void c.rebuildList(); }}
@@ -114,7 +195,16 @@ export function LiteApp({ host }: { host: LiteHost }) {
           onOpenRoot={(root, create) => { void c.openVault(root, create); }}
           cliApi={host}
         />
+        {think && <Suspense fallback={null}>
+          <Seeds key={c.vault?.info.root} {...sideProps} checked={selection} selectProject={setProjectId}
+            expanded={seedsOpen} setExpanded={value => openSide('seeds', value)}
+            width={c.settings.seedsWidth} resize={seedsWidth => updateSettings({ seedsWidth })} />
+        </Suspense>}
         <LiteWorkingPanel
+          key={'working-' + (c.vault?.info.root ?? '')}
+          vault={c.vault}
+          items={c.metas}
+          openDocument={c.openThink}
           doc={c.doc}
           editorKey={c.editorKey}
           editorRef={c.editorRef}
@@ -129,7 +219,16 @@ export function LiteApp({ host }: { host: LiteHost }) {
           canForward={c.history.forward.length > 0}
           onBack={() => { void c.goBack(); }}
           onForward={() => { void c.goForward(); }}
-          onClose={() => { void c.closeThink(); }}
+          preferences={preferences}
+          tabs={c.tabs}
+          onClose={id => { void c.closeThink(id); }}
+          onStats={text => { if (stats.current) stats.current.textContent = text; }}
+          onFlush={() => { void c.flushEditor(); }}
+          onCreate={() => {
+            if (!c.vault) showView('folder');
+            else if (readOnly) showView('list');
+            else void c.createThink();
+          }}
           onSetViewMode={(mode) => { void c.setViewMode(mode); }}
           onDirtyChange={c.setDirty}
           onTitleChange={c.setTitle}
@@ -142,6 +241,12 @@ export function LiteApp({ host }: { host: LiteHost }) {
           runKey={keys.runKey}
           onPreviewClosedHeadings={(closed) => { void c.savePreviewFolding(closed); }}
         />
+        {(think || hasHarvest) && <Suspense fallback={null}>
+          <Harvest key={c.vault?.info.root} {...sideProps} host={host} visible={think}
+            currentText={() => c.editorRef.current?.text() ?? c.doc?.content ?? ''}
+            expanded={think && harvestOpen} setExpanded={value => openSide('harvest', value)}
+            width={c.settings.harvestWidth} resize={harvestWidth => updateSettings({ harvestWidth })} />
+        </Suspense>}
       </div>
       <LiteStatusBar
         vault={c.vault?.info ?? null}
@@ -158,6 +263,17 @@ export function LiteApp({ host }: { host: LiteHost }) {
             onLeave={() => c.editorRef.current?.focus()}
           />
         )}
+        stats={stats}
+        onFolder={() => showView('folder')}
+        thinkMode={think}
+        onToggleMode={() => updateSettings({ thinkMode: !think })}
+        onHighlight={cursor.focusHighlighter}
+        onSearch={() => {
+          showView('list');
+          const options = c.settings.listOptions;
+          if (!options.filters.title) updateSettings({ listOptions: { ...options, filters: { ...options.filters, title: true } } });
+          requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.unified-filter-text-input')?.focus());
+        }}
         onDismiss={() => c.setMessage(null)}
       />
     </div>

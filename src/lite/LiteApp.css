@@ -1,7 +1,59 @@
 /* LiteApp.css
  * 簡易版だけの部分。パネル・一覧・リボン・エディタは本体の CSS（同じクラス名）をそのまま使う。 */
 
-/* ── Working パネル（縦型タブバー＋Pane 1枚）── */
+/* ── Working パネル ── */
+.lite-panes, .lite-primary, .lite-reference {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.lite-panes[data-axis="rows"] { flex-direction: column; }
+.lite-panes[data-axis="columns"][data-reversed=true] { flex-direction: row-reverse; }
+.lite-panes[data-axis="rows"][data-reversed=true] { flex-direction: column-reverse; }
+.lite-primary, .lite-reference { flex-direction: column; }
+.lite-panes:not([data-axis=none]) .lite-primary { flex-grow: 0; }
+.lite-pane-divider { flex: 0 0 5px; touch-action: none; background: var(--working-base); cursor: col-resize; }
+.lite-pane-divider[aria-orientation=horizontal] { cursor: row-resize; }
+.lite-pane-divider:is(:focus-visible, :hover) { background: var(--focusing-border); }
+.lite-primary, .lite-reference { container-type: inline-size; }
+.lite-reference { color: #263245; background: var(--working-content-bg); font-size: 12px; }
+.lite-reference[data-over=true] { outline: 2px dashed var(--focusing-border); outline-offset: -3px; }
+.lite-reference .markdown-media { flex: 1; min-height: 0; overflow: auto; }
+.lite-reference select { color: #263245; font: inherit; border-radius: 3px; min-width: 0; padding: 2px; background: #fff; }
+.lite-reference .working-menu-ribbon select { flex: 1; }
+.lite-reference-views { display: flex; gap: 6px; align-items: center; background: #0000000c; padding: 4px 6px; }
+.lite-reference-views span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.lite-pane-actions { display: flex; flex-wrap: wrap; padding: 5px 12px; gap: 5px; }
+.lite-pane-actions button { border: 1px solid currentColor; border-radius: 3px; padding: 3px 6px; font-size: 11px; color: inherit; }
+.lite-pane-actions button:disabled { opacity: .45; }
+/* 縦ラベルが短い窓で上のボタンを覆わないよう、回転前の幅をラベル枠の高さに合わせる。 */
+.lite-app .vertical-tab-bar__label-wrap { container-type: size; }
+.lite-app .vertical-tab-bar__label {
+  width: calc(100cqh - 4px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.lite-working-panel .working-tab-bar__btn[aria-pressed=true] { background: rgb(var(--on-ribbon-rgb) / .18); color: rgb(var(--on-ribbon-rgb)); }
+.lite-outline, .lite-source, .reference-note { padding: 10px; flex: 1; overflow: auto; margin: 0; line-height: 1.65; }
+.lite-source { white-space: pre-wrap; overflow-wrap: anywhere; }
+.lite-outline button { display: block; width: 100%; text-align: left; padding: 5px; color: inherit; }
+.lite-outline button:not(:disabled):hover { background: #0001; }
+.lite-grid { flex: 1; overflow: auto; }
+.lite-grid-filter { font-size: 12px; padding: 5px 8px; background: #fff; color: #25324c; border: 1px solid #0002; }
+.lite-grid [role=row] { height: 28px; display: flex; min-width: 100%; width: max-content; background: white; }
+.lite-grid [role=row] > * {
+  flex: 1 0 128px; width: 128px; text-align: left; line-height: 27px; padding: 0 7px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 1px solid #0001; color: inherit;
+}
+.lite-grid .lite-grid-header { position: sticky; top: 0; z-index: 1; background: #e1e6ef; }
+@container (max-width: 270px) {
+  .lite-panes .working-menu-ribbon { padding: 0 1px; gap: 0; }
+  .lite-primary .working-menu-ribbon > .working-menu-ribbon__media-btn { display: none; }
+  .lite-primary .lite-working-area__icon { display: none; }
+}
 .lite-working-panel {
   display: flex;
   flex-direction: row;
@@ -45,91 +97,9 @@
   min-height: 0;
 }
 
-.lite-working-area__empty {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: #777;
-  font-size: calc(13px * var(--tt-font-scale, 1));
-  background: var(--working-area-bg);
-}
-
-.lite-working-area__hint {
-  font-size: calc(11px * var(--tt-font-scale, 1));
-  color: #999;
-}
-
 .working-menu-ribbon__media-btn:disabled {
   opacity: 0.35;
   cursor: default;
-}
-
-/* ── 一覧の絞り込み ── */
-.lite-search {
-  position: relative;
-  flex-shrink: 0;
-  padding: 4px 6px;
-  background: var(--thinktank-tint);
-  border-bottom: 1px solid var(--thinktank-border);
-}
-
-.lite-search__input {
-  width: 100%;
-  height: 24px;
-  padding: 0 22px 0 8px;
-  border: 1px solid var(--thinktank-border);
-  border-radius: 4px;
-  background: #fff;
-  color: #1a1a2e;
-  font: inherit;
-  font-size: calc(12px * var(--tt-font-scale, 1));
-  outline: none;
-}
-
-.lite-search__input:focus {
-  border-color: var(--thinktank-base);
-}
-
-.lite-search__clear {
-  position: absolute;
-  right: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  color: #888;
-}
-
-/* ── フォルダの設定 ── */
-.lite-folder {
-  flex: 1;
-  overflow-y: auto;
-  padding: 10px;
-  background: var(--thinktank-content-bg);
-  color: #1a1a2e;
-  font-size: calc(12px * var(--tt-font-scale, 1));
-}
-
-.lite-folder__section + .lite-folder__section {
-  margin-top: 16px;
-}
-
-.lite-folder__label {
-  font-weight: 600;
-  margin-bottom: 6px;
-  color: var(--thinktank-base);
-}
-
-.lite-folder__input {
-  flex: 1;
-  min-width: 0;
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid var(--thinktank-border);
-  border-radius: 4px;
-  font: inherit;
 }
 
 .lite-folder__note {
@@ -162,76 +132,119 @@
   word-break: break-all;
 }
 
-/* ── ステータスバー（本体の ApplicationStatusBarArea と同じ地色・高さ）── */
-.lite-status-bar {
+/* 本体と同じ幅を基本とし、狭いウィンドウでもリボンとエディタを残す。 */
+.lite-app .panel-area--thinktank, .lite-app .panel-area--thinktank > .panel-area__inner {
+  max-width: calc(100vw - 295px);
+}
+.lite-app .panel-area--thinktank { min-width: 0; container-type: inline-size; }
+.lite-app .thinktank-menu-ribbon { container-type: inline-size; }
+.lite-app .menu-ribbon__btn[aria-pressed=true] { background: rgb(var(--on-ribbon-rgb) / .2); opacity: 1; }
+.lite-app .col-sort-dialog__backdrop { z-index: 15000; }
+.lite-app .col-sort-dialog { min-width: min(240px, 96%); max-width: 97%; max-height: calc(100% - 65px); overflow: auto; }
+.lite-app .thoughts-list:focus { outline: none; }
+@container (max-width: 289px) {
+  .lite-app .thinktank-menu-ribbon { padding: 0 2px; gap: 0; }
+  .lite-app .thinktank-menu-ribbon .menu-ribbon__btn { width: 22px; padding: 3px; justify-content: center; }
+  .lite-app .thinktank-ribbon__check-count { display: none; }
+}
+@container (max-width: 235px) {
+  .lite-app .thinktank-ribbon__count { display: none; }
+  .lite-app .thinktank-menu-ribbon .menu-ribbon__btn { width: 20px; padding: 2px; }
+}
+.lite-pref > summary { list-style: none; }
+.lite-pref[open] > summary svg { transform: rotate(90deg); }
+.lite-options { padding: 8px 12px; font-size: calc(12px * var(--tt-font-scale, 1)); }
+.lite-options label { display: flex; align-items: center; gap: 8px; min-height: 22px; cursor: pointer; }
+.lite-options select { padding: 2px; color: #222; border-radius: 3px; }
+.lite-options button { align-self: flex-start; }
+.lite-working-panel .lite-options :is(p, button) { color: inherit; }
+.lite-working-panel { container-type: inline-size; }
+@container (max-width: 620px) {
+  .lite-working-panel .panel-area--working { position: absolute; inset: 0 auto 0 40px; z-index: 50; max-width: calc(100% - 40px); }
+  .lite-working-panel .panel-area--working .panel-area__inner { max-width: 100%; }
+  .lite-working-panel > .splitter { display: none; }
+  .lite-working-panel .working-menu-ribbon { padding: 0 2px; gap: 1px; }
+  .lite-working-area__icon { display: none; }
+}
+
+/* タブが1つなら本体と同じ1段のリボン。 */
+.lite-tabs {
   display: flex;
+  flex: none;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  background: var(--working-ribbon-bg);
+  color: rgb(var(--working-on-ribbon-rgb) / .7);
+}
+.lite-tab {
+  display: flex;
+  flex: none;
   align-items: center;
-  height: 28px;
-  flex-shrink: 0;
-  gap: 12px;
-  padding: 0 10px;
-  background: var(--toolbar-bg, #2d2d2d);
-  color: var(--toolbar-color, rgba(255, 255, 255, 0.85));
-  border-top: 1px solid rgba(255, 255, 255, 0.15);
-  font-size: calc(11px * var(--tt-font-scale, 1));
+  height: 27px;
+  border-right: 1px solid rgb(var(--working-on-ribbon-rgb) / .15);
+}
+.lite-tab[data-active=true] {
+  color: rgb(var(--working-on-ribbon-rgb));
+  background: var(--working-menuribbon-bg);
+  box-shadow: inset 0 2px var(--focusing-border);
+}
+.lite-tab button { height: 100%; padding: 0 6px; font-size: 12px; color: inherit; }
+.lite-tab button[role=tab] {
+  max-width: 175px;
+  padding-left: 10px;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  overflow: hidden;
 }
+.lite-tab button:hover { background: rgb(var(--working-on-ribbon-rgb) / .1); }
+.lite-menu-shade { position: fixed; inset: 0; z-index: 30000; }
+.lite-context {
+  display: grid;
+  position: fixed;
+  width: 186px;
+  padding: 4px;
+  border: 1px solid var(--thinktank-border);
+  border-radius: 5px;
+  background: var(--thinktank-content-bg);
+  box-shadow: 0 4px 18px #0003;
+}
+.lite-context button { text-align: left; padding: 6px 10px; font-size: 12px; color: #222; }
+.lite-context button:is(:focus, :hover) { background: var(--thinktank-hover); outline: none; }
 
-.lite-status-bar__item {
+/* ステータスバー */
+.lite-status-bar { font-size: calc(11px * var(--tt-font-scale, 1)); white-space: nowrap; }
+.lite-highlighter { max-width: 420px; margin-right: auto; }
+.lite-notice, .lite-stats, .lite-details button {
   display: flex;
   align-items: center;
-  gap: 4px;
-  opacity: 0.85;
+  gap: 6px;
+  padding: 0 6px;
 }
-
-.lite-status-bar__folder {
-  max-width: 30%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.lite-notice { min-width: 0; max-width: 42%; }
+.lite-notice span { overflow: hidden; text-overflow: ellipsis; }
+.lite-notice button { flex-shrink: 0; color: inherit; }
+.lite-notice button:hover, .lite-details button:hover { text-decoration: underline; }
+.lite-notice--error, .lite-details {
+  position: absolute;
+  bottom: 100%;
+  right: 4px;
+  background: var(--toolbar-bg, #2d2d2d);
+  padding: 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 4px 4px 0 0;
+  box-shadow: 0 0 12px #0003;
+  max-width: min(480px, 92vw);
 }
-
-.lite-highlighter {
-  flex: 0 1 320px;
-  min-width: 180px;
-  height: 22px;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--toolbar-color, #fff) 8%, transparent);
-}
-
-.lite-highlighter:focus-within {
-  background: color-mix(in srgb, var(--toolbar-color, #fff) 14%, transparent);
-}
-
-.lite-highlighter__label {
-  padding-left: 6px;
-  font-size: 10px;
-  opacity: 0.6;
-}
-
-.lite-status-bar__message {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.lite-status-bar__message--error {
-  color: #ffb4b4;
-  opacity: 1;
-}
-
-.lite-status-bar__dismiss {
-  display: flex;
-  opacity: 0.6;
-}
-
-.lite-status-bar__exmode {
-  font-weight: 600;
-  color: #ffe08a;
-}
-
-.lite-status-bar__version {
-  opacity: 0.55;
+.lite-notice--error { color: #ffb4b4; z-index: 2; }
+.lite-notice--error button:first-of-type { text-decoration: underline; }
+.lite-details { display: grid; gap: 8px; }
+.lite-details button { text-align: left; color: inherit; padding: 0; }
+.lite-stats { opacity: .75; font-variant-numeric: tabular-nums; }
+.lite-status-bar__exmode { font-weight: 600; color: #ffe08a; }
+@media (max-width: 880px) {
+  .lite-stats { display: none; }
+  .lite-notice:not(.lite-notice--error) { max-width: 32%; }
 }
 
 /* ── 全文検索の結果の件数（確定した検索を出している間だけ） ── */

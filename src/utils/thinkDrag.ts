@@ -20,7 +20,7 @@ export interface DraggedThink {
 
 let dragged: DraggedThink | null = null;
 
-export function beginThinkDrag(dataTransfer: DataTransfer, think: TTThink): void {
+export function beginThinkDrag(dataTransfer: DataTransfer, think: Pick<TTThink, 'ID' | 'Name' | 'UpdatedAt'>): void {
   // 'copy'のみだとOSによってはAlt修飾（Insert用）でのドロップ受理が
   // 不安定になることがあるため、'link'も許可しておく
   dataTransfer.effectAllowed = 'copyLink';

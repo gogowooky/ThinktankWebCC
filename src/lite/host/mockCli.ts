@@ -9,6 +9,7 @@ import type { CliJobEvent, CliLogin, CliLoginState, CliStatus, LiteHost } from '
 declare global {
   interface Window {
     __ttLiteMockCliSlow?: boolean;
+    __ttLiteMockLoginWait?: Promise<void>;
   }
 }
 
@@ -33,7 +34,7 @@ export function createMockCli(record: (run: { id: string; prompt: string }) => v
   return {
     cliStatus: async (): Promise<CliStatus[]> => MOCK_CLIS.map(({ id, installed, runnable }) => ({ id, installed, runnable })),
     cliLoginCheck: async (id): Promise<CliLogin> => {
-      await new Promise((resolve) => setTimeout(resolve, 300));   // 実ホストは確認コマンドを走らせるので遅れて返る
+      await (window.__ttLiteMockLoginWait ?? new Promise((resolve) => setTimeout(resolve, 300)));
       return { id, login: MOCK_CLIS.find((c) => c.id === id)?.login ?? 'unknown' };
     },
     cliRun: async (id, prompt) => {

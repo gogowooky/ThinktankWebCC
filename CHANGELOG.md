@@ -2,12 +2,31 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
-### v2.7.67 fix(tiny): 起動時の表示とウィンドウタイトルの製品名を Thinktank Tiny に統一
+### v2.7.69 fix(tiny): 起動時の表示を Thinktank Tiny に修正
+
+- 日付: 2026-12-21
 
 - 起動時の「Thinktank Lite を起動しています…」を「Thinktank Tiny を起動しています…」に修正（`src/lite/index.html`。ブラウザのタブ名も同様）。
-- ウィンドウタイトルも、固定の "Thinktank Lite" をやめ、ホストが名乗る製品名（`hello.productName`）を使うようにした。名乗らないときの既定は `DEFAULT_PRODUCT_NAME`（"Thinktank Tiny"）で、ステータスバーと共通。
-- 確認: typecheck・eslint・vitest 55 件・e2e 35 件。Windows 実機は未確認。
+- `hostTypes.ts` の製品名の注記を、実際の既定（Thinktank Tiny）に合わせた。ウィンドウタイトルとステータスバーの既定名は、取り込んだ変更（v2.7.67）で既に Tiny になっている。
+- 確認: typecheck・eslint・vitest・e2e。Windows 実機は未確認。
 - 見本の Think「Thinktank Lite の使い方」（ブラウザ見本のサンプル本文）は、今回は変えていない（変更可）。
+
+### v2.7.68 docs: Tiny 本体化の段階0（機能の仕分け案と現状調査）の資料を追加
+
+- 日付: 2026-12-21
+
+- 新しい本体（Tiny）の正本をローカルの `.md` ファイルとする決定（T1）と、データ件数・種別・キー操作・MCP／外部道具の移行見込みを整理した `docs/261220/Tiny本体化_段階0_機能の仕分け.md` を追加。
+- 現行アプリの機能と Tiny の実装を突き合わせ、「必須」「あとで」「やめる」の仕分け案と段階1以降で作る順番の案をまとめた。
+- 仕分け確定のために確かめる質問項目（Q1〜Q5）と段階0の残作業を記録。
+
+### v2.7.67 feat(tiny): Edit 画面の操作・設定を拡充し、Think モード（Seeds・Harvest）と分割参照ペインを追加
+
+- 日付: 2026-12-20
+
+- Edit 画面: 一覧の表示項目・ソート・フィルター選択（作成日・更新日など）・チェック操作・右クリックとキー操作、複数件の文書タブ（`Ctrl+Tab` / `Ctrl+W`）、Working の Pane 設定・TextEditor 設定、ステータスバーの情報表示（位置・行数・文字数・フォルダ情報）を追加。
+- Think モード（左下のボタンで切替、使用時に遅延読込）: Seeds パネル（プロジェクトの対象・参照の絞り込みとチェックした資料からの新規プロジェクト作成）と Harvest パネル（AIView 閲覧、AI CLI を使った AIChat・本文挿入・回答や会話の保存・中止）を追加（`src/lite/components/LiteSidePanels/`）。
+- Working の分割表示と参照ペイン（`LiteReferencePane.tsx`）: エディタを1つに保ったまま左右・上下に分割し、追従／ピン固定・編集先の交換と5つの参照形式（Markdown・テキスト・見出し・データ表・差分）に対応。
+- 単体テスト・E2E テスト（`tiny/e2e/edit-mode.spec.ts`、`think-mode.spec.ts`）と使い方説明（`tiny/README.md`）を追加。
 
 ### v2.7.66 feat(tiny): 開発フォルダから zip なしで直接起動できるようにする（npm run tiny:run）
 

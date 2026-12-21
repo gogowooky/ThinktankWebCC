@@ -46,6 +46,18 @@ export function useAiCliRun(api: AiCliRunApi) {
   const cliOfJob = useRef(new Map<number, string>());
   /** jobId が分かる前に届いたイベント（応答より先に出力が届いても取りこぼさない） */
   const early = useRef(new Map<number, CliJobEvent[]>());
+  const pending = useRef(0);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    const jobs = cliOfJob.current;
+    return () => {
+      mounted.current = false;
+      for (const jobId of jobs.keys()) void api.cliCancel(jobId).catch(() => {});
+      jobs.clear();
+    };
+  }, [api]);
 
   const apply = useCallback((cliId: string, event: CliJobEvent) => {
     setRuns((prev) => (prev[cliId] ? { ...prev, [cliId]: applyEvent(prev[cliId], event) } : prev));
@@ -53,7 +65,13 @@ export function useAiCliRun(api: AiCliRunApi) {
 
   useEffect(() => api.onCliEvent((event) => {
     const cliId = cliOfJob.current.get(event.jobId);
-    if (cliId) { apply(cliId, event); return; }
+    if (cliId) {
+      apply(cliId, event);
+      if (event.event === 'cliDone') cliOfJob.current.delete(event.jobId);
+      return;
+    }
+    // 別パネルで起動したジョブの出力を保持し続けない。
+    if (!pending.current) return;
     early.current.set(event.jobId, [...(early.current.get(event.jobId) ?? []), event]);
   }), [api, apply]);
 
@@ -61,14 +79,25 @@ export function useAiCliRun(api: AiCliRunApi) {
     const current = runsRef.current[cliId];
     if (current && (current.phase === 'starting' || current.phase === 'running')) return;
     setRuns((prev) => ({ ...prev, [cliId]: STARTING }));
+    pending.current++;
     try {
       const { jobId } = await api.cliRun(cliId, prompt);
+      if (!mounted.current) {
+        void api.cliCancel(jobId).catch(() => {});
+        return;
+      }
       cliOfJob.current.set(jobId, cliId);
       setRuns((prev) => ({ ...prev, [cliId]: { ...(prev[cliId] ?? STARTING), jobId, phase: 'running' } }));
-      for (const event of early.current.get(jobId) ?? []) apply(cliId, event);
+      for (const event of early.current.get(jobId) ?? []) {
+        apply(cliId, event);
+        if (event.event === 'cliDone') cliOfJob.current.delete(jobId);
+      }
       early.current.delete(jobId);
     } catch (err) {
       setRuns((prev) => ({ ...prev, [cliId]: { ...STARTING, phase: 'failed', error: errorText(err) } }));
+    } finally {
+      pending.current--;
+      if (!pending.current) early.current.clear();
     }
   }, [api, apply]);
 

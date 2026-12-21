@@ -57,7 +57,7 @@ export function FilterSelectDialog({ visibility, onChange, onClose, hiddenFields
           <thead>
             <tr>
               <th className="col-sort-dialog__th col-sort-dialog__th--grip">
-                <button className="col-sort-dialog__close-in-table" onClick={onClose}>
+                <button className="col-sort-dialog__close-in-table" aria-label="フィルター選択を閉じる" onClick={onClose}>
                   <X size={10} />
                 </button>
               </th>
