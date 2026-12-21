@@ -12,7 +12,7 @@ export interface HostHello {
   settingsText: string | null;
   /** 本体（Thinktank.exe）が起動しているか。同じフォルダを開くと上書きし合うので注意を出す */
   isMainAppRunning: boolean;
-  /** 画面に出す製品名（例: "Thinktank Tiny"）。画面は lite と共用なのでホストが名乗る。省略時は "Thinktank Lite" */
+  /** 画面に出す製品名（例: "Thinktank Tiny"）。ホストが名乗る。省略時は DEFAULT_PRODUCT_NAME */
   productName?: string;
 }
 
@@ -80,6 +80,9 @@ export interface ListProgress {
   done: number;
   total: number;
 }
+
+/** ホストが製品名を名乗らないときの既定（画面は tiny の PowerShell ホストと、ブラウザの見本が使う） */
+export const DEFAULT_PRODUCT_NAME = 'Thinktank Tiny';
 
 export interface LiteHost {
   /** 実際のホスト（WebView2）か、ブラウザで確かめるための見本か */

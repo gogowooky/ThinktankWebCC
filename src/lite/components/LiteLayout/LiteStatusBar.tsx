@@ -3,7 +3,7 @@
  * 画面下のステータスバー。開いているフォルダ・直近の知らせ・件数・版を出す。
  */
 import { FolderOpen, X } from 'lucide-react';
-import type { VaultInfo, VaultKind } from '../../host/hostTypes';
+import { DEFAULT_PRODUCT_NAME, type VaultInfo, type VaultKind } from '../../host/hostTypes';
 import type { LiteMessage } from '../../useLiteController';
 import type { ReactNode } from 'react';
 
@@ -14,7 +14,7 @@ interface Props {
   message: LiteMessage | null;
   count: number;
   version: string;
-  /** 製品名。ホスト（hello）が名乗る。省略時は "Thinktank Lite"（画面は lite と tiny で共用のため） */
+  /** 製品名。ホスト（hello）が名乗る。省略時は DEFAULT_PRODUCT_NAME */
   productName?: string;
   /** キー操作の拡張モード（ExDate・ExOpt）。本体のステータスバーと同じく、入っている間だけ出す */
   exMode: string;
@@ -42,7 +42,7 @@ export function LiteStatusBar({ vault, message, count, version, productName, exM
       </span>
       {exMode && <span className="lite-status-bar__item lite-status-bar__exmode">[{exMode}]</span>}
       <span className="lite-status-bar__item">{vault ? `${count} 件` : ''}</span>
-      <span className="lite-status-bar__item lite-status-bar__version">{productName ?? 'Thinktank Lite'} {version}</span>
+      <span className="lite-status-bar__item lite-status-bar__version">{productName ?? DEFAULT_PRODUCT_NAME} {version}</span>
     </div>
   );
 }

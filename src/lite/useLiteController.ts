@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { EditorJump } from '../utils/editorJump';
 import { captionOfLinkFile, formatLinkTagWithCaption, linkTagOfFile, parseLinkFile } from '../utils/linkFormat';
-import type { HostHello, ListProgress, LiteHost } from './host/hostTypes';
+import { DEFAULT_PRODUCT_NAME, type HostHello, type ListProgress, type LiteHost } from './host/hostTypes';
 import { LiteVault, liteDeviceId, metaOfDoc, type LiteEditorState, type LiteThinkDoc, type LiteThinkMeta } from './models/LiteVault';
 import {
   DEFAULT_LITE_SETTINGS, parseLiteSettings, serializeLiteSettings, withRecentRoot, type LiteSettings, type LiteViewMode,
@@ -59,8 +59,9 @@ export function useLiteController(host: LiteHost) {
   }, [host, settings]);
 
   useEffect(() => {
-    void host.setTitle(doc ? `${title || '（無題）'} - Thinktank Lite` : 'Thinktank Lite').catch(() => {});
-  }, [host, doc, title]);
+    const product = hello?.productName ?? DEFAULT_PRODUCT_NAME;
+    void host.setTitle(doc ? `${title || '（無題）'} - ${product}` : product).catch(() => {});
+  }, [host, doc, title, hello?.productName]);
 
   const flushEditor = useCallback(async () => {
     try {

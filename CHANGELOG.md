@@ -2,6 +2,13 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.67 fix(tiny): 起動時の表示とウィンドウタイトルの製品名を Thinktank Tiny に統一
+
+- 起動時の「Thinktank Lite を起動しています…」を「Thinktank Tiny を起動しています…」に修正（`src/lite/index.html`。ブラウザのタブ名も同様）。
+- ウィンドウタイトルも、固定の "Thinktank Lite" をやめ、ホストが名乗る製品名（`hello.productName`）を使うようにした。名乗らないときの既定は `DEFAULT_PRODUCT_NAME`（"Thinktank Tiny"）で、ステータスバーと共通。
+- 確認: typecheck・eslint・vitest 55 件・e2e 35 件。Windows 実機は未確認。
+- 見本の Think「Thinktank Lite の使い方」（ブラウザ見本のサンプル本文）は、今回は変えていない（変更可）。
+
 ### v2.7.66 feat(tiny): 開発フォルダから zip なしで直接起動できるようにする（npm run tiny:run）
 
 - `npm run tiny:run` を追加。開発サーバー（vite）の画面を、開発フォルダの本物の PowerShell ホストで表示する。画面を直して保存すると自動で差し替わり、毎回のビルド・zip・展開が要らない。
