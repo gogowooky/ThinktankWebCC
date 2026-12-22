@@ -169,3 +169,86 @@ function Write-PsccThink($vault, [string]$id, [string]$md, [bool]$backupBeforeOv
     backupFile = $backupFile
   }
 }
+
+function Test-SafeHtmlRelPath([string]$relPath) {
+  if ([string]::IsNullOrWhiteSpace($relPath)) { return $false }
+  $norm = $relPath.Trim().Replace('\', '/')
+  if ($norm.StartsWith('./')) { $norm = $norm.Substring(2) }
+  if ($norm.Contains([char]0) -or $norm.StartsWith('/') -or $norm -match '^[A-Za-z]:' -or $norm -match '^[A-Za-z][A-Za-z0-9+.-]*://') {
+    return $false
+  }
+  $parts = $norm.Split('/', [StringSplitOptions]::RemoveEmptyEntries)
+  if ($parts.Length -eq 0) { return $false }
+  foreach ($p in $parts) {
+    if ($p -eq '..' -or $p -eq '.') { return $false }
+  }
+  return ($norm -match '\.html?$')
+}
+
+function Get-HtmlPath($vault, [string]$relPath) {
+  if (-not (Test-SafeHtmlRelPath $relPath)) {
+    throw "Vault外のHTMLパスまたは非対応拡張子は拒否されました: $relPath"
+  }
+  $norm = $relPath.Trim().Replace('\', '/')
+  if ($norm.StartsWith('./')) { $norm = $norm.Substring(2) }
+  $fullBase = [IO.Path]::GetFullPath($vault.Root).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+  $candidate = [IO.Path]::GetFullPath([IO.Path]::Combine($vault.Root, $norm.Replace('/', [IO.Path]::DirectorySeparatorChar)))
+  if (-not $candidate.StartsWith($fullBase, [StringComparison]::OrdinalIgnoreCase)) {
+    throw "Vault外のHTMLパスは操作できません: $relPath"
+  }
+  if ([IO.File]::Exists($candidate)) {
+    $attrs = [IO.File]::GetAttributes($candidate)
+    if (($attrs -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+      throw "シンボリックリンク経由のHTML読み込みは拒否されました: $relPath"
+    }
+  }
+  return @{ FullPath = $candidate; RelPath = $norm }
+}
+
+function Get-PsccHtmlList($vault) {
+  if (-not [IO.Directory]::Exists($vault.Root)) { return @() }
+  $fullBase = [IO.Path]::GetFullPath($vault.Root).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+  $result = [System.Collections.ArrayList]::new()
+  $skipDirs = @('trash', '.thinktank', '.thinktank-pscc', 'snapshots', 'system', 'node_modules', '.git')
+  $queue = [System.Collections.Generic.Queue[string]]::new()
+  $queue.Enqueue($vault.Root)
+  while ($queue.Count -gt 0) {
+    $dir = $queue.Dequeue()
+    try {
+      foreach ($sub in [IO.Directory]::GetDirectories($dir)) {
+        $name = [IO.Path]::GetFileName($sub).ToLowerInvariant()
+        if ($skipDirs -contains $name) { continue }
+        $di = [IO.DirectoryInfo]::new($sub)
+        if (($di.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+        $queue.Enqueue($sub)
+      }
+      foreach ($pattern in @('*.html', '*.htm')) {
+        foreach ($file in [IO.Directory]::GetFiles($dir, $pattern)) {
+          $fi = [IO.FileInfo]::new($file)
+          if (($fi.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+          $full = [IO.Path]::GetFullPath($file)
+          if (-not $full.StartsWith($fullBase, [StringComparison]::OrdinalIgnoreCase)) { continue }
+          $rel = $full.Substring($fullBase.Length).Replace('\', '/')
+          if (-not (Test-SafeHtmlRelPath $rel)) { continue }
+          [void]$result.Add([ordered]@{
+            path = $rel
+            name = $fi.Name
+            size = $fi.Length
+            mtimeMs = ConvertTo-EpochMs $fi.LastWriteTimeUtc
+          })
+        }
+      }
+    } catch [IO.IOException] { } catch [UnauthorizedAccessException] { }
+  }
+  return $result
+}
+
+function Read-PsccHtmlFile($vault, [string]$relPath) {
+  $resolved = Get-HtmlPath $vault $relPath
+  if (-not [IO.File]::Exists($resolved.FullPath)) { return $null }
+  return [ordered]@{
+    path = $resolved.RelPath
+    html = [IO.File]::ReadAllText($resolved.FullPath, $script:Utf8NoBom)
+    mtimeMs = ConvertTo-EpochMs ([IO.File]::GetLastWriteTimeUtc($resolved.FullPath))
+  }
+}

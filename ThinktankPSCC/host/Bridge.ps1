@@ -83,6 +83,12 @@ function Invoke-PsccBridgeOp($b, [string]$op, $a) {
     'searchBodies' {
       return Get-PsccBodyMatches -ThinksDir (Get-PsccBridgeVault $b).ThinksDir -Terms (Get-PsccArgStrList $a 'terms')
     }
+    'listHtmlFiles' {
+      return Get-PsccHtmlList (Get-PsccBridgeVault $b)
+    }
+    'readHtmlFile' {
+      return Read-PsccHtmlFile (Get-PsccBridgeVault $b) (Get-PsccArgStr $a 'path')
+    }
     'openExternal' {
       Open-PsccExternal (Get-PsccArgStr $a 'target')
       return $null

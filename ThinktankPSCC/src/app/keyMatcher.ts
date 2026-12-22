@@ -17,6 +17,10 @@ const KEY_NAME_MAP: Readonly<Record<string, string>> = {
   arrowdown: 'arrowdown',
   arrowleft: 'arrowleft',
   arrowright: 'arrowright',
+  pageup: 'pageup',
+  pagedown: 'pagedown',
+  home: 'home',
+  end: 'end',
   backspace: 'backspace',
   delete: 'delete',
   enter: 'enter',
@@ -52,23 +56,18 @@ function specificityScore(binding: KeyBinding): number {
   return score;
 }
 
-/**
- * Find the best matching KeyBinding for `(focus, exMode, normalizedKey)`.
- * More specific focus conditions take precedence over wildcard (`*`) bindings.
- */
-export function matchKeyBinding(
+function findBest(
   bindings: readonly KeyBinding[],
   focus: KeyFocusState,
-  exMode: string,
-  normalizedKey: string,
+  requiredMode: string,
+  targetKey: string,
 ): KeyBinding | null {
-  const requiredMode = exMode === 'None' ? '' : exMode;
   let best: KeyBinding | null = null;
   let bestScore = -1;
 
   for (const b of bindings) {
     if (b.keySpec.mode !== requiredMode) continue;
-    if (b.keySpec.key !== normalizedKey) continue;
+    if (b.keySpec.key !== targetKey) continue;
     if (!matchesFocusCondition(b.focus, focus)) continue;
     const score = specificityScore(b);
     if (score > bestScore) {
@@ -78,4 +77,34 @@ export function matchKeyBinding(
   }
 
   return best;
+}
+
+/**
+ * Find the best matching KeyBinding for `(focus, exMode, normalizedKey)`.
+ * More specific focus conditions take precedence over wildcard (`*`) bindings.
+ * When inside an ExMode (`ExApp` / `ExOpt` / `ExDate`) and `alt+` is still held down
+ * from entering ExMode, falls back to matching the same key without `alt+` if no explicit
+ * `[ExMode] Alt+<key>` binding matches.
+ */
+export function matchKeyBinding(
+  bindings: readonly KeyBinding[],
+  focus: KeyFocusState,
+  exMode: string,
+  normalizedKey: string,
+): KeyBinding | null {
+  const requiredMode = exMode === 'None' ? '' : exMode;
+  const exact = findBest(bindings, focus, requiredMode, normalizedKey);
+  if (exact) return exact;
+
+  if (requiredMode && normalizedKey.includes('alt+')) {
+    const withoutAlt = normalizedKey
+      .split('+')
+      .filter((part) => part !== 'alt')
+      .join('+');
+    if (withoutAlt) {
+      return findBest(bindings, focus, requiredMode, withoutAlt);
+    }
+  }
+
+  return null;
 }

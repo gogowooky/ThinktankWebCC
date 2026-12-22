@@ -15,7 +15,7 @@ function Start-PsccWindow([string]$webDir, [string]$dataDir, [string]$loaderDir,
   $ser.MaxJsonLength = [int]::MaxValue
 
   $form = [System.Windows.Forms.Form]::new()
-  $form.Text = 'ThinktankPSCC (Stage 1)'
+  $form.Text = 'ThinktankPSCC (Stage 2)'
   $form.StartPosition = [System.Windows.Forms.FormStartPosition]::Manual
   $form.MinimumSize = [System.Drawing.Size]::new(760, 480)
 

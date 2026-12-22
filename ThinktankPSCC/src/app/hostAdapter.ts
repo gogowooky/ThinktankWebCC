@@ -34,6 +34,19 @@ export interface PsccWriteResult {
   readonly backupFile?: string | null;
 }
 
+export interface PsccHtmlFileItem {
+  readonly path: string;
+  readonly name: string;
+  readonly size: number;
+  readonly mtimeMs: number;
+}
+
+export interface PsccHtmlRaw {
+  readonly path: string;
+  readonly html: string;
+  readonly mtimeMs: number;
+}
+
 export interface PsccHost {
   readonly kind: 'webview2' | 'memory';
   hello(): Promise<PsccHostHello>;
@@ -46,6 +59,8 @@ export interface PsccHost {
   writeThink(id: string, md: string, backupBeforeOverwrite?: boolean): Promise<PsccWriteResult>;
   stashThink(id: string, reason: string): Promise<string | null>;
   searchBodies(terms: readonly string[]): Promise<Record<string, number[]>>;
+  listHtmlFiles(): Promise<PsccHtmlFileItem[]>;
+  readHtmlFile(relPath: string): Promise<PsccHtmlRaw | null>;
   loadPersistedStatus(scope: StatusScope): Promise<string | null>;
   savePersistedStatus(scope: StatusScope, text: string): Promise<void>;
   closeWindow(): Promise<void>;
@@ -122,6 +137,8 @@ export function createWebView2PsccHost(bridge: WebViewBridge): PsccHost {
       call<PsccWriteResult>('writeThink', { id, md, backupBeforeOverwrite }),
     stashThink: (id, reason) => call<string | null>('stashThink', { id, reason }),
     searchBodies: (terms) => call<Record<string, number[]>>('searchBodies', { terms }),
+    listHtmlFiles: () => call<PsccHtmlFileItem[]>('listHtmlFiles'),
+    readHtmlFile: (relPath) => call<PsccHtmlRaw | null>('readHtmlFile', { path: relPath }),
     loadPersistedStatus: (scope) => call<string | null>('loadPersistedStatus', { scope }),
     savePersistedStatus: (scope, text) => call<void>('savePersistedStatus', { scope, text }),
     closeWindow: () => call<void>('closeWindow'),
@@ -141,15 +158,39 @@ export interface MemoryHostOptions {
   readonly vaultRoot?: string;
   readonly isReadOnly?: boolean;
   readonly initialFiles?: Readonly<Record<string, string>>;
+  readonly initialHtmlFiles?: Readonly<Record<string, string>>;
   readonly useLocalStorage?: boolean;
   readonly storagePrefix?: string;
 }
 
 export interface MemoryPsccHost extends PsccHost {
   readonly files: Map<string, { md: string; mtimeMs: number }>;
+  readonly htmlFiles: Map<string, { html: string; mtimeMs: number }>;
   readonly trash: Map<string, string>;
   readonly persistedBuckets: Map<string, string>;
   triggerBeforeClose(): void;
+}
+
+function normalizeSafeHtmlRelPath(rawPath: string): string {
+  const normalized = rawPath.trim().replace(/\\/g, '/').replace(/^\.\//, '');
+  if (
+    !normalized ||
+    normalized.includes('\0') ||
+    normalized.startsWith('/') ||
+    /^[A-Za-z]:/.test(normalized) ||
+    /^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(normalized)
+  ) {
+    throw new Error(`Vault外のHTMLパスは拒否されました: ${rawPath}`);
+  }
+  const parts = normalized.split('/').filter(Boolean);
+  if (parts.length === 0 || parts.some((p) => p === '..' || p === '.')) {
+    throw new Error(`Vault外のHTMLパスは拒否されました: ${rawPath}`);
+  }
+  const clean = parts.join('/');
+  if (!/\.html?$/i.test(clean)) {
+    throw new Error(`HTMLファイル(.html/.htm)のみ読み込めます: ${rawPath}`);
+  }
+  return clean;
 }
 
 function defaultSampleFiles(): Record<string, string> {
@@ -158,15 +199,21 @@ function defaultSampleFiles(): Record<string, string> {
     '2026-12-22-090000': serializeMdRecord({
       thinkid: '2026-12-22-090000',
       category: 'memo',
-      title: 'ThinktankPSCC 段階1 試作ノート',
-      keywords: 'pscc,stage1,prototype',
+      title: 'ThinktankPSCC 段階2 マルチペイン試作ノート',
+      keywords: 'pscc,stage2,pane',
       createdAt: now,
       updatedAt: now,
       body:
-        '# ThinktankPSCC 段階1 試作ノート\n\n' +
-        '- ローカル `.md` 正本を一覧・閲覧・新規作成・編集保存できます。\n' +
-        '- 操作はすべて Action / Status レジストリ経由で実行されます。\n' +
-        '- `Alt+O` で ExOpt モードに入り、`L` で行番号、`W` で折り返しを切り替えます。\n',
+        '# ThinktankPSCC 段階2 マルチペイン試作ノート\n\n' +
+        '- 3つ以上のペイン（編集 / 参照 / HTML）を同時に並べて操作できます。\n' +
+        '- `Alt+A` で ExApp に入り、`D`/`A`（パネル移動）、`N`/`P`（ペイン移動）、`Shift+P`/`Shift+N`（先頭/末尾ペイン）、`M`（ペインモード切替）、`Esc` で解除します。\n' +
+        '- `Alt+O` で ExOpt に入り、`L` で行番号、`W` で折り返しを切り替えます。\n\n' +
+        '```html\n' +
+        '<div style="font-family:sans-serif;padding:12px;">\n' +
+        '  <h2 style="color:#1d618f;margin-top:0;">Think本文内HTMLプレビュー</h2>\n' +
+        '  <p>このブロックは Think の Markdown 本文から抽出された HTML です（スクリプト無効・外部接続なし）。</p>\n' +
+        '</div>\n' +
+        '```\n',
     }),
     '2026-12-22-090500': serializeMdRecord({
       thinkid: '2026-12-22-090500',
@@ -183,11 +230,28 @@ function defaultSampleFiles(): Record<string, string> {
   };
 }
 
+function defaultSampleHtmlFiles(): Record<string, string> {
+  return {
+    'html/stage2-sample.html':
+      '<!doctype html>\n' +
+      '<html lang="ja">\n' +
+      '<head><meta charset="UTF-8"><title>Vault内サンプルHTML</title>\n' +
+      '<style>body{font-family:sans-serif;margin:16px;background:#f8fafc;color:#1e293b;}' +
+      '.card{background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:14px;}' +
+      'h1{font-size:18px;margin:0 0 8px;color:#0f4c81;}</style></head>\n' +
+      '<body><div class="card"><h1>Vault内 HTML 表示サンプル</h1>' +
+      '<p>ローカル Vault 内の <code>html/stage2-sample.html</code> をサンドボックス表示しています。</p>' +
+      '<p>スクリプト実行は既定で無効化され、外部URLへの接続はすべて遮断されます。</p>' +
+      '</div></body></html>\n',
+  };
+}
+
 export function createMemoryPsccHost(options: MemoryHostOptions = {}): MemoryPsccHost {
   const storagePrefix = options.storagePrefix ?? 'thinktank-pscc-stage1:';
   const useStorage = Boolean(options.useLocalStorage && typeof localStorage !== 'undefined');
   const persistedBuckets = new Map<string, string>();
   const files = new Map<string, { md: string; mtimeMs: number }>();
+  const htmlFiles = new Map<string, { html: string; mtimeMs: number }>();
   const trash = new Map<string, string>();
   const beforeCloseHandlers: (() => void)[] = [];
 
@@ -195,6 +259,12 @@ export function createMemoryPsccHost(options: MemoryHostOptions = {}): MemoryPsc
   let seedMtime = Date.now() - 1000;
   for (const [id, md] of Object.entries(seed)) {
     files.set(id, { md, mtimeMs: seedMtime++ });
+  }
+
+  const htmlSeed = options.initialHtmlFiles ?? defaultSampleHtmlFiles();
+  for (const [relPath, html] of Object.entries(htmlSeed)) {
+    const clean = normalizeSafeHtmlRelPath(relPath);
+    htmlFiles.set(clean, { html, mtimeMs: seedMtime++ });
   }
 
   let currentVault: PsccVaultInfo | null = null;
@@ -208,6 +278,7 @@ export function createMemoryPsccHost(options: MemoryHostOptions = {}): MemoryPsc
   return {
     kind: 'memory',
     files,
+    htmlFiles,
     trash,
     persistedBuckets,
     triggerBeforeClose() {
@@ -215,7 +286,7 @@ export function createMemoryPsccHost(options: MemoryHostOptions = {}): MemoryPsc
     },
     async hello() {
       return {
-        version: '0.1.0-stage1',
+        version: '0.2.0-stage2',
         machineName: 'local-memory',
         productName: 'ThinktankPSCC',
         dataDir: '(memory)',
@@ -291,6 +362,27 @@ export function createMemoryPsccHost(options: MemoryHostOptions = {}): MemoryPsc
         if (hits.length > 0) result[id] = hits;
       }
       return result;
+    },
+    async listHtmlFiles() {
+      if (!currentVault) throw new Error('Vault is not open');
+      const items: PsccHtmlFileItem[] = [];
+      for (const [relPath, entry] of htmlFiles.entries()) {
+        const parts = relPath.split('/');
+        items.push({
+          path: relPath,
+          name: parts[parts.length - 1] ?? relPath,
+          size: new TextEncoder().encode(entry.html).byteLength,
+          mtimeMs: entry.mtimeMs,
+        });
+      }
+      items.sort((a, b) => a.path.localeCompare(b.path));
+      return items;
+    },
+    async readHtmlFile(relPath: string) {
+      if (!currentVault) throw new Error('Vault is not open');
+      const clean = normalizeSafeHtmlRelPath(relPath);
+      const entry = htmlFiles.get(clean);
+      return entry ? { path: clean, html: entry.html, mtimeMs: entry.mtimeMs } : null;
     },
     async loadPersistedStatus(scope: StatusScope) {
       if (scope === 'vault' && !currentVault) return null;

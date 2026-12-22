@@ -226,3 +226,37 @@ export function resolveThinkSupportPath(layout: VaultLayout, rawId: string): { t
   const filePath = assertPathInsideDir(layout.thinksDir, `${thinkid}.support.json`);
   return { thinkid, filePath };
 }
+
+const HTML_EXT_RE = /\.html?$/i;
+
+/**
+ * Resolve a Vault-internal `.html` / `.htm` relative path with strict traversal & symlink checks.
+ * Rejects absolute paths, `..`, null bytes, external schemes, and non-HTML extensions.
+ */
+export function resolveVaultHtmlPath(
+  layout: VaultLayout,
+  rawRelPath: string,
+): { relativePath: string; filePath: string } {
+  if (typeof rawRelPath !== 'string' || !rawRelPath.trim()) {
+    throw new VaultBoundaryError('PATH_OUTSIDE_VAULT', 'HTML relative path is required');
+  }
+  const normalized = rawRelPath.trim().replace(/\\/g, '/').replace(/^\.\//, '');
+  if (
+    normalized.includes('\0') ||
+    normalized.startsWith('/') ||
+    /^[A-Za-z]:/.test(normalized) ||
+    /^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(normalized)
+  ) {
+    throw new VaultBoundaryError('PATH_OUTSIDE_VAULT', `Rejected unsafe HTML path: "${rawRelPath}"`);
+  }
+  const segments = normalized.split('/').filter(Boolean);
+  if (segments.length === 0 || segments.some((s) => s === '..' || s === '.')) {
+    throw new VaultBoundaryError('PATH_OUTSIDE_VAULT', `Rejected traversal HTML path: "${rawRelPath}"`);
+  }
+  const cleanRel = segments.join('/');
+  if (!HTML_EXT_RE.test(cleanRel)) {
+    throw new VaultBoundaryError('PATH_OUTSIDE_VAULT', `Only .html/.htm files are allowed: "${rawRelPath}"`);
+  }
+  const filePath = assertPathInsideDir(layout.root, cleanRel);
+  return { relativePath: cleanRel, filePath };
+}

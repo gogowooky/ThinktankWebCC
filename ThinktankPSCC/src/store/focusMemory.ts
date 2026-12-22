@@ -51,8 +51,12 @@ export interface FocusEnvironment {
   getPanelOrder?: () => readonly string[];
   /** Currently open Working pane titles in display order (for FocusMemory fallback and SubPanel cycling). */
   getOpenWorkingPanes?: () => readonly string[];
+  /** Resolve the UIComponent corresponding to a Working pane title (used on fallback & restoration). */
+  getUiComponentForWorkingPane?: (paneTitle: string) => string;
   /** SubPanels available in a non-Working panel (for `cycle Thinktank.KeyFocused.SubPanel`). */
   getSubPanelsForPanel?: (panel: string) => readonly string[];
+  /** Optional default (subPanel, uiComponent) for a panel that has not been visited yet. */
+  getDefaultTargetForPanel?: (panel: string) => { subPanel: string; uiComponent: string } | null;
 }
 
 function isMemoryPanel(panel: string): panel is FocusMemoryPanel {
@@ -110,12 +114,24 @@ export class FocusMemoryManager {
     if (panel === 'Working') {
       const openPanes = this.env.getOpenWorkingPanes?.() ?? [];
       if (remembered.subPanel !== 'None' && openPanes.includes(remembered.subPanel)) {
-        return { subPanel: remembered.subPanel, uiComponent: remembered.uiComponent };
+        const ui =
+          remembered.uiComponent !== 'None'
+            ? remembered.uiComponent
+            : (this.env.getUiComponentForWorkingPane?.(remembered.subPanel) ?? 'None');
+        return { subPanel: remembered.subPanel, uiComponent: ui };
       }
       // Fallback to first open pane if the remembered pane was closed (or nothing remembered yet).
       const fallbackPane = openPanes[0] ?? 'None';
-      const fallbackUi = openPanes.length > 0 ? remembered.uiComponent : 'None';
+      const fallbackUi =
+        openPanes.length > 0
+          ? (this.env.getUiComponentForWorkingPane?.(fallbackPane) ?? remembered.uiComponent)
+          : 'None';
       return { subPanel: fallbackPane, uiComponent: fallbackUi };
+    }
+
+    if (remembered.subPanel === 'None' && remembered.uiComponent === 'None') {
+      const def = this.env.getDefaultTargetForPanel?.(panel);
+      if (def) return def;
     }
 
     return remembered;

@@ -165,8 +165,15 @@ export const ACTION_DEFINITIONS: readonly Readonly<ActionDefinition>[] = [
   defineAction({
     id: 'WorkingPanel.Pane.Add',
     title: 'ペインを追加',
-    description: 'Workingパネルに新しいペインを追加する（3ペイン以上・html表示対応）',
-    args: { kind: { candidates: ['editor', 'reference', 'html'], description: '追加するペイン種別' } },
+    description: 'Workingパネルに新しいペインを追加する（3ペイン以上・分割方向指定・html表示対応）',
+    args: {
+      kind: { candidates: ['editor', 'reference', 'html'], description: '追加するペイン種別' },
+      dir: {
+        candidates: ['right', 'down'],
+        required: false,
+        description: '追加方向（省略時はright=フォーカス中ペインの右へ追加、down=下へ縦分割追加）',
+      },
+    },
   }),
   defineAction({
     id: 'WorkingPanel.Pane.Close',
