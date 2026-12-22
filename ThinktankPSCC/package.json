@@ -1,0 +1,18 @@
+{
+  "name": "thinktank-pscc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "ThinktankPSCC Action/Status Registry and Operation Expression Parser",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "catalog": "node --experimental-strip-types src/scripts/generate-catalog.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.5"
+  }
+}
