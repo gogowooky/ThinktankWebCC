@@ -98,7 +98,7 @@ export const ACTION_DEFINITIONS: readonly Readonly<ActionDefinition>[] = [
   defineAction({
     id: 'FocusedPanel.Mode.Cycle',
     title: 'フォーカスパネルのモード切替',
-    description: 'フォーカス中パネルの表示モードを前後へ切り替える',
+    description: 'フォーカス中パネル自身の *.Mode.Name を前後へ切り替える（汎用FocusedPanel.Mode Statusは新設しない）',
     args: { dir: { candidates: ['next', 'prev'], description: '切替方向' } },
   }),
   defineAction({
@@ -421,7 +421,8 @@ export const ACTION_DEFINITIONS: readonly Readonly<ActionDefinition>[] = [
   defineAction({
     id: 'TextEditor.EditDate.Format.Cycle',
     title: '日付フォーマット切替',
-    description: '日付編集モードで日時フォーマットを切り替える',
+    description: '日付編集モードで日時フォーマットを前後へ切り替える',
+    args: { dir: { candidates: ['next', 'prev'], description: '切替方向' } },
   }),
   defineAction({
     id: 'TextEditor.EditDate.Weekday.Toggle',

@@ -130,7 +130,7 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
   defineStatus({
     id: 'Thinktank.KeyFocused.SubPanel',
     title: 'フォーカス中サブパネル',
-    description: 'キーボードフォーカスのあるサブパネル（WorkingではPaneタイトル。cycleのみ適用フック経由で許可）',
+    description: 'キーボードフォーカスのあるサブパネル（旧FocusedAreaは廃止し本Statusが正。WorkingではPaneタイトル。cycleのみ適用フック経由で許可）',
     type: 'string',
     default: 'None',
     writable: false,
@@ -140,7 +140,7 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
   defineStatus({
     id: 'Thinktank.KeyFocused.UIComponent',
     title: 'フォーカス中UI部品',
-    description: 'キー入力を受けているUI部品（カード・グラフは除外）',
+    description: 'キー入力を受けているUI部品（カード・グラフは除外、DataGridは維持）',
     type: 'enum',
     candidates: ['Menu', 'Dialog', 'TextEditor', 'MarkdownViewer', 'AIChatTextBox', 'ThinkFiler', 'DataGrid', 'Html', 'None'],
     default: 'None',
@@ -149,7 +149,7 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
     scope: 'app',
   }),
 
-  // ── FocusMemory (10: session-only derived values) ─────────────────────────
+  // ── FocusMemory (12: 6 panels x 2 fields, session-only derived values) ────
   defineStatus({
     id: 'Thinktank.FocusMemory.SubPanel',
     title: 'Thinktankフォーカス記憶（サブパネル）',
@@ -184,6 +184,26 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
     id: 'Seeds.FocusMemory.UIComponent',
     title: 'Seedsフォーカス記憶（UI部品）',
     description: 'Seedsパネルを離れた際のUI部品記憶（再フォーカス時に復元）',
+    type: 'string',
+    default: 'None',
+    writable: false,
+    persist: false,
+    scope: 'app',
+  }),
+  defineStatus({
+    id: 'WorkingSetting.FocusMemory.SubPanel',
+    title: 'Working設定フォーカス記憶（サブパネル）',
+    description: 'WorkingSettingパネルを離れた際のサブパネル記憶（再フォーカス時に復元）',
+    type: 'string',
+    default: 'None',
+    writable: false,
+    persist: false,
+    scope: 'app',
+  }),
+  defineStatus({
+    id: 'WorkingSetting.FocusMemory.UIComponent',
+    title: 'Working設定フォーカス記憶（UI部品）',
+    description: 'WorkingSettingパネルを離れた際のUI部品記憶（再フォーカス時に復元）',
     type: 'string',
     default: 'None',
     writable: false,
@@ -381,7 +401,7 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
     scope: 'pc',
   }),
   defineStatus({
-    id: 'ToolBar.HighlighterMode.MatchCase',
+    id: 'ToolBar.HighlighterMode.IsCaseSensitive',
     title: 'ハイライター大文字小文字区別',
     description: 'ハイライターで大文字・小文字を区別する',
     type: 'boolean',
@@ -401,7 +421,7 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
     scope: 'pc',
   }),
   defineStatus({
-    id: 'ToolBar.HighlighterMode.MatchWidth',
+    id: 'ToolBar.HighlighterMode.IsWidthSensitive',
     title: 'ハイライター全角半角区別',
     description: 'ハイライターで全角・半角を区別する',
     type: 'boolean',
@@ -421,7 +441,7 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
     scope: 'app',
   }),
 
-  // ── AIChat (8: 3 kept providers + 5 panel selections) ─────────────────────
+  // ── AIChat (9: 4 kept providers incl. Gemini, excl. Local + 5 panel selections) ──
   defineStatus({
     id: 'AIChat.ModelNames.Claude',
     title: 'Claudeモデル一覧',
@@ -445,6 +465,17 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
     scope: 'pc',
   }),
   defineStatus({
+    id: 'AIChat.ModelNames.Gemini',
+    title: 'Geminiモデル一覧',
+    description: 'Geminiで利用するモデルIDのCSV（先頭が選択中）',
+    type: 'string',
+    pattern: '^[^,]+(,[^,]+)*$',
+    default: 'None',
+    writable: true,
+    persist: true,
+    scope: 'pc',
+  }),
+  defineStatus({
     id: 'AIChat.ModelNames.GNB',
     title: 'GNBノートブック一覧',
     description: 'GNBで利用するNotebook IDのCSV（先頭が選択中）',
@@ -460,7 +491,7 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
     title: 'ThinktankパネルAIプロバイダ',
     description: 'ThinktankPanelのAIChatで用いるAIプロバイダ名',
     type: 'enum',
-    candidates: ['Claude', 'OpenAI', 'GNB'],
+    candidates: ['Claude', 'OpenAI', 'Gemini', 'GNB'],
     default: 'Claude',
     writable: true,
     persist: true,
@@ -471,7 +502,7 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
     title: 'SeedsパネルAIプロバイダ',
     description: 'SeedsPanelのAIChatで用いるAIプロバイダ名',
     type: 'enum',
-    candidates: ['Claude', 'OpenAI', 'GNB'],
+    candidates: ['Claude', 'OpenAI', 'Gemini', 'GNB'],
     default: 'Claude',
     writable: true,
     persist: true,
@@ -482,7 +513,7 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
     title: 'Working設定パネルAIプロバイダ',
     description: 'WorkingSettingPanelのAIChatで用いるAIプロバイダ名',
     type: 'enum',
-    candidates: ['Claude', 'OpenAI', 'GNB'],
+    candidates: ['Claude', 'OpenAI', 'Gemini', 'GNB'],
     default: 'Claude',
     writable: true,
     persist: true,
@@ -493,7 +524,7 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
     title: 'WorkingパネルAIプロバイダ',
     description: 'WorkingPanelのAIChatで用いるAIプロバイダ名',
     type: 'enum',
-    candidates: ['Claude', 'OpenAI', 'GNB'],
+    candidates: ['Claude', 'OpenAI', 'Gemini', 'GNB'],
     default: 'Claude',
     writable: true,
     persist: true,
@@ -504,7 +535,7 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
     title: 'HarvestパネルAIプロバイダ',
     description: 'HarvestPanelのAIChatで用いるAIプロバイダ名',
     type: 'enum',
-    candidates: ['Claude', 'OpenAI', 'GNB'],
+    candidates: ['Claude', 'OpenAI', 'Gemini', 'GNB'],
     default: 'Claude',
     writable: true,
     persist: true,
@@ -712,7 +743,7 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
   defineStatus({
     id: 'WorkingPanel.FocusedPane.FileHistoryPos',
     title: 'フォーカスペイン履歴位置',
-    description: 'フォーカス中ペインのファイル履歴現在位置（1始まり・0=なし。stepで増減し履歴件数で頭打ち）',
+    description: 'フォーカス中ペインのファイル履歴現在位置（1始まり・0=なし。派生値だがstepで進めるためwritable、上限はFileHistoryMaxで頭打ち・循環しない）',
     type: 'number',
     min: 0,
     max: 30,
@@ -966,7 +997,7 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
   }),
   // New Find/Replace options (4)
   defineStatus({
-    id: 'TextEditor.FindOption.MatchCase',
+    id: 'TextEditor.FindOption.IsCaseSensitive',
     title: '検索オプション：大文字小文字区別',
     description: 'エディタ検索で大文字・小文字を区別する',
     type: 'boolean',
@@ -976,7 +1007,7 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
     scope: 'pc',
   }),
   defineStatus({
-    id: 'TextEditor.FindOption.MatchWholeWord',
+    id: 'TextEditor.FindOption.IsWholeWord',
     title: '検索オプション：単語単位',
     description: 'エディタ検索で単語単位の一致のみ検索する',
     type: 'boolean',
@@ -986,7 +1017,7 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
     scope: 'pc',
   }),
   defineStatus({
-    id: 'TextEditor.FindOption.UseRexp',
+    id: 'TextEditor.FindOption.IsRegex',
     title: '検索オプション：正規表現',
     description: 'エディタ検索で正規表現を使用する',
     type: 'boolean',
@@ -996,7 +1027,7 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
     scope: 'pc',
   }),
   defineStatus({
-    id: 'TextEditor.ReplaceOption.PreserveCase',
+    id: 'TextEditor.ReplaceOption.IsCasePreserved',
     title: '置換オプション：大文字小文字保持',
     description: 'エディタ置換で元のテキストの大文字・小文字を保持する',
     type: 'boolean',

@@ -192,7 +192,7 @@ export class StatusStore {
     return this.commit(def, value, 'set', true);
   }
 
-  /** `toggle <StatusID>` — flips boolean or advances finite-candidate enum; rejects `writable: false`. */
+  /** `toggle <StatusID>` — flips boolean Status only; rejects `writable: false` and non-boolean types. */
   toggle(id: string): StatusValue {
     const def = this.requireDefinition(id);
     if (!def.writable) {
@@ -202,15 +202,10 @@ export class StatusStore {
     if (def.type === 'boolean') {
       return this.commit(def, !(current as boolean), 'toggle', true);
     }
-    if (def.type === 'enum' && def.candidates && def.candidates.length >= 2) {
-      const idx = def.candidates.indexOf(current as string);
-      const next = def.candidates[(idx + 1) % def.candidates.length];
-      return this.commit(def, next, 'toggle', true);
-    }
     throw new StatusStoreError(
       'UNSUPPORTED_OPERATION',
       id,
-      `toggle is only supported for boolean or multi-candidate enum statuses (got type "${def.type}")`,
+      `toggle is only supported for boolean statuses (got type "${def.type}"; use cycle for enums)`,
     );
   }
 

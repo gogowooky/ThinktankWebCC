@@ -140,4 +140,16 @@ describe('StatusStore validation, writability, hooks, and scoped persistence', (
     expect(badImport.restored).toEqual([]);
     expect(badImport.skipped).toHaveLength(2);
   });
+
+  it('rejects toggle on non-boolean Statuses (enums must use cycle)', () => {
+    const registry = createDefaultRegistry();
+    const store = new StatusStore(registry);
+
+    expect(() => store.toggle('Table.CellContent.Position')).toThrowError(/UNSUPPORTED_OPERATION/);
+    expect(() => store.toggle('Table.CellContent.Display')).toThrowError(/UNSUPPORTED_OPERATION/);
+    expect(store.cycle('Table.CellContent.Position', 'next')).toBe('Center');
+    expect(store.cycle('Table.CellContent.Position', 'next')).toBe('Right');
+    expect(store.cycle('Table.CellContent.Position', 'next')).toBe('Left');
+  });
 });
+

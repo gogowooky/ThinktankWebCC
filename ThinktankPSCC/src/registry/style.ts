@@ -647,3 +647,79 @@ export function convertLegacyColorCsv(csvText: string): LegacyColorCsvResult {
 
   return { entries, errors };
 }
+
+// ── PSCC ColorBinding Write-back (New StyleSpec format ONLY; no CSV write-back) ──
+
+export interface StyleBindingEntry {
+  readonly statusId: string;
+  readonly style: StyleSpec;
+}
+
+export interface StyleBindingParseError {
+  readonly lineNumber: number;
+  readonly rawLine: string;
+  readonly reason: string;
+}
+
+/**
+ * Serialize PSCC ColorBindings strictly in the new StyleSpec format
+ * (`> statusId, styleSpec`). Legacy 4-column CSV write-back is intentionally not provided.
+ */
+export function serializeColorBindingTable(entries: readonly StyleBindingEntry[]): string {
+  const lines: string[] = [
+    'ThinktankPSCC ColorBindings (StyleSpec format)',
+    '',
+    '> statusId, styleSpec',
+    '; 色は #hex / CSS名前付き色 / rgb() / hsl() / var(--tt-...) / transparent のみ許可（未指定は inherit）。',
+    '; 旧CSV形式は読み込み変換のみ対応し、書き戻しは新形式（StyleSpec）のみ。',
+    '',
+  ];
+  for (const entry of entries) {
+    lines.push(`${entry.statusId}, ${formatStyleSpec(entry.style)}`);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+/** Parse a PSCC ColorBinding table in new StyleSpec format (`statusId, fg=...;bg=...;attrs=...`). */
+export function parseColorBindingTable(text: string): {
+  readonly entries: readonly StyleBindingEntry[];
+  readonly errors: readonly StyleBindingParseError[];
+} {
+  const entries: StyleBindingEntry[] = [];
+  const errors: StyleBindingParseError[] = [];
+  const lines = text.split(/\r?\n/);
+  let started = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const rawLine = lines[i];
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (line.startsWith('>')) {
+      started = true;
+      continue;
+    }
+    if (!started || line.startsWith('#') || line.startsWith(';') || line.startsWith('|')) {
+      continue;
+    }
+    const commaIdx = line.indexOf(',');
+    if (commaIdx <= 0) {
+      errors.push({ lineNumber: i + 1, rawLine, reason: 'expected "statusId, styleSpec"' });
+      continue;
+    }
+    const statusId = line.slice(0, commaIdx).trim();
+    const specRaw = line.slice(commaIdx + 1).trim();
+    try {
+      const style = parseStyleSpecString(specRaw);
+      entries.push({ statusId, style });
+    } catch (err) {
+      errors.push({
+        lineNumber: i + 1,
+        rawLine,
+        reason: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  return { entries, errors };
+}
+

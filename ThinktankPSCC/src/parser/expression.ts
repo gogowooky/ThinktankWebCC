@@ -270,14 +270,11 @@ function parseStatusExpression(
           `"toggle ${statusId}" does not accept extra arguments (got "${args.join(' ')}")`,
         );
       }
-      const canToggle =
-        def.type === 'boolean' ||
-        (def.type === 'enum' && def.candidates !== undefined && def.candidates.length >= 2);
-      if (!canToggle) {
+      if (def.type !== 'boolean') {
         throw new ExpressionParseError(
           raw,
           'UNSUPPORTED_VERB_FOR_TYPE',
-          `"toggle" requires a boolean or multi-candidate enum status ("${statusId}" has type "${def.type}")`,
+          `"toggle" is only supported for boolean statuses ("${statusId}" has type "${def.type}"; use "cycle" for enums)`,
         );
       }
       return Object.freeze({ kind: 'status', verb: 'toggle', statusId, raw });

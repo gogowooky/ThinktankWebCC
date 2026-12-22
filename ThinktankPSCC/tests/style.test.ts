@@ -9,9 +9,11 @@ import {
   createStyleSpec,
   formatColorValue,
   formatStyleSpec,
+  parseColorBindingTable,
   parseColorValue,
   parseOptionalColorValue,
   parseStyleSpecString,
+  serializeColorBindingTable,
   StyleParseError,
   validateStyleSpec,
 } from '../src/index.ts';
@@ -155,4 +157,26 @@ describe('StyleSpec, ColorValue (5 forms), independent Border/Scrollbar, and leg
       expect(status?.default).toEqual(entry.style);
     }
   });
+
+  it('writes back ColorBindings in new StyleSpec format only and round-trips cleanly', () => {
+    const entries = [
+      {
+        statusId: 'TextEditor.Text.Style',
+        style: createStyleSpec({ foreground: '#1e1e1e', background: 'var(--tt-bg)' }),
+      },
+      {
+        statusId: 'WorkingPanel.Border.Style',
+        style: createStyleSpec({ foreground: 'var(--tt-border)', background: 'transparent', attributes: ['bold'] }),
+      },
+    ];
+    const serialized = serializeColorBindingTable(entries);
+    expect(serialized).toContain('> statusId, styleSpec');
+    expect(serialized).toContain('TextEditor.Text.Style, fg=#1e1e1e;bg=var(--tt-bg)');
+    expect(serialized).toContain('WorkingPanel.Border.Style, fg=var(--tt-border);bg=transparent;attrs=bold');
+
+    const reparsed = parseColorBindingTable(serialized);
+    expect(reparsed.errors).toEqual([]);
+    expect(reparsed.entries).toEqual(entries);
+  });
 });
+

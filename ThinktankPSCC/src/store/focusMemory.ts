@@ -1,6 +1,12 @@
 import type { CycleDirection, StatusStore } from './statusStore.ts';
 
-export type FocusMemoryPanel = 'Thinktank' | 'Seeds' | 'Working' | 'Harvest' | 'ToolBar';
+export type FocusMemoryPanel =
+  | 'Thinktank'
+  | 'Seeds'
+  | 'WorkingSetting'
+  | 'Working'
+  | 'Harvest'
+  | 'ToolBar';
 
 export interface KeyFocusState {
   readonly panel: string;
@@ -21,6 +27,10 @@ export const FOCUS_MEMORY_MAP: Readonly<Record<FocusMemoryPanel, FocusMemoryIds>
   Seeds: {
     subKey: 'Seeds.FocusMemory.SubPanel',
     uiKey: 'Seeds.FocusMemory.UIComponent',
+  },
+  WorkingSetting: {
+    subKey: 'WorkingSetting.FocusMemory.SubPanel',
+    uiKey: 'WorkingSetting.FocusMemory.UIComponent',
   },
   Working: {
     subKey: 'Working.FocusMemory.PaneTitle',

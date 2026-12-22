@@ -67,13 +67,26 @@ describe('KeyBindings format, focus matching, and mechanical migration from Defa
     const migrated = migrateLegacyShortcutTable(legacyContent, registry);
 
     expect(migrated.totalDataRows).toBe(151);
-    expect(migrated.bindings).toHaveLength(151);
+    expect(migrated.duplicates).toHaveLength(1);
+    expect(migrated.duplicates[0].firstLineNumber).toBe(73);
+    expect(migrated.duplicates[0].lineNumber).toBe(74);
+    expect(migrated.bindings).toHaveLength(150);
     expect(migrated.unconvertible).toEqual([]);
 
     // No legacy colon IDs remain in any converted operation expression
     for (const binding of migrated.bindings) {
       expect(binding.expression.raw).not.toContain(':');
     }
+
+    // [ExDate] T maps to dir=next, [ExDate] Shift+T maps to dir=prev
+    const exDateNext = migrated.bindings.find(
+      (b) => b.keySpec.mode === 'ExDate' && b.keySpec.key === 't',
+    );
+    const exDatePrev = migrated.bindings.find(
+      (b) => b.keySpec.mode === 'ExDate' && b.keySpec.key === 'shift+t',
+    );
+    expect(exDateNext?.expression.raw).toBe('TextEditor.EditDate.Format.Cycle dir=next');
+    expect(exDatePrev?.expression.raw).toBe('TextEditor.EditDate.Format.Cycle dir=prev');
 
     // Special CSV quote line (Alt+Shift+"""" -> Alt+Shift+") preserved
     const lv1Binding = migrated.bindings.find(
@@ -87,7 +100,7 @@ describe('KeyBindings format, focus matching, and mechanical migration from Defa
     // Serialized PSCC table round-trips cleanly with 0 errors
     const reparsed = parseKeyBindingsTable(migrated.psccTableText, registry);
     expect(reparsed.errors).toEqual([]);
-    expect(reparsed.bindings).toHaveLength(151);
+    expect(reparsed.bindings).toHaveLength(150);
   });
 
   it('explicitly reports unconvertible rows instead of silently dropping them', () => {

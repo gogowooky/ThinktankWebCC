@@ -35,19 +35,6 @@ export const ACTION_VERBS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Boolean option Status names explicitly mandated by the migration table
- * (`ToolBar.HighlighterMode.MatchCase` / `MatchWidth` and `TextEditor.FindOption.*` / `ReplaceOption.*`).
- * Reported in the migration review list because they use verb-noun phrasing rather than `Is...` or a pure noun.
- */
-export const MIGRATION_BOOLEAN_OPTION_STATUS_NAMES: ReadonlySet<string> = new Set([
-  'MatchCase',
-  'MatchWidth',
-  'MatchWholeWord',
-  'UseRexp',
-  'PreserveCase',
-]);
-
-/**
  * Known pure-noun / identifier words that are valid as the last segment (or tail word) of a Status ID.
  * Note: Words that overlap with Action verbs (e.g. `Display`, `Focus`, `Search`) are checked carefully:
  * `Display` is a noun in `Table.CellContent.Display` and `WorkingPanel.Panes.Display`, and is NOT in ACTION_VERBS.
@@ -192,17 +179,6 @@ export function validateStatusId(id: string, type: StatusType): NamingValidation
       return {
         ok: false,
         reason: `Status ID "${id}" uses "Is..." naming, which is only permitted for boolean Statuses (got type "${type}")`,
-      };
-    }
-    return { ok: true };
-  }
-
-  // Migration-table boolean option flags (MatchCase, MatchWidth, MatchWholeWord, UseRexp, PreserveCase)
-  if (MIGRATION_BOOLEAN_OPTION_STATUS_NAMES.has(last)) {
-    if (type !== 'boolean') {
-      return {
-        ok: false,
-        reason: `Status ID "${id}" uses boolean option name "${last}" on non-boolean type "${type}"`,
       };
     }
     return { ok: true };

@@ -56,7 +56,6 @@ Seeds, Filer, *, Alt+ArrowDown, FocusedPanel.List.Move list=filter dir=next, Thi
 Seeds, Filer, *, Alt+Enter, FocusedPanel.List.Act list=filter action=open, Think一覧のカーソル開く
 Seeds, Filer, *, Alt+K, FocusedPanel.List.Act list=filter action=toggleCheck, Think一覧のカーソルをチェック
 Thinktank, Filer, *, [ExApp] Alt+P, FocusedPanel.List.Move list=filter dir=prev, Think一覧のカーソル上
-Thinktank, Filer, *, [ExApp] Alt+P, FocusedPanel.List.Move list=filter dir=prev, Think一覧のカーソル上
 Thinktank, Filer, *, [ExApp] Alt+N, FocusedPanel.List.Move list=filter dir=next, Think一覧のカーソル下
 Thinktank, Filer, *, [ExApp] Alt+ArrowUP, FocusedPanel.List.Move list=filter dir=prev, Think一覧のカーソル上
 Thinktank, Filer, *, [ExApp] Alt+ArrowDown, FocusedPanel.List.Move list=filter dir=next, Think一覧のカーソル下
@@ -143,8 +142,8 @@ ToolBar, *, *, Alt+X, WorkingPanel.Pane.Refocus, ペインへ戻る
 *, *, TextEditor, [ExDate] Shift+D, TextEditor.EditDate.Step unit=day dir=dec, 日を減らす
 *, *, TextEditor, [ExDate] 7, TextEditor.EditDate.Step unit=week dir=inc, 週を増やす
 *, *, TextEditor, [ExDate] Shift+', TextEditor.EditDate.Step unit=week dir=dec, 週を減らす
-*, *, TextEditor, [ExDate] T, TextEditor.EditDate.Format.Cycle, 日時フォーマット切替
-*, *, TextEditor, [ExDate] Shift+T, TextEditor.EditDate.Format.Cycle, 日時フォーマット切替・逆
+*, *, TextEditor, [ExDate] T, TextEditor.EditDate.Format.Cycle dir=next, 日時フォーマット切替
+*, *, TextEditor, [ExDate] Shift+T, TextEditor.EditDate.Format.Cycle dir=prev, 日時フォーマット切替・逆
 *, *, TextEditor, [ExDate] W, TextEditor.EditDate.Weekday.Toggle, 曜日表示On/Off
 *, *, TextEditor, [ExDate] H, TextEditor.EditDate.Time.Toggle, 時間表示On/Off
 *, *, TextEditor, [ExDate] N, TextEditor.EditDate.Now.Apply, 現在日時に設定

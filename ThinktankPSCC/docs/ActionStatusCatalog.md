@@ -5,7 +5,7 @@
 ## サマリー
 
 - **Action 定義数**: 62件（キーバインディング有: 46件 / 無: 16件）
-- **Status 定義数**: 158件（writable: 125件 / persist: 118件 / キーバインディング有: 11件）
+- **Status 定義数**: 161件（writable: 126件 / persist: 119件 / キーバインディング有: 11件）
 
 ## Action 一覧
 
@@ -25,7 +25,7 @@
 | `FocusedPanel.Area.StepClose` | フォーカスパネルを段階的に閉じる | フォーカス中パネルの幅を1段階狭める | - | 無 |
 | `FocusedPanel.Area.Toggle` | フォーカスパネル開閉トグル | フォーカス中パネルの開閉または編集用幅を切り替える | position=user\|forEdit | 有 ([ExApp] Q, [ExApp] Shift+Q) |
 | `FocusedPanel.Area.SetWidth` | フォーカスパネル幅設定 | フォーカス中パネルの幅を指定プリセットに設定または切替する | preset=initial\|user\|foredit\|toggle | 無 |
-| `FocusedPanel.Mode.Cycle` | フォーカスパネルのモード切替 | フォーカス中パネルの表示モードを前後へ切り替える | dir=next\|prev | 有 ([ExApp] W, [ExApp] S) |
+| `FocusedPanel.Mode.Cycle` | フォーカスパネルのモード切替 | フォーカス中パネル自身の *.Mode.Name を前後へ切り替える（汎用FocusedPanel.Mode Statusは新設しない） | dir=next\|prev | 有 ([ExApp] W, [ExApp] S) |
 | `FocusedPanel.List.Move` | 一覧カーソル移動 | フォーカス中パネルの一覧（Filter / AIChat）でカーソルを上下移動する | list=filter\|aichat, dir=next\|prev | 有 ([ExApp] N, [ExApp] P, Alt+P, Alt+N, Alt+ArrowUp, Alt+ArrowDown, [ExApp] Alt+P, [ExApp] Alt+N, [ExApp] Alt+ArrowUP, [ExApp] Alt+ArrowDown) |
 | `FocusedPanel.List.Act` | 一覧カーソル項目を実行 | フォーカス中パネルの一覧カーソル項目を開く／チェック切替する | list=filter\|aichat, action=open\|toggleCheck | 有 ([ExApp] Enter, Alt+Enter, Alt+K, [ExApp] Alt+Enter, [ExApp] Alt+K) |
 | `FocusedPanel.List.IconMove` | 一覧アイコン移動 | Filter一覧のContentType／メニューアイコンの選択を前後へ移動する | group=contentType\|menu, dir=next\|prev | 有 ([ExApp] M, [ExApp] Shift+M, [ExApp] K, [ExApp] Shift+K) |
@@ -67,7 +67,7 @@
 | `TextEditor.Config.Reset` | 設定を既定値へ戻す | KeyBinding / ColorBinding / SearchTag / Dictionary を既定値へリセットする | target=keyBinding\|colorBinding\|searchTag\|dictionary | 無 |
 | `TextEditor.Config.Save` | 設定メモへ保存 | KeyBinding / ColorBinding / SearchTag / Dictionary をメモへ保存する | target=keyBinding\|colorBinding\|searchTag\|dictionary | 無 |
 | `TextEditor.EditDate.Insert` | 日付編集モード開始・日付挿入 | 拡張日付を挿入して日付編集モードを開始する | kind=exDate | 有 (Alt+T) |
-| `TextEditor.EditDate.Format.Cycle` | 日付フォーマット切替 | 日付編集モードで日時フォーマットを切り替える | - | 有 ([ExDate] T, [ExDate] Shift+T) |
+| `TextEditor.EditDate.Format.Cycle` | 日付フォーマット切替 | 日付編集モードで日時フォーマットを前後へ切り替える | dir=next\|prev | 有 ([ExDate] T, [ExDate] Shift+T) |
 | `TextEditor.EditDate.Weekday.Toggle` | 曜日表示切替 | 日付編集モードで曜日表示のオン／オフを切り替える | - | 有 ([ExDate] W) |
 | `TextEditor.EditDate.Time.Toggle` | 時刻表示切替 | 日付編集モードで時刻表示のオン／オフを切り替える | - | 有 ([ExDate] H) |
 | `TextEditor.EditDate.Step` | 日付を増減 | 日付編集モードで年・月・週・日を1単位増減する | unit=year\|month\|week\|day, dir=inc\|dec | 有 ([ExDate] Y, [ExDate] Shift+Y, [ExDate] M, [ExDate] Shift+M, [ExDate] D, [ExDate] Shift+D, [ExDate] 7, [ExDate] Shift+') |
@@ -79,12 +79,14 @@
 | ID | タイトル | 説明 | 型 | 候補 / 範囲 | 既定値 | writable | persist | scope | バインディング |
 |---|---|---|---|---|---|---|---|---|---|
 | `Thinktank.KeyFocused.Panel` | フォーカス中パネル | キーボードフォーカスのあるパネル（cycleのみ適用フック経由で移動を許可） | enum | Thinktank \| Seeds \| WorkingSetting \| Working \| Harvest \| ToolBar \| None | `None` | false | false | app | 有 ([ExApp] A (cycle), [ExApp] Shift+A (cycle), [ExApp] D (cycle)) |
-| `Thinktank.KeyFocused.SubPanel` | フォーカス中サブパネル | キーボードフォーカスのあるサブパネル（WorkingではPaneタイトル。cycleのみ適用フック経由で許可） | string | - | `None` | false | false | app | 無 |
-| `Thinktank.KeyFocused.UIComponent` | フォーカス中UI部品 | キー入力を受けているUI部品（カード・グラフは除外） | enum | Menu \| Dialog \| TextEditor \| MarkdownViewer \| AIChatTextBox \| ThinkFiler \| DataGrid \| Html \| None | `None` | false | false | app | 無 |
+| `Thinktank.KeyFocused.SubPanel` | フォーカス中サブパネル | キーボードフォーカスのあるサブパネル（旧FocusedAreaは廃止し本Statusが正。WorkingではPaneタイトル。cycleのみ適用フック経由で許可） | string | - | `None` | false | false | app | 無 |
+| `Thinktank.KeyFocused.UIComponent` | フォーカス中UI部品 | キー入力を受けているUI部品（カード・グラフは除外、DataGridは維持） | enum | Menu \| Dialog \| TextEditor \| MarkdownViewer \| AIChatTextBox \| ThinkFiler \| DataGrid \| Html \| None | `None` | false | false | app | 無 |
 | `Thinktank.FocusMemory.SubPanel` | Thinktankフォーカス記憶（サブパネル） | Thinktankパネルを離れた際のサブパネル記憶（再フォーカス時に復元） | string | - | `None` | false | false | app | 無 |
 | `Thinktank.FocusMemory.UIComponent` | Thinktankフォーカス記憶（UI部品） | Thinktankパネルを離れた際のUI部品記憶（再フォーカス時に復元） | string | - | `None` | false | false | app | 無 |
 | `Seeds.FocusMemory.SubPanel` | Seedsフォーカス記憶（サブパネル） | Seedsパネルを離れた際のサブパネル記憶（再フォーカス時に復元） | string | - | `None` | false | false | app | 無 |
 | `Seeds.FocusMemory.UIComponent` | Seedsフォーカス記憶（UI部品） | Seedsパネルを離れた際のUI部品記憶（再フォーカス時に復元） | string | - | `None` | false | false | app | 無 |
+| `WorkingSetting.FocusMemory.SubPanel` | Working設定フォーカス記憶（サブパネル） | WorkingSettingパネルを離れた際のサブパネル記憶（再フォーカス時に復元） | string | - | `None` | false | false | app | 無 |
+| `WorkingSetting.FocusMemory.UIComponent` | Working設定フォーカス記憶（UI部品） | WorkingSettingパネルを離れた際のUI部品記憶（再フォーカス時に復元） | string | - | `None` | false | false | app | 無 |
 | `Working.FocusMemory.PaneTitle` | Workingフォーカス記憶（ペインタイトル） | Workingパネルを離れた際のペインタイトル記憶（閉じていたら先頭ペインへフォールバック） | string | - | `None` | false | false | app | 無 |
 | `Working.FocusMemory.UIComponent` | Workingフォーカス記憶（UI部品） | Workingパネルを離れた際のUI部品記憶（再フォーカス時に復元） | string | - | `None` | false | false | app | 無 |
 | `Harvest.FocusMemory.SubPanel` | Harvestフォーカス記憶（サブパネル） | Harvestパネルを離れた際のサブパネル記憶（再フォーカス時に復元） | string | - | `None` | false | false | app | 無 |
@@ -103,18 +105,19 @@
 | `ToolBar.HighlighterMode.Text` | ハイライター入力テキスト | ツールバーのハイライター入力テキスト | string | - | `""` | true | false | app | 無 |
 | `ToolBar.HighlighterMode.Text.AddContentSearchKeywordFlag` | 本文検索キーワード自動ハイライト | コンテンツ絞り込みキーワードをハイライトへ追加する（旧コロン形式から改名） | boolean | true \| false | `true` | true | true | pc | 無 |
 | `ToolBar.HighlighterMode.Text.AddTitleSearchKeywordFlag` | タイトル検索キーワード自動ハイライト | タイトル絞り込みキーワードをハイライトへ追加する（旧コロン形式から改名） | boolean | true \| false | `true` | true | true | pc | 無 |
-| `ToolBar.HighlighterMode.MatchCase` | ハイライター大文字小文字区別 | ハイライターで大文字・小文字を区別する | boolean | true \| false | `false` | true | true | pc | 無 |
+| `ToolBar.HighlighterMode.IsCaseSensitive` | ハイライター大文字小文字区別 | ハイライターで大文字・小文字を区別する | boolean | true \| false | `false` | true | true | pc | 無 |
 | `ToolBar.HighlighterMode.IsRegex` | ハイライター正規表現モード | ハイライターで正規表現を使用する | boolean | true \| false | `false` | true | true | pc | 無 |
-| `ToolBar.HighlighterMode.MatchWidth` | ハイライター全角半角区別 | ハイライターで全角・半角を区別する | boolean | true \| false | `false` | true | true | pc | 無 |
+| `ToolBar.HighlighterMode.IsWidthSensitive` | ハイライター全角半角区別 | ハイライターで全角・半角を区別する | boolean | true \| false | `false` | true | true | pc | 無 |
 | `ToolBar.CommandMode.Text` | コマンドライン入力テキスト | ツールバーのコマンドモード入力テキスト | string | - | `""` | true | false | app | 無 |
 | `AIChat.ModelNames.Claude` | Claudeモデル一覧 | Claudeで利用するモデルIDのCSV（先頭が選択中） | string | /^[^,]+(,[^,]+)*$/ | `None` | true | true | pc | 無 |
 | `AIChat.ModelNames.OpenAI` | OpenAIモデル一覧 | OpenAIで利用するモデルIDのCSV（先頭が選択中） | string | /^[^,]+(,[^,]+)*$/ | `None` | true | true | pc | 無 |
+| `AIChat.ModelNames.Gemini` | Geminiモデル一覧 | Geminiで利用するモデルIDのCSV（先頭が選択中） | string | /^[^,]+(,[^,]+)*$/ | `None` | true | true | pc | 無 |
 | `AIChat.ModelNames.GNB` | GNBノートブック一覧 | GNBで利用するNotebook IDのCSV（先頭が選択中） | string | /^[^,]+(,[^,]+)*$/ | `None` | true | true | pc | 無 |
-| `ThinktankPanel.AIChat.ModelName` | ThinktankパネルAIプロバイダ | ThinktankPanelのAIChatで用いるAIプロバイダ名 | enum | Claude \| OpenAI \| GNB | `Claude` | true | true | pc | 無 |
-| `SeedsPanel.AIChat.ModelName` | SeedsパネルAIプロバイダ | SeedsPanelのAIChatで用いるAIプロバイダ名 | enum | Claude \| OpenAI \| GNB | `Claude` | true | true | pc | 無 |
-| `WorkingSettingPanel.AIChat.ModelName` | Working設定パネルAIプロバイダ | WorkingSettingPanelのAIChatで用いるAIプロバイダ名 | enum | Claude \| OpenAI \| GNB | `Claude` | true | true | pc | 無 |
-| `WorkingPanel.AIChat.ModelName` | WorkingパネルAIプロバイダ | WorkingPanelのAIChatで用いるAIプロバイダ名 | enum | Claude \| OpenAI \| GNB | `Claude` | true | true | pc | 無 |
-| `HarvestPanel.AIChat.ModelName` | HarvestパネルAIプロバイダ | HarvestPanelのAIChatで用いるAIプロバイダ名 | enum | Claude \| OpenAI \| GNB | `Claude` | true | true | pc | 無 |
+| `ThinktankPanel.AIChat.ModelName` | ThinktankパネルAIプロバイダ | ThinktankPanelのAIChatで用いるAIプロバイダ名 | enum | Claude \| OpenAI \| Gemini \| GNB | `Claude` | true | true | pc | 無 |
+| `SeedsPanel.AIChat.ModelName` | SeedsパネルAIプロバイダ | SeedsPanelのAIChatで用いるAIプロバイダ名 | enum | Claude \| OpenAI \| Gemini \| GNB | `Claude` | true | true | pc | 無 |
+| `WorkingSettingPanel.AIChat.ModelName` | Working設定パネルAIプロバイダ | WorkingSettingPanelのAIChatで用いるAIプロバイダ名 | enum | Claude \| OpenAI \| Gemini \| GNB | `Claude` | true | true | pc | 無 |
+| `WorkingPanel.AIChat.ModelName` | WorkingパネルAIプロバイダ | WorkingPanelのAIChatで用いるAIプロバイダ名 | enum | Claude \| OpenAI \| Gemini \| GNB | `Claude` | true | true | pc | 無 |
+| `HarvestPanel.AIChat.ModelName` | HarvestパネルAIプロバイダ | HarvestPanelのAIChatで用いるAIプロバイダ名 | enum | Claude \| OpenAI \| Gemini \| GNB | `Claude` | true | true | pc | 無 |
 | `ThinktankPanel.Filter.CursorPosID` | Thinktank一覧カーソルID | ThinktankパネルThink一覧のカーソル位置Think ID | string | - | `""` | false | false | app | 無 |
 | `ThinktankPanel.Filter.CursorPos` | Thinktank一覧カーソル行 | ThinktankパネルThink一覧のカーソル行番号（1始まり、0=なし） | number | >= 0 | `0` | false | false | app | 無 |
 | `ThinktankPanel.Area.OpenWidth` | Thinktankパネル幅モード | ThinktankパネルOpen時の幅プリセット | enum | init \| user \| foredit | `init` | true | true | pc | 無 |
@@ -133,7 +136,7 @@
 | `WorkingSettingPanel.Mode.Name` | Working設定パネルモード | Working設定パネルの表示モード（カード・グラフは除外） | enum | Panes \| Texteditor \| Chatsetting \| Skillsetting \| Markdown \| Datagrid \| Html \| Aiview \| Aichat \| Chat \| Project | `Panes` | true | true | app | 無 |
 | `WorkingPanel.FocusedPane.Mode` | フォーカスペイン表示モード | フォーカス中ペインの表示モード（カード・グラフは除外、html含む） | enum | Working \| Texteditor \| Markdown \| Datagrid \| Html \| Chat | `Working` | true | false | app | 有 ([ExApp] M (cycle), [ExApp] Shift+M (cycle)) |
 | `WorkingPanel.FocusedPane.FileHistory` | フォーカスペイン履歴一覧 | フォーカス中ペインの読み込みファイル履歴（古い順・最大30件CSV） | string | - | `""` | false | false | app | 無 |
-| `WorkingPanel.FocusedPane.FileHistoryPos` | フォーカスペイン履歴位置 | フォーカス中ペインのファイル履歴現在位置（1始まり・0=なし。stepで増減し履歴件数で頭打ち） | number | 0..30 | `0` | true | false | app | 有 (Alt+Backspace (step)) |
+| `WorkingPanel.FocusedPane.FileHistoryPos` | フォーカスペイン履歴位置 | フォーカス中ペインのファイル履歴現在位置（1始まり・0=なし。派生値だがstepで進めるためwritable、上限はFileHistoryMaxで頭打ち・循環しない） | number | 0..30 | `0` | true | false | app | 有 (Alt+Backspace (step)) |
 | `WorkingPanel.FocusedPane.FileHistoryMax` | フォーカスペイン履歴件数 | フォーカス中ペインのファイル履歴件数（最大30） | number | 0..30 | `0` | false | false | app | 無 |
 | `WorkingPanel.Panes.Count` | ペイン数 | Workingパネルに表示中のペイン数（3ペイン以上対応） | number | >= 0 | `0` | false | false | app | 無 |
 | `WorkingPanel.Panes.Layout` | ペインレイアウト構造 | Workingパネルのペイン分割レイアウト構造（JSON） | string | - | `null` | true | true | pc | 無 |
@@ -157,10 +160,10 @@
 | `TextEditor.FullWidthSpace.IsVisible` | 全角スペース表示 | テキストエディタで全角スペースを可視化する | boolean | true \| false | `false` | true | true | pc | 有 ([ExOpt] F (toggle)) |
 | `TextEditor.UnicodeHighlight.IsVisible` | Unicode強調表示 | テキストエディタで紛らわしいUnicode文字を強調表示する | boolean | true \| false | `false` | true | true | pc | 有 ([ExOpt] U (toggle)) |
 | `TextEditor.BracketPairColorization.IsVisible` | 括弧ペア色分け表示 | テキストエディタで括弧ペアを色分け表示する | boolean | true \| false | `true` | true | true | pc | 有 ([ExOpt] B (toggle)) |
-| `TextEditor.FindOption.MatchCase` | 検索オプション：大文字小文字区別 | エディタ検索で大文字・小文字を区別する | boolean | true \| false | `false` | true | true | pc | 無 |
-| `TextEditor.FindOption.MatchWholeWord` | 検索オプション：単語単位 | エディタ検索で単語単位の一致のみ検索する | boolean | true \| false | `false` | true | true | pc | 無 |
-| `TextEditor.FindOption.UseRexp` | 検索オプション：正規表現 | エディタ検索で正規表現を使用する | boolean | true \| false | `false` | true | true | pc | 無 |
-| `TextEditor.ReplaceOption.PreserveCase` | 置換オプション：大文字小文字保持 | エディタ置換で元のテキストの大文字・小文字を保持する | boolean | true \| false | `false` | true | true | pc | 無 |
+| `TextEditor.FindOption.IsCaseSensitive` | 検索オプション：大文字小文字区別 | エディタ検索で大文字・小文字を区別する | boolean | true \| false | `false` | true | true | pc | 無 |
+| `TextEditor.FindOption.IsWholeWord` | 検索オプション：単語単位 | エディタ検索で単語単位の一致のみ検索する | boolean | true \| false | `false` | true | true | pc | 無 |
+| `TextEditor.FindOption.IsRegex` | 検索オプション：正規表現 | エディタ検索で正規表現を使用する | boolean | true \| false | `false` | true | true | pc | 無 |
+| `TextEditor.ReplaceOption.IsCasePreserved` | 置換オプション：大文字小文字保持 | エディタ置換で元のテキストの大文字・小文字を保持する | boolean | true \| false | `false` | true | true | pc | 無 |
 | `Table.CellContent.Display` | テーブルセル表示方法 | テーブルセルの折り返し表示方法（Line / FitToColumn） | enum | Line \| FitToColumn | `Line` | true | true | pc | 無 |
 | `Table.CellContent.Position` | テーブルセル揃え位置 | テーブルセル内の水平位置（Left / Center / Right） | enum | Left \| Center \| Right | `Left` | true | true | pc | 無 |
 | `Inbox.PendingItem.Count` | 窓口の未取り込み件数 | ローカル窓口（Inbox）に届いている未取り込みアイテム件数 | number | >= 0 | `0` | false | false | app | 無 |

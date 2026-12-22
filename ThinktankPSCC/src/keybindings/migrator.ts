@@ -132,17 +132,27 @@ export function migrateLegacyShortcutTable(
 
     try {
       const keySpecs = parseKeySpecs(rawKey);
-      const expression = parseOperationExpression(migration.expression, registry);
       const focus: FocusCondition = Object.freeze({ panel, subPanel, uiComponent });
 
       for (const keySpec of keySpecs) {
+        let rawExpr = migration.expression;
+        // [ExDate] Shift+T maps to dir=prev while [ExDate] T maps to dir=next
+        if (
+          legacyAction === 'TextEditor.EditDate.ChangeFormat' &&
+          keySpec.mode === 'ExDate' &&
+          keySpec.key.includes('shift+')
+        ) {
+          rawExpr = 'TextEditor.EditDate.Format.Cycle dir=prev';
+        }
+        const expression = parseOperationExpression(rawExpr, registry);
+
         const sig = `${panel}|${subPanel}|${uiComponent}|${keySpec.mode}|${keySpec.key}|${expression.raw}`;
         const prevLine = seenSignatures.get(sig);
         if (prevLine !== undefined) {
           duplicates.push({ lineNumber: i + 1, firstLineNumber: prevLine, rawLine });
-        } else {
-          seenSignatures.set(sig, i + 1);
+          continue;
         }
+        seenSignatures.set(sig, i + 1);
 
         bindings.push(
           Object.freeze({

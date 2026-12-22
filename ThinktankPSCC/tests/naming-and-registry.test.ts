@@ -31,16 +31,56 @@ describe('Registry definitions & startup validation', () => {
     expect(addPane?.args?.kind.candidates).toEqual(['editor', 'reference', 'html']);
     expect(registry.hasAction('WorkingPanel.Pane.Close')).toBe(true);
 
-    // Dropped legacy focus statuses, Mail, Card/Graph, BigQuery rollback must NOT exist
+    // Dropped legacy focus statuses, Mail, Card/Graph, BigQuery rollback, Sync/Exec, Local AI must NOT exist
     expect(registry.hasStatus('Application.FocusedPanel.Name')).toBe(false);
     expect(registry.hasStatus('Application.FocusedArea.Name')).toBe(false);
+    expect(registry.hasStatus('Application.Synchronization.Status')).toBe(false);
+    expect(registry.hasStatus('Application.Execution.Status')).toBe(false);
+    expect(registry.hasStatus('AIChat.ModelNames.Local')).toBe(false);
+    expect(registry.hasStatus('FocusedPanel.Mode')).toBe(false);
     expect(registry.hasAction('Application.Resource.RollbackAll')).toBe(false);
     expect(registry.hasAction('Application.Resource.RollbackFocusedThink')).toBe(false);
     expect(registry.getAction('TextEditor.Cursor.Act')?.args?.kind.candidates).not.toContain('mail');
+
+    // Card/Graph excluded, Datagrid/DataGrid preserved
     expect(registry.getStatus('WorkingPanel.FocusedPane.Mode')?.candidates).not.toContain('Card');
     expect(registry.getStatus('WorkingPanel.FocusedPane.Mode')?.candidates).not.toContain('Graph');
+    expect(registry.getStatus('WorkingPanel.FocusedPane.Mode')?.candidates).toContain('Datagrid');
+    expect(registry.getStatus('WorkingSettingPanel.Mode.Name')?.candidates).toContain('Datagrid');
     expect(registry.getStatus('Thinktank.KeyFocused.UIComponent')?.candidates).not.toContain('Card');
     expect(registry.getStatus('Thinktank.KeyFocused.UIComponent')?.candidates).not.toContain('Graph');
+    expect(registry.getStatus('Thinktank.KeyFocused.UIComponent')?.candidates).toContain('DataGrid');
+
+    // Gemini kept, Local omitted
+    expect(registry.hasStatus('AIChat.ModelNames.Gemini')).toBe(true);
+    expect(registry.getStatus('ThinktankPanel.AIChat.ModelName')?.candidates).toContain('Gemini');
+    expect(registry.getStatus('ThinktankPanel.AIChat.ModelName')?.candidates).not.toContain('Local');
+
+    // WorkingSetting.FocusMemory.* added
+    expect(registry.hasStatus('WorkingSetting.FocusMemory.SubPanel')).toBe(true);
+    expect(registry.hasStatus('WorkingSetting.FocusMemory.UIComponent')).toBe(true);
+
+    // 6 boolean option statuses renamed to Is...
+    for (const renamedId of [
+      'ToolBar.HighlighterMode.IsCaseSensitive',
+      'ToolBar.HighlighterMode.IsWidthSensitive',
+      'TextEditor.FindOption.IsCaseSensitive',
+      'TextEditor.FindOption.IsWholeWord',
+      'TextEditor.FindOption.IsRegex',
+      'TextEditor.ReplaceOption.IsCasePreserved',
+    ]) {
+      expect(registry.hasStatus(renamedId)).toBe(true);
+    }
+    for (const oldId of [
+      'ToolBar.HighlighterMode.MatchCase',
+      'ToolBar.HighlighterMode.MatchWidth',
+      'TextEditor.FindOption.MatchCase',
+      'TextEditor.FindOption.MatchWholeWord',
+      'TextEditor.FindOption.UseRexp',
+      'TextEditor.ReplaceOption.PreserveCase',
+    ]) {
+      expect(registry.hasStatus(oldId)).toBe(false);
+    }
   });
 
   it('contains pure data declarations only (zero functions/callbacks in any definition)', () => {

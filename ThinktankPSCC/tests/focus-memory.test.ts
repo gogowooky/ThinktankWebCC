@@ -97,4 +97,34 @@ describe('FocusMemory recording, restoration, session-only behavior, and closed-
     nextSessionStore.loadFrom(persistence);
     expect(nextSessionStore.get('Working.FocusMemory.PaneTitle')).toBe('None');
   });
+
+  it('records and restores WorkingSetting.FocusMemory.* just like the other 5 panels', () => {
+    const registry = createDefaultRegistry();
+    const store = new StatusStore(registry);
+    const manager = new FocusMemoryManager(store, {
+      getOpenWorkingPanes: () => ['Main.md'],
+    });
+
+    manager.setFocus({
+      panel: 'WorkingSetting',
+      subPanel: 'TextEditorConfig',
+      uiComponent: 'DataGrid',
+    });
+    manager.setFocus({
+      panel: 'Working',
+      subPanel: 'Main.md',
+      uiComponent: 'TextEditor',
+    });
+
+    expect(store.get('WorkingSetting.FocusMemory.SubPanel')).toBe('TextEditorConfig');
+    expect(store.get('WorkingSetting.FocusMemory.UIComponent')).toBe('DataGrid');
+
+    const restored = manager.focusPanel('WorkingSetting');
+    expect(restored).toEqual({
+      panel: 'WorkingSetting',
+      subPanel: 'TextEditorConfig',
+      uiComponent: 'DataGrid',
+    });
+  });
 });
+
