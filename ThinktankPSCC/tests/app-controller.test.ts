@@ -73,18 +73,20 @@ describe('PsccController (Stage 1 minimal app, Action/Status routing, KeyBinding
     expect(ctrl.getSnapshot().lastNotice?.actionId).toBe('TextEditor.Heading.Level.Step');
     expect(ctrl.getSnapshot().lastNotice?.message).toContain('未実装');
 
-    // Stage 1 pane controls: open Reference pane (1 editor + 1 reference), then verify HTML pane extension point reports unimplemented
+    // Stage 2 pane controls: open Reference pane + HTML pane (3 panes), then close them back to 1
     const openRef = ctrl.executeExpression('WorkingPanel.Pane.Add kind=reference');
     expect(openRef.ok).toBe(true);
     expect(ctrl.getSnapshot().showReferencePane).toBe(true);
     expect(ctrl.getSnapshot().panes).toHaveLength(2);
 
     const addHtml = ctrl.executeExpression('WorkingPanel.Pane.Add kind=html');
-    expect(addHtml.ok).toBe(false);
-    if (!addHtml.ok) {
-      expect(addHtml.unimplemented).toBe(true);
-    }
-    expect(ctrl.getSnapshot().lastNotice?.kind).toBe('unimplemented');
+    expect(addHtml.ok).toBe(true);
+    expect(ctrl.getSnapshot().panes).toHaveLength(3);
+    expect(ctrl.getSnapshot().focusedPane?.kind).toBe('html');
+
+    const closeHtml = ctrl.executeExpression('WorkingPanel.Pane.Close');
+    expect(closeHtml.ok).toBe(true);
+    expect(ctrl.getSnapshot().panes).toHaveLength(2);
 
     const closeRef = ctrl.executeExpression('WorkingPanel.Pane.Close');
     expect(closeRef.ok).toBe(true);

@@ -5,7 +5,7 @@
 ## サマリー
 
 - **Action 定義数**: 62件（キーバインディング有: 46件 / 無: 16件）
-- **Status 定義数**: 161件（writable: 126件 / persist: 119件 / キーバインディング有: 11件）
+- **Status 定義数**: 166件（writable: 127件 / persist: 120件 / キーバインディング有: 11件）
 
 ## Action 一覧
 
@@ -35,7 +35,7 @@
 | `FocusedPanel.Config.SectionMove` | 設定セクションを移動 | 設定画面内のセクションフォーカスを前後へ移動する | dir=next\|prev | 有 ([ExApp] N, [ExApp] P) |
 | `FocusedPanel.Config.SectionToggle` | 設定セクション開閉 | 設定画面でフォーカス中のセクションを開閉する | - | 有 ([ExApp] Enter) |
 | `WorkingPanel.FocusedPane.ShowMenu` | ペインメニュー表示 | フォーカス中ペインのコンテキストメニューを表示する | - | 有 (Shift+F10, Shift+LEFT1) |
-| `WorkingPanel.Pane.Add` | ペインを追加 | Workingパネルに新しいペインを追加する（3ペイン以上・html表示対応） | kind=editor\|reference\|html | 無 |
+| `WorkingPanel.Pane.Add` | ペインを追加 | Workingパネルに新しいペインを追加する（3ペイン以上・分割方向指定・html表示対応） | kind=editor\|reference\|html, dir?=right\|down | 無 |
 | `WorkingPanel.Pane.Close` | ペインを閉じる | フォーカス中のWorkingペインを閉じる | - | 無 |
 | `WorkingPanel.Pane.CopyTag` | ペインのタグをコピー | フォーカス中ペインで開いているThinkの参照タグをコピーする | - | 無 |
 | `WorkingPanel.Pane.Refocus` | ペインへ再フォーカス | 直前までフォーカスしていたWorkingペインへフォーカスを戻す | - | 有 (Alt+F, Alt+X) |
@@ -143,6 +143,11 @@
 | `WorkingPanel.Panes.Display` | ペイン表示状態 | 各ペインのロード状態一覧（JSON） | string | - | `[]` | true | true | pc | 無 |
 | `WorkingPanel.DroppedFile.ID` | ドロップファイルID | Workingパネル内へドロップされたThinkファイルのID | string | - | `""` | false | false | app | 無 |
 | `WorkingPanel.FocusedPane.IsRemoteCopy` | 他PC写し閲覧のみ表示フラグ | フォーカス中ペインが他PC分の写し（閲覧のみ）を表示中であるかどうか | boolean | true \| false | `false` | false | false | app | 無 |
+| `WorkingPanel.FocusedPane.ID` | フォーカスペインID | Workingパネルで現在フォーカス中のペインID（例: Pane1） | string | - | `""` | false | false | app | 無 |
+| `WorkingPanel.FocusedPane.Kind` | フォーカスペイン種別 | Workingパネルで現在フォーカス中のペイン種別（editor / reference / html） | enum | editor \| reference \| html | `editor` | false | false | app | 無 |
+| `WorkingPanel.FocusedPane.Target` | フォーカスペイン対象 | フォーカス中ペインが開いている対象（Think IDまたはVault内HTML相対パス） | string | - | `""` | false | false | app | 無 |
+| `WorkingPanel.FocusedPane.Index` | フォーカスペイン番号 | フォーカス中ペインの表示順番号（1始まり、0=なし） | number | >= 0 | `0` | false | false | app | 無 |
+| `WorkingPanel.Panes.MaxCount` | 最大ペイン数 | Workingパネルに同時表示できるペインの上限枚数（既定8、1〜16） | number | 1..16 | `8` | true | true | pc | 無 |
 | `HarvestPanel.Area.OpenWidth` | Harvestパネル幅モード | HarvestパネルOpen時の幅プリセット | enum | init \| user \| foredit | `init` | true | true | pc | 無 |
 | `HarvestPanel.Area.IsOpen` | Harvestパネル表示 | Harvestパネルを開いているかどうか | boolean | true \| false | `true` | true | true | pc | 無 |
 | `HarvestPanel.Mode.Name` | Harvestパネルモード | Harvestパネルの表示モード | enum | Chat \| Project \| Aiview \| Aichat \| Settings | `Aiview` | true | true | app | 無 |

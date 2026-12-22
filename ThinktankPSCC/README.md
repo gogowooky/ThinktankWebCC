@@ -1,16 +1,34 @@
-# ThinktankPSCC（段階1試作）
+# ThinktankPSCC（段階2：Pane多重化）
 
-ローカル `.md` 正本・Action/Statusレジストリ駆動・PowerShell＋WebView2（C#無コンパイル）・AI CLI向けMCP中継の分岐点を確認するための段階1試作です。
+ローカル `.md` 正本・Action/Statusレジストリ駆動・PowerShell＋WebView2（C#無コンパイル）・AI CLI向けMCP中継に加え、段階2で **3つ以上のPane同時表示（編集／参照／HTML）・分割・サイズ調整・Editor中心キー＋ExMode・FocusMemory** を実装しています。
 
 - **正本はローカル `.md`**（`thinks/<thinkid>.md`、schema_version 1 frontmatter）。外部接続なしで単体完結します。
 - **自分でコンパイルした C#/DLL を持ち込みません**（SAC/WDAC 回避のため、Microsoft 署名済み WebView2 SDK と Windows 同梱 WinForms のみ使用）。
 - **API キーを使いません**。AI 連携はローカルの AI CLI から MCP 経由で行います。
-- **画面操作はレジストリの Action / Status 変更式経由**で実行し、未実装のキーバインディングや拡張点（例：`WorkingPanel.Pane.Add kind=html`）は黙って成功扱いにせず「未実装」と明示表示します。
+- **画面操作はレジストリの Action / Status 変更式経由**で実行し、未実装のキーバインディングや拡張点（例：Datagrid/Chatペイン候補、AI相談一覧操作等）は黙って成功扱いにせず「未実装」と明示表示します。
 
 関連資料：
 - Tiny切り出し棚卸し：[docs/TinyExtractionInventory.md](./docs/TinyExtractionInventory.md)
 - Action / Status カタログ（自動生成）：[docs/ActionStatusCatalog.md](./docs/ActionStatusCatalog.md)
 - 変換済みキーバインディング（150件）：[docs/DefaultKeyBindings.md](./docs/DefaultKeyBindings.md)
+
+---
+
+## 段階2で使えるペイン操作・HTML表示・ExMode
+
+- **3つ以上のペイン同時表示（上限既定8枚：`WorkingPanel.Panes.MaxCount` で 1〜16 変更可能）**：
+  - `WorkingPanel.Pane.Add kind=editor|reference|html [dir=right|down]` で、フォーカス中ペインの右（既定）または下（縦分割）にペインを追加できます。
+  - `WorkingPanel.Pane.Close` でフォーカス中ペインを閉じます。最後の1枚は閉じられません。未保存の変更がある場合は黙って破棄せず「保存して閉じる／破棄して閉じる／キャンセル」を確認します。
+  - 同じ Think を複数ペインで開く場合、編集（`editor`）は1枚に制限し2枚目以降は参照（`reference`・読み取り専用）として開きます。編集ペイン保存時は同一 Think を表示中の参照／HTMLペインも自動同期されます。
+  - ペイン境界のドラッグでサイズ比率を調整でき、`WorkingPanel.Panes.Layout` / `WorkingPanel.Panes.Display`（`persist: true`, `scope: pc`）経由で再起動後に復元されます（復元時に削除済みファイルのペインは安全に除外）。
+- **HTML表示ペイン（`kind=html`）**：
+  - Vault 内の `.html` / `.htm` ファイル（境界・シンボリックリンク検証あり）および Think 本文内の ```` ```html ... ``` ```` ブロックを表示できます。
+  - `<iframe sandbox="" referrerPolicy="no-referrer">`＋厳格なオフライン専用 CSP＋静的サニタイズにより、**既定でスクリプト実行を無効化**し、外部 URL 参照はすべて遮断して件数を画面表示します。
+- **Editor中心キー＋ExMode・FocusMemory**：
+  - 通常時（`ExMode: None`）は単発キーが Editor 入力に優先配分されます。`Ctrl+P/N/B/F/A/E/H/Z/Y` 等のエディタ基本操作、`Alt+PageDown` / `Alt+PageUp` / `Shift+Alt+PageUp` / `Shift+Alt+PageDown` によるペイン移動が直接動作します。
+  - `Alt+A` で `ExApp` に入り、`A`/`D`/`Shift+A`（パネル移動）、`N`/`P`（ペイン移動）、`Shift+P`/`Shift+N`（最初／最後のペイン）、`M`/`Shift+M`（ペインモード切替）、`Q`/`W`/`S`/`E`/`F`/`Z` を連続操作でき、`Esc` または `Alt+A` 再押下で解除できます。
+  - `Alt+O` で `ExOpt` に入り、`L`/`W`/`M`/`F`/`U`/`B` でエディタ表示オプションを切り替えられます。
+  - パネルを離れる際に `*.FocusMemory.*`（`Working.FocusMemory.PaneTitle` 等、セッション内のみ・非永続）が記録され、戻ったときに復元されます（対象ペインが閉じられていた場合は先頭ペインへ安全にフォールバック）。
 
 ---
 
