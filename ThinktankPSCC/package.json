@@ -5,6 +5,10 @@
   "type": "module",
   "description": "ThinktankPSCC Action/Status Registry and Operation Expression Parser",
   "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:pscc": "node scripts/build-pscc.mjs",
+    "mcp": "node --experimental-strip-types src/mcp/cli.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -12,7 +16,15 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.5",
+    "@types/react": "^18.3.33",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^4.7.0",
     "typescript": "^5.7.2",
+    "vite": "^5.4.21",
     "vitest": "^3.0.5"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
   }
 }
