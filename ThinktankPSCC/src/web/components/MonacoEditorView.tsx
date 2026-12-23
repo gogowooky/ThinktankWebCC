@@ -116,10 +116,20 @@ function buildEditorDecorations(
       } else {
         const bulletMark = bulletCandidates.find((m) => trimmed.startsWith(`${m} `) || trimmed.startsWith(`${m}\t`));
         if (bulletMark) {
+          const idx = Math.max(1, Math.min(9, opts.bulletMarks.indexOf(bulletMark) + 1));
           out.push({
             range: new monaco.Range(line, 1, line, content.length + 1),
-            options: { isWholeLine: true, inlineClassName: 'pscc-ed-bullet' },
+            options: { isWholeLine: true, inlineClassName: `pscc-ed-bullet pscc-ed-bullet-${idx}` },
           });
+        } else {
+          const tabLead = content.match(/^\t+/);
+          if (tabLead) {
+            const level = Math.min(6, tabLead[0].length);
+            out.push({
+              range: new monaco.Range(line, 1, line, content.length + 1),
+              options: { isWholeLine: true, inlineClassName: `pscc-ed-indent-${level}` },
+            });
+          }
         }
       }
     }
@@ -146,7 +156,7 @@ function buildEditorDecorations(
         out.push({
           range: new monaco.Range(line, m.index + 1, line, m.index + 1 + m[0].length),
           options: {
-            inlineClassName: `pscc-ed-hl-${(groupIndex % 5) + 1}`,
+            inlineClassName: `pscc-ed-hl-${(groupIndex % 6) + 1}`,
             minimap: { color: '#f0b849', position: monaco.editor.MinimapPosition.Inline },
           },
         });
@@ -218,6 +228,7 @@ export interface MonacoEditorViewProps {
   readonly bracketPairColorizationVisible: boolean;
   readonly highlighterText: string;
   readonly highlighterOptions: HighlighterOptions;
+  readonly styleVersion?: number;
   readonly caretPos: number;
   readonly selectionEnd: number;
   readonly onChange: (nextValue: string) => void;
@@ -242,6 +253,7 @@ export function MonacoEditorView({
   bracketPairColorizationVisible,
   highlighterText,
   highlighterOptions,
+  styleVersion = 0,
   caretPos,
   selectionEnd,
   onChange,
@@ -492,10 +504,10 @@ export function MonacoEditorView({
     bracketPairColorizationVisible,
   ]);
 
-  // Refresh decorations when highlighter or full-width space settings change
+  // Refresh decorations when highlighter, full-width space, or bullet/comment style settings change
   useEffect(() => {
     refreshDecorations.current();
-  }, [fullWidthSpaceVisible, highlighterText, highlighterOptions]);
+  }, [fullWidthSpaceVisible, highlighterText, highlighterOptions, styleVersion]);
 
   const handleDragOver = (e: React.DragEvent) => {
     if (

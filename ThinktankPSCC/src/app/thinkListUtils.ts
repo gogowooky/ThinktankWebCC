@@ -328,6 +328,30 @@ export function createProjectTemplateBody(options: {
   ].join('\n');
 }
 
+function replaceOrAppendSection(
+  lines: readonly string[],
+  headingName: string,
+  sectionBodyLines: readonly string[],
+  insertAfterHeading?: string,
+): string[] {
+  const range = findSectionRange(lines, headingName);
+  if (range) {
+    return [...lines.slice(0, range.start), ...sectionBodyLines, ...lines.slice(range.end)];
+  }
+  if (insertAfterHeading) {
+    const anchor = findSectionRange(lines, insertAfterHeading);
+    if (anchor) {
+      return [
+        ...lines.slice(0, anchor.end),
+        `# ${headingName}`,
+        ...sectionBodyLines,
+        ...lines.slice(anchor.end),
+      ];
+    }
+  }
+  return [...lines, `# ${headingName}`, ...sectionBodyLines];
+}
+
 export function addProjectTargetLines(
   body: string,
   items: readonly { thinkid: string; category?: string; title?: string }[],
@@ -349,9 +373,125 @@ export function addProjectTargetLines(
   return [...lines.slice(0, range.start), ...kept, ...formatted, ...lines.slice(range.end)].join('\n');
 }
 
+export function addProjectReferenceLines(
+  body: string,
+  items: readonly { thinkid: string; category?: string; title?: string }[],
+): string {
+  if (items.length === 0) return body;
+  const parsed = parseProjectBody(body);
+  const existing = new Set([...parsed.targetIds, ...parsed.referenceIds]);
+  const fresh = items.filter((item) => !existing.has(item.thinkid));
+  if (fresh.length === 0) return body;
+
+  const lines = body.split(/\r?\n/);
+  const range = findSectionRange(lines, '参照');
+  const existingLines = range ? lines.slice(range.start, range.end) : [];
+  const nextLines = [...existingLines, ...fresh.map(formatProjectTargetLine)];
+  return replaceOrAppendSection(lines, '参照', nextLines, '対象').join('\n');
+}
+
+export interface AddFilesToProjectOptions {
+  /** Returns the owner project ID if a Think belongs to another project's `# 対象`. */
+  readonly ownerOf?: (thinkid: string) => string | undefined;
+  /** Force routing into `# 対象` or `# 参照`; default `'auto'` follows original ownership rules. */
+  readonly forceSection?: 'auto' | 'target' | 'reference';
+}
+
+/**
+ * Add dropped/selected Thinks to a Bundle (project) matching TTWebCC `addFilesToProject`:
+ * - Thinks already owned by another project go to `# 参照` (preserving single ownership).
+ * - Unowned Thinks (or owned by this project) go to `# 対象` and are deduplicated out of `# 参照`.
+ */
+export function addFilesToProjectBody(
+  body: string,
+  projectId: string,
+  items: readonly { thinkid: string; category?: string; title?: string }[],
+  options: AddFilesToProjectOptions = {},
+): { body: string; addedTargets: string[]; addedReferences: string[] } {
+  const uniqueItems: { thinkid: string; category?: string; title?: string }[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (!item.thinkid || item.thinkid === projectId || seen.has(item.thinkid)) continue;
+    seen.add(item.thinkid);
+    uniqueItems.push(item);
+  }
+  if (uniqueItems.length === 0) {
+    return { body, addedTargets: [], addedReferences: [] };
+  }
+
+  const parsed = parseProjectBody(body);
+  const existingTargets = new Set(parsed.targetIds);
+  const existingRefs = new Set(parsed.referenceIds);
+  const force = options.forceSection ?? 'auto';
+  const ownerOf = options.ownerOf;
+
+  const freshTargets: { thinkid: string; category?: string; title?: string }[] = [];
+  const freshRefs: { thinkid: string; category?: string; title?: string }[] = [];
+
+  for (const item of uniqueItems) {
+    const owner = ownerOf?.(item.thinkid);
+    const ownedElsewhere = Boolean(owner && owner !== projectId);
+    const goRef = force === 'reference' || (force === 'auto' && ownedElsewhere);
+    if (goRef) {
+      if (!existingTargets.has(item.thinkid) && !existingRefs.has(item.thinkid)) {
+        freshRefs.push(item);
+      }
+    } else if (!existingTargets.has(item.thinkid)) {
+      freshTargets.push(item);
+    }
+  }
+
+  if (freshTargets.length === 0 && freshRefs.length === 0) {
+    return { body, addedTargets: [], addedReferences: [] };
+  }
+
+  let next = body;
+  if (freshTargets.length > 0) {
+    next = addProjectTargetLines(next, freshTargets);
+    // Ensure items added to # 対象 are not duplicated in # 参照
+    const promotedSet = new Set(freshTargets.map((t) => t.thinkid));
+    next = removeIdsFromProjectSection(next, '参照', promotedSet);
+  }
+  if (freshRefs.length > 0) {
+    next = addProjectReferenceLines(next, freshRefs);
+  }
+
+  return {
+    body: next,
+    addedTargets: freshTargets.map((t) => t.thinkid),
+    addedReferences: freshRefs.map((r) => r.thinkid),
+  };
+}
+
+function removeIdsFromProjectSection(
+  body: string,
+  headingName: string,
+  idsToRemove: ReadonlySet<string>,
+): string {
+  if (idsToRemove.size === 0) return body;
+  const lines = body.split(/\r?\n/);
+  const range = findSectionRange(lines, headingName);
+  if (!range) return body;
+  const filtered = lines.slice(range.start, range.end).filter((line) => {
+    THINK_REF_RE.lastIndex = 0;
+    const match = THINK_REF_RE.exec(line);
+    if (!match) return true;
+    return !idsToRemove.has(match[2]);
+  });
+  return [...lines.slice(0, range.start), ...filtered, ...lines.slice(range.end)].join('\n');
+}
+
 export function removeProjectTargetIds(body: string, idsToRemove: ReadonlySet<string>): string {
   if (idsToRemove.size === 0) return body;
   const lines = body.split(/\r?\n/);
+  const hasTargetOrRef =
+    findSectionRange(lines, '対象') !== null || findSectionRange(lines, '参照') !== null;
+  if (hasTargetOrRef) {
+    let next = removeIdsFromProjectSection(body, '対象', idsToRemove);
+    next = removeIdsFromProjectSection(next, '参照', idsToRemove);
+    return next;
+  }
+  // Legacy project bodies without explicit # 対象 / # 参照 headings
   const kept = lines.filter((line) => {
     THINK_REF_RE.lastIndex = 0;
     const match = THINK_REF_RE.exec(line);
@@ -359,6 +499,12 @@ export function removeProjectTargetIds(body: string, idsToRemove: ReadonlySet<st
     return !idsToRemove.has(match[2]);
   });
   return kept.join('\n');
+}
+
+export function extractProjectFilterLine(body: string): string {
+  const lines = body.split(/\r?\n/).slice(1);
+  const found = lines.find((l) => l.startsWith('> '));
+  return found ? found.slice(2).trim() : '';
 }
 
 // ── Project Tree flattening (cycle-safe) ────────────────────────────────────

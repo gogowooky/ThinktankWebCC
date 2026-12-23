@@ -135,6 +135,7 @@ export function AbstractProjectView({
               bracketPairColorizationVisible={snap.bracketPairColorizationVisible}
               highlighterText={snap.highlighterText}
               highlighterOptions={snap.highlighterOptions}
+              styleVersion={snap.styleVersion}
               caretPos={0}
               selectionEnd={0}
               onChange={(nextBody) => controller.editProjectDoc(panel, { body: nextBody })}

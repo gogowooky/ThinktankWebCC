@@ -479,3 +479,74 @@ export function movePaneInLayout(
   return res.inserted ? res.node : insertPaneInLayout(withoutSource, targetPaneId, sourcePaneId, placement === 'bottom' ? 'down' : 'right');
 }
 
+export type PaneEdgeDirection = 'left' | 'right' | 'top' | 'bottom';
+
+/** Insert a new pane relative to `anchorPaneId` on any of the 4 sides (`left` | `right` | `top` | `bottom`). */
+export function insertPaneRelative(
+  root: PaneGroupNode,
+  anchorPaneId: string,
+  newPaneId: string,
+  dir: PaneEdgeDirection,
+): PaneGroupNode {
+  const res = insertRelativeRecursive(root, anchorPaneId, newPaneId, dir);
+  if (res.inserted) return res.node;
+  return insertPaneAtEdge(root, newPaneId, dir);
+}
+
+/** Insert a new pane at the outer edge of the root layout (`left` | `right` | `top` | `bottom`). */
+export function insertPaneAtEdge(
+  root: PaneGroupNode,
+  newPaneId: string,
+  dir: PaneEdgeDirection,
+): PaneGroupNode {
+  const desiredOrientation: SplitOrientation =
+    dir === 'top' || dir === 'bottom' ? 'vertical' : 'horizontal';
+  const before = dir === 'left' || dir === 'top';
+  const newLeaf: PaneLeafNode = { type: 'pane', paneId: newPaneId, ratio: 100 / (root.children.length + 1) };
+
+  if (root.orientation === desiredOrientation) {
+    const nextChildren = before ? [newLeaf, ...root.children] : [...root.children, newLeaf];
+    return {
+      ...root,
+      children: normalizeChildrenRatios(nextChildren),
+    };
+  }
+
+  const wrappedOld: PaneGroupNode = {
+    ...root,
+    id: nextGroupId(),
+    ratio: 75,
+  };
+  const edgeLeaf: PaneLeafNode = { type: 'pane', paneId: newPaneId, ratio: 25 };
+  return {
+    type: 'group',
+    id: 'root',
+    orientation: desiredOrientation,
+    ratio: 100,
+    children: normalizeChildrenRatios(before ? [edgeLeaf, wrappedOld] : [wrappedOld, edgeLeaf]),
+  };
+}
+
+/** Equalize ratios of all groups matching the requested orientation (`horizontal` for width, `vertical` for height). */
+export function equalizePaneLayout(
+  root: PaneGroupNode,
+  orientation: SplitOrientation,
+): PaneGroupNode {
+  function walk(group: PaneGroupNode): PaneGroupNode {
+    const mapped = group.children.map((child) => (child.type === 'group' ? walk(child) : child));
+    if (group.orientation === orientation && mapped.length > 0) {
+      const equal = 100 / mapped.length;
+      return {
+        ...group,
+        children: normalizeChildrenRatios(mapped.map((c) => ({ ...c, ratio: equal }))),
+      };
+    }
+    return {
+      ...group,
+      children: mapped,
+    };
+  }
+  return walk(root);
+}
+
+

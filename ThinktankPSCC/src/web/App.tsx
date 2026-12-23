@@ -10,12 +10,7 @@ import {
   ThinktankPanelView,
   WorkingSettingPanelView,
 } from './components/SidePanels.tsx';
-
-function vaultDisplayName(root?: string | null): string {
-  if (!root) return '未選択';
-  const parts = root.replace(/\\/g, '/').split('/').filter(Boolean);
-  return parts[parts.length - 1] || root;
-}
+import { ToolBar } from './components/ToolBar.tsx';
 
 function computePaneDropZone(
   rect: DOMRect,
@@ -402,6 +397,7 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
                 bracketPairColorizationVisible={snap.bracketPairColorizationVisible}
                 highlighterText={snap.highlighterText}
                 highlighterOptions={snap.highlighterOptions}
+                styleVersion={snap.styleVersion}
                 caretPos={pane.caretPos}
                 selectionEnd={pane.selectionEnd}
                 onChange={(nextBody) => controller.editPaneThink(pane.id, { body: nextBody })}
@@ -866,7 +862,18 @@ export function App({ controller }: { controller: PsccController }) {
   const isThinkMode = snap.panelDisplayMode === 'Think';
 
   return (
-    <div ref={shellRef} className="pscc-shell" data-display-mode={snap.panelDisplayMode}>
+    <div
+      ref={shellRef}
+      className="pscc-shell"
+      data-display-mode={snap.panelDisplayMode}
+      onMouseDown={(e) => {
+        const label = e.button === 0 ? 'Left' : e.button === 1 ? 'Middle' : e.button === 2 ? 'Right' : `Btn${e.button}`;
+        controller.recordMouseTelemetry(label);
+      }}
+    >
+      {snap.dynamicThemeCss && (
+        <style data-pscc-theme-styles="true">{snap.dynamicThemeCss}</style>
+      )}
       {showVaultPrompt && (
         <div className="pscc-vault-prompt" role="dialog" aria-label="メモリVault切替">
           <span>メモリVault名:</span>
@@ -981,123 +988,14 @@ export function App({ controller }: { controller: PsccController }) {
         </div>
       )}
 
-      {/* ── Bottom ToolBar / StatusBar (28px, always visible) ── */}
-      <footer
-        className={`pscc-statusbar${snap.focus.panel === 'ToolBar' ? ' focused' : ''}`}
-        data-key-panel="ToolBar"
-        data-key-subpanel={snap.toolBarMode}
-        tabIndex={-1}
-        onMouseDown={() =>
-          controller.setFocus({ panel: 'ToolBar', subPanel: snap.toolBarMode, uiComponent: 'None' })
-        }
-      >
-        <div className="pscc-statusbar-left">
-          <div className="pscc-mode-pills" role="group" aria-label="パネル表示モード切替">
-            <button
-              type="button"
-              className={`pscc-btn mini ${isThinkMode ? 'active' : ''}`}
-              title="Thinkモード（4パネル全表示）"
-              onClick={(e) => {
-                e.stopPropagation();
-                controller.executeExpression('set Application.PanelDisplay.Mode Think');
-              }}
-            >
-              Think
-            </button>
-            <button
-              type="button"
-              className={`pscc-btn mini ${!isThinkMode ? 'active' : ''}`}
-              title="Editモード（Seeds/Harvest非表示）"
-              onClick={(e) => {
-                e.stopPropagation();
-                controller.executeExpression('set Application.PanelDisplay.Mode Edit');
-              }}
-            >
-              Edit
-            </button>
-          </div>
-
-          <button
-            type="button"
-            className="pscc-vault-chip"
-            title={`Vault: ${snap.vault?.root ?? '未選択'}（クリックで切替）`}
-            onClick={(e) => {
-              e.stopPropagation();
-              void handleOpenVaultClick();
-            }}
-          >
-            Vault: {vaultDisplayName(snap.vault?.root)}
-          </button>
-        </div>
-
-        <div className="pscc-statusbar-center">
-          <span>
-            Focus: <strong>{snap.focus.panel}</strong> / {snap.focus.subPanel} / {snap.focus.uiComponent}
-          </span>
-          <span className={`pscc-badge ${snap.exMode !== 'None' ? 'exmode' : ''}`}>
-            ExMode: {snap.exMode}
-            {snap.exMode !== 'None'
-              ? snap.exModeModKey
-                ? ' (修飾キー解除で終了)'
-                : ' (Escで解除)'
-              : ''}
-          </span>
-          <button
-            type="button"
-            className={`pscc-btn mini ${snap.exMode === 'ExApp' ? 'active' : ''}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              controller.executeExpression(
-                snap.exMode === 'ExApp'
-                  ? 'set Application.Status.ExMode None'
-                  : 'set Application.Status.ExMode ExApp',
-              );
-            }}
-          >
-            ExApp
-          </button>
-          <button
-            type="button"
-            className={`pscc-btn mini ${snap.exMode === 'ExOpt' ? 'active' : ''}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              controller.executeExpression(
-                snap.exMode === 'ExOpt'
-                  ? 'set Application.Status.ExMode None'
-                  : 'set Application.Status.ExMode ExOpt',
-              );
-            }}
-          >
-            ExOpt
-          </button>
-          <span>
-            Panes: {snap.panes.length}/{snap.maxPanes}
-            {snap.focusedPane ? ` (#${snap.focusedPane.index} ${snap.focusedPane.kind})` : ''}
-          </span>
-          <span>History: {snap.fileHistoryPos}/{snap.fileHistoryMax}</span>
-          <span>
-            FocusMem(W): {String(snap.statusSnapshot['Working.FocusMemory.PaneTitle'] ?? 'None')}
-          </span>
-          <span>{snap.zoom}%</span>
-          <span>RemoteCopy: {String(snap.isRemoteCopy)}</span>
-          <span>Inbox: {snap.inboxPendingCount}</span>
-          <span>Sync: {snap.syncState}</span>
-          <span>Host: {snap.hostKind}</span>
-        </div>
-
-        <div className="pscc-statusbar-right">
-          <button
-            type="button"
-            className={`pscc-btn mini ${showBindingsDrawer ? 'active' : ''}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              setShowBindingsDrawer((v) => !v);
-            }}
-          >
-            キーバインド ({snap.implementedBindingsCount}/{snap.bindingsCount})
-          </button>
-        </div>
-      </footer>
+      {/* ── Bottom 7-Mode ToolBar (28px, always visible) ── */}
+      <ToolBar
+        snap={snap}
+        controller={controller}
+        showBindingsDrawer={showBindingsDrawer}
+        onToggleBindingsDrawer={() => setShowBindingsDrawer((v) => !v)}
+        onOpenVaultClick={() => void handleOpenVaultClick()}
+      />
 
       {showBindingsDrawer && (
         <aside className="pscc-drawer" aria-label="キーバインディング一覧">

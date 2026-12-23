@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { findHighlighterMatchesInText } from '../../app/editorTextOps.ts';
 import type { PsccController, PsccSnapshot, ThinkListItem } from '../../app/psccController.ts';
 import {
   ALL_CONTENT_TYPES,
@@ -11,6 +12,7 @@ import {
   type ThinkDropField,
   type ThinkListPanelId,
 } from '../../app/thinkListUtils.ts';
+import { HighlightedText } from './HighlightedText.tsx';
 
 const TYPE_META: Readonly<Record<string, { short: string; label: string }>> = {
   memo: { short: 'M', label: 'メモ' },
@@ -569,6 +571,11 @@ export function ThinkListPanel({
               placeholder="コンテンツで絞り込み..."
               value={listState.contentText}
               onChange={(e) => controller.setListFilterText(panel, 'ContentText', e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  controller.commitContentSearchKeyword(listState.contentText);
+                }
+              }}
             />
             <button
               type="button"
@@ -614,7 +621,7 @@ export function ThinkListPanel({
         )}
       </div>
 
-      {/* ── ThoughtsList (Checks, Type badges, Color coding, Project Tree, Drag source) ── */}
+      {/* ── ThoughtsList (Checks, Type badges, Color coding, Highlighter, Project Tree, Drag source) ── */}
       <ul className="pscc-list" role="listbox" aria-label={`${panel} Think一覧`} tabIndex={-1}>
         {listState.filteredThinks.map((item, idx) => {
           const treeRow = listState.treeRows?.[idx] ?? null;
@@ -623,11 +630,22 @@ export function ThinkListPanel({
           const isCursor = listState.cursorPosId === item.thinkid;
           const isChecked = checkedSet.has(item.thinkid);
           const isSeedsIncluded = seedsIncludedSet.has(item.thinkid);
+          const isSeedsRefOnly =
+            panel === 'Seeds' &&
+            listState.projectReferenceIds.includes(item.thinkid) &&
+            !listState.projectTargetIds.includes(item.thinkid);
           const isLoadedProject =
             snap.panelLists.Seeds.projectId === item.thinkid ||
             snap.panelLists.Thinktank.projectId === item.thinkid;
           const meta = TYPE_META[item.category] ?? { short: '?', label: item.category };
           const metaLine = renderRowMetaColumns(item);
+          const hasHlMatch =
+            snap.highlighterText.trim().length > 0 &&
+            findHighlighterMatchesInText(
+              `${item.title} ${metaLine}`,
+              snap.highlighterText,
+              snap.highlighterOptions,
+            ).length > 0;
 
           const rowClasses = [
             'pscc-list-item',
@@ -637,6 +655,7 @@ export function ThinkListPanel({
             isOpenInFocused ? 'working-focused' : '',
             isSeedsIncluded ? 'seeds-included' : '',
             isLoadedProject ? 'loaded-project' : '',
+            hasHlMatch ? 'has-hl-match' : '',
           ]
             .filter(Boolean)
             .join(' ');
@@ -650,6 +669,7 @@ export function ThinkListPanel({
               draggable
               data-think-id={item.thinkid}
               data-think-category={item.category}
+              data-hl-match={hasHlMatch ? 'true' : undefined}
               style={treeRow ? { paddingLeft: 8 + treeRow.depth * 14 } : undefined}
               onDragStart={(e) => {
                 e.dataTransfer.effectAllowed = 'copyLink';
@@ -699,9 +719,31 @@ export function ThinkListPanel({
                 {meta.short}
               </span>
 
+              {isSeedsRefOnly && (
+                <span className="pscc-ref-tag" title="他Bundle所有のため #参照 として含まれます">
+                  参
+                </span>
+              )}
+
               <div className="pscc-list-item-main">
-                {showTitleCol && <div className="pscc-list-title">{item.title}</div>}
-                {metaLine && <div className="pscc-list-meta">{metaLine}</div>}
+                {showTitleCol && (
+                  <div className="pscc-list-title">
+                    <HighlightedText
+                      text={item.title}
+                      highlighterText={snap.highlighterText}
+                      highlighterOptions={snap.highlighterOptions}
+                    />
+                  </div>
+                )}
+                {metaLine && (
+                  <div className="pscc-list-meta">
+                    <HighlightedText
+                      text={metaLine}
+                      highlighterText={snap.highlighterText}
+                      highlighterOptions={snap.highlighterOptions}
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="pscc-list-item-btns">

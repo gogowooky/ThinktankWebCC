@@ -586,7 +586,7 @@ export interface HighlighterOptions {
 }
 
 export function splitHighlighterGroups(highlightText: string): string[] {
-  return highlightText.split(',').slice(0, 5);
+  return highlightText.split(',').slice(0, 6);
 }
 
 export function splitHighlighterWords(groupStr: string): string[] {
@@ -677,6 +677,43 @@ export function findHighlighterMatchesInText(
 
   matches.sort((a, b) => a.start - b.start || a.groupIndex - b.groupIndex);
   return matches;
+}
+
+export interface HighlightedTextSegment {
+  readonly text: string;
+  /** 0-based highlighter group index when matched; undefined for plain text. */
+  readonly groupIndex?: number;
+}
+
+/**
+ * Split a string into plain and highlighted segments (earlier group takes precedence on overlap).
+ * Shared by ThinkListPanel rows and unit tests.
+ */
+export function splitTextByHighlighterMatches(
+  text: string,
+  highlightText: string,
+  options: HighlighterOptions = {},
+): HighlightedTextSegment[] {
+  if (!text || !highlightText.trim()) {
+    return text ? [{ text }] : [];
+  }
+  const matches = findHighlighterMatchesInText(text, highlightText, options);
+  if (matches.length === 0) return [{ text }];
+
+  const segments: HighlightedTextSegment[] = [];
+  let cursor = 0;
+  for (const m of matches) {
+    if (m.start < cursor) continue;
+    if (m.start > cursor) {
+      segments.push({ text: text.slice(cursor, m.start) });
+    }
+    segments.push({ text: text.slice(m.start, m.end), groupIndex: m.groupIndex });
+    cursor = m.end;
+  }
+  if (cursor < text.length) {
+    segments.push({ text: text.slice(cursor) });
+  }
+  return segments;
 }
 
 export function pickHighlighterMatchOffset(

@@ -7,6 +7,7 @@ import {
 import type { PsccController, PsccSnapshot } from '../../app/psccController.ts';
 import { THINK_DRAG_MIME } from '../../app/thinkListUtils.ts';
 import { AbstractProjectView } from './AbstractProjectView.tsx';
+import { AiPanelShell } from './AiPanelShell.tsx';
 import {
   IconAiChat,
   IconAiView,
@@ -25,7 +26,9 @@ import {
   VerticalTabBar,
   type VerticalTabItem,
 } from './PanelChrome.tsx';
+import { SeedsSettingsView } from './SeedsSettingsView.tsx';
 import { ThinkListPanel } from './ThinkListPanel.tsx';
+import { WorkingPaneSettings, WorkingTextEditorSettings } from './WorkingSettingsView.tsx';
 
 const THINKTANK_TABS: readonly VerticalTabItem[] = [
   { mode: 'Filter', label: 'Think一覧', id: 'ThinktankThinkList', icon: <IconList /> },
@@ -280,14 +283,12 @@ export function ThinktankPanelView({
           )}
 
           {(state.mode === 'Aiview' || state.mode === 'Aichat') && (
-            <div className="pscc-stage-shell" tabIndex={-1} data-focus-primary="true">
-              <div className="pscc-stage-shell-title">
-                {state.mode === 'Aiview'
-                  ? 'Thinktank AIView（現状要約）'
-                  : 'Thinktank AIChat（要約・単発相談）'}
-              </div>
-              <p className="pscc-stage-note">段階Dで要約＋単発相談（CLI連携）を接続予定です。</p>
-            </div>
+            <AiPanelShell
+              panel="Thinktank"
+              mode={state.mode === 'Aichat' ? 'Aichat' : 'Aiview'}
+              snap={snap}
+              controller={controller}
+            />
           )}
         </aside>
       </PanelArea>
@@ -333,6 +334,12 @@ export function SeedsPanelView({
     controller.executeExpression(isOpen ? 'FocusedPanel.Area.StepClose' : 'FocusedPanel.Area.StepOpen');
   };
 
+  const handleSeedsDragOverCapture = (e: React.DragEvent) => {
+    if ((e.target as Element | null)?.closest('[data-think-drop-field]')) {
+      if (dropActive) setDropActive(false);
+    }
+  };
+
   const handleSeedsDragOver = (e: React.DragEvent) => {
     if (!e.dataTransfer.types.includes(THINK_DRAG_MIME)) return;
     e.preventDefault();
@@ -351,14 +358,19 @@ export function SeedsPanelView({
     setDropActive(false);
     if (!thinkid) return;
     e.preventDefault();
-    void controller.dropThinkOnProjectPanel('Seeds', thinkid);
+    void controller.dropThinkOnProjectPanel('Seeds', thinkid, {
+      forceSection: e.shiftKey ? 'reference' : 'auto',
+    });
   };
+
+  const bundleBottomLabel = snap.panelLists.Seeds.projectDoc?.title || 'Seeds';
 
   return (
     <div
       className={`pscc-app-panel pscc-app-panel--seeds${isFocused ? ' focused' : ''}${dropActive ? ' drop-target-active' : ''}`}
       data-key-panel="Seeds"
       data-key-subpanel={state.isOpen ? focusTarget.subPanel : 'None'}
+      onDragOverCapture={handleSeedsDragOverCapture}
       onDragOver={handleSeedsDragOver}
       onDragLeave={handleSeedsDragLeave}
       onDrop={handleSeedsDrop}
@@ -372,7 +384,7 @@ export function SeedsPanelView({
         onToggle={() => controller.togglePanelArea('Seeds')}
         onStepToggle={handleStepToggle}
         onSelectMode={(mode) => controller.selectPanelMode('Seeds', mode)}
-        bottomLabel="Seeds"
+        bottomLabel={bundleBottomLabel}
         isFocused={isFocused}
       />
       <PanelArea panelId="seeds" isOpen={state.isOpen} width={width} isDragging={isDraggingPanel}>
@@ -404,17 +416,17 @@ export function SeedsPanelView({
             />
           )}
 
-          {state.mode !== 'Filter' && state.mode !== 'Project' && (
-            <div className="pscc-stage-shell" tabIndex={-1} data-focus-primary="true">
-              <div className="pscc-stage-shell-title">
-                Seeds ({SEEDS_TABS.find((t) => t.mode === state.mode)?.label ?? state.mode})
-              </div>
-              <p className="pscc-stage-note">
-                {state.mode === 'Settings'
-                  ? 'Bundleプロファイル設定は段階Cで接続予定です。'
-                  : '要約＋単発相談は段階Dで接続予定です。'}
-              </p>
-            </div>
+          {state.mode === 'Settings' && (
+            <SeedsSettingsView snap={snap} controller={controller} />
+          )}
+
+          {(state.mode === 'Aiview' || state.mode === 'Aichat') && (
+            <AiPanelShell
+              panel="Seeds"
+              mode={state.mode === 'Aichat' ? 'Aichat' : 'Aiview'}
+              snap={snap}
+              controller={controller}
+            />
           )}
         </aside>
       </PanelArea>
@@ -491,176 +503,37 @@ export function WorkingSettingPanelView({
           </div>
 
           {state.mode === 'Panes' && (
-            <div className="pscc-settings-body" tabIndex={-1}>
-              <section className="pscc-settings-section">
-                <div className="pscc-settings-heading">ペイン追加・分割 ({snap.panes.length}/{snap.maxPanes})</div>
-                <div className="pscc-settings-grid">
-                  <button
-                    type="button"
-                    data-focus-primary="true"
-                    className="pscc-btn"
-                    title="右に編集ペインを追加 (WorkingPanel.Pane.Add kind=editor dir=right)"
-                    onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=editor dir=right')}
-                  >
-                    ＋編集
-                  </button>
-                  <button
-                    type="button"
-                    className="pscc-btn"
-                    title="右に参照ペインを追加 (WorkingPanel.Pane.Add kind=reference dir=right)"
-                    onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=reference dir=right')}
-                  >
-                    ＋参照
-                  </button>
-                  <button
-                    type="button"
-                    className="pscc-btn"
-                    title="右にHTMLペインを追加 (WorkingPanel.Pane.Add kind=html dir=right)"
-                    onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=html dir=right')}
-                  >
-                    ＋HTML
-                  </button>
-                  <button
-                    type="button"
-                    className="pscc-btn"
-                    title="フォーカス中ペインの下に縦分割追加 (dir=down)"
-                    onClick={() => {
-                      const defaultKind = controller.store.getString('Vault.DefaultPane.Kind');
-                      controller.executeExpression(`WorkingPanel.Pane.Add kind=${defaultKind} dir=down`);
-                    }}
-                  >
-                    ＋下分割
-                  </button>
-                </div>
-                <div className="pscc-settings-row">
-                  <button
-                    type="button"
-                    className="pscc-btn primary"
-                    disabled={!snap.vault || snap.vault.isReadOnly}
-                    onClick={() => controller.executeExpression('WorkingPanel.Pane.HistoryAct action=addNew')}
-                  >
-                    ＋ 新規Think
-                  </button>
-                  <button
-                    type="button"
-                    className="pscc-btn danger"
-                    disabled={snap.panes.length <= 1}
-                    title="フォーカス中ペインを閉じる (WorkingPanel.Pane.Close)"
-                    onClick={() => controller.executeExpression('WorkingPanel.Pane.Close')}
-                  >
-                    ペイン閉じる
-                  </button>
-                </div>
-              </section>
-            </div>
+            <WorkingPaneSettings snap={snap} controller={controller} />
           )}
 
           {state.mode === 'Texteditor' && (
-            <div className="pscc-settings-body" tabIndex={-1}>
-              <section className="pscc-settings-section">
-                <div className="pscc-settings-heading">表示オプション (Alt+O)</div>
-                <div className="pscc-settings-grid">
-                  <button
-                    type="button"
-                    data-focus-primary="true"
-                    className={`pscc-btn ${snap.lineNumbersVisible ? 'active' : ''}`}
-                    onClick={() => controller.executeExpression('toggle TextEditor.LineNumbers.IsVisible')}
-                  >
-                    行番号
-                  </button>
-                  <button
-                    type="button"
-                    className={`pscc-btn ${snap.wordWrapVisible ? 'active' : ''}`}
-                    onClick={() => controller.executeExpression('toggle TextEditor.WordWrap.IsVisible')}
-                  >
-                    折り返し
-                  </button>
-                  <button
-                    type="button"
-                    className={`pscc-btn ${snap.minimapVisible ? 'active' : ''}`}
-                    onClick={() => controller.executeExpression('toggle TextEditor.Minimap.IsVisible')}
-                  >
-                    ミニマップ
-                  </button>
-                  <button
-                    type="button"
-                    className={`pscc-btn ${snap.fullWidthSpaceVisible ? 'active' : ''}`}
-                    onClick={() => controller.executeExpression('toggle TextEditor.FullWidthSpace.IsVisible')}
-                  >
-                    全角スペース
-                  </button>
-                  <button
-                    type="button"
-                    className={`pscc-btn ${snap.unicodeHighlightVisible ? 'active' : ''}`}
-                    onClick={() => controller.executeExpression('toggle TextEditor.UnicodeHighlight.IsVisible')}
-                  >
-                    Unicode強調
-                  </button>
-                  <button
-                    type="button"
-                    className={`pscc-btn ${snap.bracketPairColorizationVisible ? 'active' : ''}`}
-                    onClick={() => controller.executeExpression('toggle TextEditor.BracketPairColorization.IsVisible')}
-                  >
-                    括弧色分け
-                  </button>
-                </div>
-              </section>
-
-              <section className="pscc-settings-section">
-                <div className="pscc-settings-heading">表示倍率</div>
-                <div className="pscc-settings-row">
-                  <button
-                    type="button"
-                    className="pscc-btn"
-                    onClick={() => controller.executeExpression('step Application.Display.Zoom -10')}
-                  >
-                    A-
-                  </button>
-                  <span className="pscc-zoom-val">{snap.zoom}%</span>
-                  <button
-                    type="button"
-                    className="pscc-btn"
-                    onClick={() => controller.executeExpression('step Application.Display.Zoom +10')}
-                  >
-                    A+
-                  </button>
-                </div>
-              </section>
-
-              <section className="pscc-settings-section">
-                <div className="pscc-settings-heading">ハイライター語句 (Alt+W/S)</div>
-                <input
-                  className="pscc-input"
-                  style={{ width: '100%' }}
-                  placeholder="空白区切り語 / カンマ区切りグループ..."
-                  value={snap.highlighterText}
-                  onChange={(e) =>
-                    controller.executeExpression(
-                      `set ToolBar.HighlighterMode.Text ${JSON.stringify(e.target.value)}`,
-                    )
-                  }
-                />
-              </section>
-
-              <section className="pscc-settings-section">
-                <div className="pscc-settings-heading">Monaco Editor（段階B）</div>
-                <div className="pscc-stage-note">
-                  見出し操作 (Ctrl+I / Alt+P/N)・折り畳み (Alt+←/→ / Alt+Shift+!〜$)・検索置換 (Shift+Ctrl+F/H) が Action 経由で動作します。音声入力は Windows 標準 (Win+H) 前提です。
-                </div>
-              </section>
-            </div>
+            <WorkingTextEditorSettings snap={snap} controller={controller} />
           )}
 
-          {state.mode !== 'Panes' && state.mode !== 'Texteditor' && (
-            <div className="pscc-stage-shell" tabIndex={-1} data-focus-primary="true">
-              <div className="pscc-stage-shell-title">
-                {WORKING_SETTING_TABS.find((t) => t.mode === state.mode)?.label ?? state.mode}
+          {(state.mode === 'Aiview' || state.mode === 'Aichat') && (
+            <AiPanelShell
+              panel="WorkingSetting"
+              mode={state.mode === 'Aichat' ? 'Aichat' : 'Aiview'}
+              snap={snap}
+              controller={controller}
+            />
+          )}
+
+          {state.mode !== 'Panes' &&
+            state.mode !== 'Texteditor' &&
+            state.mode !== 'Aiview' &&
+            state.mode !== 'Aichat' && (
+              <div className="pscc-stage-shell" tabIndex={-1} data-focus-primary="true">
+                <div className="pscc-stage-shell-title">
+                  {WORKING_SETTING_TABS.find((t) => t.mode === state.mode)?.label ?? state.mode}
+                </div>
+                <p className="pscc-stage-note">
+                  {state.mode === 'Datagrid' || state.mode === 'Chatsetting' || state.mode === 'Skillsetting'
+                    ? '段階Dで DataGrid / AIChat / Skill 機能とあわせて接続予定です。'
+                    : '詳細設定は段階D〜Eで順次接続します。'}
+                </p>
               </div>
-              <p className="pscc-stage-note">
-                段階Aの器（縦タブ＋開閉＋フォーカス）を配置済みです。中身は段階B〜Eで順次接続します。
-              </p>
-            </div>
-          )}
+            )}
         </aside>
       </PanelArea>
       {state.isOpen && (
@@ -732,28 +605,12 @@ export function HarvestPanelView({
             </span>
           </div>
 
-          <div className="pscc-menu-ribbon" role="toolbar" aria-label="Harvestリボン">
-            <button
-              type="button"
-              className={`pscc-btn mini${state.openWidth === 'foredit' ? ' active' : ''}`}
-              title="パネル幅プリセット切替 (Shift+Q)"
-              onClick={() => {
-                handleFocusArea();
-                controller.executeExpression('FocusedPanel.Area.Toggle position=forEdit');
-              }}
-            >
-              幅30%
-            </button>
-          </div>
-
-          <div className="pscc-stage-shell" tabIndex={-1} data-focus-primary="true">
-            <div className="pscc-stage-shell-title">
-              {state.mode === 'Aichat' ? 'Harvest AIChat（要約・単発相談）' : 'Harvest AIView（実績要約）'}
-            </div>
-            <p className="pscc-stage-note">
-              Thinkモードで表示される成果・振り返りパネル（左右反転レイアウト）です。段階Dで要約＋単発相談を接続します。
-            </p>
-          </div>
+          <AiPanelShell
+            panel="Harvest"
+            mode={state.mode === 'Aichat' ? 'Aichat' : 'Aiview'}
+            snap={snap}
+            controller={controller}
+          />
         </aside>
       </PanelArea>
       <VerticalTabBar
