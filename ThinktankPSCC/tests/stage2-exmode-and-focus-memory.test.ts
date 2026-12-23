@@ -124,8 +124,8 @@ describe('Stage 2 Editor-centric KeyBindings, ExMode (ExApp / ExOpt), and FocusM
     ctrl.handleKeyInput({ key: 'y', ctrlKey: true }); // Redo -> back to 'secon line'
     expect(ctrl.getSnapshot().panes[0].doc?.body).toBe('hello world\nsecon line');
 
-    // Unimplemented binding reports honestly (e.g. Alt+W highlighter move)
-    const unimpl = ctrl.handleKeyInput({ key: 'w', altKey: true });
+    // Unimplemented binding reports honestly (e.g. Alt+T date edit insert, Stage C+)
+    const unimpl = ctrl.handleKeyInput({ key: 't', altKey: true });
     expect(unimpl.handled).toBe(true);
     expect(unimpl.unimplemented).toBe(true);
     expect(ctrl.getSnapshot().lastNotice?.kind).toBe('unimplemented');
@@ -135,7 +135,7 @@ describe('Stage 2 Editor-centric KeyBindings, ExMode (ExApp / ExOpt), and FocusM
     const aichatMove = entries.find((e) => e.binding.expression.raw === 'FocusedPanel.List.Move list=aichat dir=next');
     expect(aichatMove?.status).toBe('unimplemented');
     const highlighterMove = entries.find((e) => e.binding.expression.raw === 'TextEditor.Cursor.Move unit=highlighter dir=prev');
-    expect(highlighterMove?.status).toBe('unimplemented');
+    expect(highlighterMove?.status).toBe('implemented');
     const lineMove = entries.find((e) => e.binding.expression.raw === 'TextEditor.Cursor.Move unit=line dir=next');
     expect(lineMove?.status).toBe('implemented');
 

@@ -5,6 +5,14 @@ import { generateCatalogMarkdown } from '../catalog/generator.ts';
 import { createDefaultRegistry } from '../definitions/index.ts';
 import { createDefaultHandlerRegistry } from '../handlers/index.ts';
 import { migrateLegacyShortcutTable } from '../keybindings/migrator.ts';
+import { parseKeyBindingsTable } from '../keybindings/parser.ts';
+
+const PSCC_ADDITIONAL_KEYBINDING_LINES = [
+  '*, *, *, Alt+1, toggle ThinktankPanel.Area.IsOpen, Thinktankパネル開閉（閉じたパネル再オープン）',
+  '*, *, *, Alt+2, toggle SeedsPanel.Area.IsOpen, Seedsパネル開閉（閉じたパネル再オープン）',
+  '*, *, *, Alt+3, toggle WorkingSettingPanel.Area.IsOpen, Working設定パネル開閉（閉じたパネル再オープン）',
+  '*, *, *, Alt+4, toggle HarvestPanel.Area.IsOpen, Harvestパネル開閉（閉じたパネル再オープン）',
+];
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -27,14 +35,20 @@ const handlers = createDefaultHandlerRegistry(registry);
 const legacyText = fs.readFileSync(legacyShortcutPath, 'utf8');
 const migrated = migrateLegacyShortcutTable(legacyText, registry);
 
-const keyBindingsOut = path.join(docsDir, 'DefaultKeyBindings.md');
-fs.writeFileSync(keyBindingsOut, migrated.psccTableText, 'utf8');
+const combinedTableText = `${migrated.psccTableText.trimEnd()}\n${PSCC_ADDITIONAL_KEYBINDING_LINES.join('\n')}\n`;
+const parsedCombined = parseKeyBindingsTable(combinedTableText, registry);
+if (parsedCombined.errors.length > 0) {
+  throw new Error(`Invalid PSCC additional keybindings: ${parsedCombined.errors.map((e) => e.reason).join('; ')}`);
+}
 
-const catalogMd = generateCatalogMarkdown(registry, migrated.bindings, handlers);
+const keyBindingsOut = path.join(docsDir, 'DefaultKeyBindings.md');
+fs.writeFileSync(keyBindingsOut, combinedTableText, 'utf8');
+
+const catalogMd = generateCatalogMarkdown(registry, parsedCombined.bindings, handlers);
 const catalogOut = path.join(docsDir, 'ActionStatusCatalog.md');
 fs.writeFileSync(catalogOut, catalogMd, 'utf8');
 
-console.log(`Generated: ${keyBindingsOut} (${migrated.bindings.length} bindings, ${migrated.unconvertible.length} unconvertible)`);
+console.log(`Generated: ${keyBindingsOut} (${parsedCombined.bindings.length} bindings, ${migrated.unconvertible.length} unconvertible)`);
 console.log(`Generated: ${catalogOut} (${registry.listActions().length} actions, ${registry.listStatuses().length} statuses)`);
 if (migrated.unconvertible.length > 0) {
   console.log('Unconvertible rows:');

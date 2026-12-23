@@ -5,7 +5,7 @@
 ## サマリー
 
 - **Action 定義数**: 62件（キーバインディング有: 46件 / 無: 16件）
-- **Status 定義数**: 170件（writable: 131件 / persist: 124件 / キーバインディング有: 11件）
+- **Status 定義数**: 197件（writable: 158件 / persist: 137件 / キーバインディング有: 15件）
 
 ## Action 一覧
 
@@ -122,20 +122,47 @@
 | `ThinktankPanel.Filter.CursorPos` | Thinktank一覧カーソル行 | ThinktankパネルThink一覧のカーソル行番号（1始まり、0=なし） | number | >= 0 | `0` | false | false | app | 無 |
 | `ThinktankPanel.Area.OpenWidth` | Thinktankパネル幅モード | ThinktankパネルOpen時の幅プリセット | enum | init \| user \| foredit | `init` | true | true | pc | 無 |
 | `ThinktankPanel.Area.UserWidth` | Thinktankパネルユーザー幅 | Splitterドラッグで設定したThinktankパネルの幅（px） | number | 120..1200 | `280` | true | true | pc | 無 |
-| `ThinktankPanel.Area.IsOpen` | Thinktankパネル表示 | Thinktankパネルを開いているかどうか | boolean | true \| false | `true` | true | true | pc | 無 |
+| `ThinktankPanel.Area.IsOpen` | Thinktankパネル表示 | Thinktankパネルを開いているかどうか | boolean | true \| false | `true` | true | true | pc | 有 (Alt+1 (toggle)) |
 | `ThinktankPanel.Mode.Name` | Thinktankパネルモード | Thinktankパネルの表示モード | enum | Filter \| Chat \| Project \| Aiview \| Aichat \| Settings | `Filter` | true | true | app | 無 |
 | `ThinktankPanel.CurrentItem.ID` | Thinktank選択項目ID | Thinktankパネルで現在フォーカス中のThink ID | string | /^(\d{4}-\d{2}-\d{2}-\d{6})?$/ | `""` | false | false | app | 無 |
+| `ThinktankPanel.Project.ID` | ThinktankプロジェクトID | Thinktankパネルでロード中のプロジェクトThink ID（母集合切替に使用） | string | - | `none` | true | true | vault | 無 |
+| `ThinktankPanel.Filter.ContentTypes` | Thinktank一覧表示種別 | Thinktank一覧で表示するContentTypeのCSV | string | - | `memo,aiview,project,table,links,chat,html,skill` | true | true | pc | 無 |
+| `ThinktankPanel.Filter.Columns` | Thinktank一覧表示列設定 | Thinktank一覧の列表示と順序（JSON配列） | string | - | `[{"field":"Bundle","visible":false},{"field":"Name","visible":true},{"field":"ID","visible":true},{"field":"UpdatedAt","visible":true},{"field":"ContentType","visible":false},{"field":"Keywords","visible":false},{"field":"RelatedIDs","visible":false}]` | true | true | pc | 無 |
+| `ThinktankPanel.Filter.SortField` | Thinktank一覧ソート列 | Thinktank一覧のソート対象フィールド | enum | None \| Bundle \| Name \| ID \| UpdatedAt \| ContentType \| Keywords \| RelatedIDs | `UpdatedAt` | true | true | pc | 無 |
+| `ThinktankPanel.Filter.SortOrder` | Thinktank一覧ソート順 | Thinktank一覧のソート方向（asc / desc） | enum | asc \| desc | `desc` | true | true | pc | 無 |
+| `ThinktankPanel.Filter.VisibleFields` | Thinktankフィルター欄表示項目 | Thinktank一覧で表示するフィルター欄項目のCSV | string | - | `title,createdDate,updatedDate,content,type` | true | true | pc | 無 |
+| `ThinktankPanel.Filter.IsCheckedOnly` | Thinktank一覧チェック済みのみ表示 | Thinktank一覧でチェック済みThinkのみを表示するかどうか | boolean | true \| false | `false` | true | false | app | 無 |
+| `ThinktankPanel.Filter.TitleText` | Thinktankタイトル絞り込み | Thinktank一覧のタイトル・キーワード絞り込み文字列 | string | - | `""` | true | false | app | 無 |
+| `ThinktankPanel.Filter.ContentText` | Thinktank本文絞り込み | Thinktank一覧の本文全文検索クエリ | string | - | `""` | true | false | app | 無 |
+| `ThinktankPanel.Filter.CreatedDate` | Thinktank作成日基準 | Thinktank一覧の作成日フィルター基準日（YYYY-MM-DD） | string | - | `""` | true | false | app | 無 |
+| `ThinktankPanel.Filter.CreatedRange` | Thinktank作成日範囲 | Thinktank一覧の作成日フィルター範囲（+Nd/-Nd/+-Nd/@Nd等） | string | - | `""` | true | false | app | 無 |
+| `ThinktankPanel.Filter.UpdatedDate` | Thinktank更新日基準 | Thinktank一覧の更新日フィルター基準日（YYYY-MM-DD） | string | - | `""` | true | false | app | 無 |
+| `ThinktankPanel.Filter.UpdatedRange` | Thinktank更新日範囲 | Thinktank一覧の更新日フィルター範囲（+Nd/-Nd/+-Nd/@Nd等） | string | - | `""` | true | false | app | 無 |
+| `ThinktankPanel.Filter.TitleHistory` | Thinktankタイトルフィルター履歴 | Thinktank一覧のタイトル絞り込み履歴（JSON配列） | string | - | `[]` | true | true | pc | 無 |
 | `SeedsPanel.Filter.CursorPosID` | Seeds一覧カーソルID | SeedsパネルThink一覧のカーソル位置Think ID | string | - | `""` | false | false | app | 無 |
 | `SeedsPanel.Filter.CursorPos` | Seeds一覧カーソル行 | SeedsパネルThink一覧のカーソル行番号（1始まり、0=なし） | number | >= 0 | `0` | false | false | app | 無 |
 | `SeedsPanel.Area.OpenWidth` | Seedsパネル幅モード | SeedsパネルOpen時の幅プリセット | enum | init \| user \| foredit | `init` | true | true | pc | 無 |
 | `SeedsPanel.Area.UserWidth` | Seedsパネルユーザー幅 | Splitterドラッグで設定したSeedsパネルの幅（px） | number | 120..1200 | `280` | true | true | pc | 無 |
-| `SeedsPanel.Area.IsOpen` | Seedsパネル表示 | Seedsパネルを開いているかどうか | boolean | true \| false | `true` | true | true | pc | 無 |
+| `SeedsPanel.Area.IsOpen` | Seedsパネル表示 | Seedsパネルを開いているかどうか | boolean | true \| false | `true` | true | true | pc | 有 (Alt+2 (toggle)) |
 | `SeedsPanel.Mode.Name` | Seedsパネルモード | Seedsパネルの表示モード | enum | Filter \| Chat \| Project \| Aiview \| Aichat \| Settings | `Filter` | true | true | app | 無 |
 | `SeedsPanel.CurrentItem.ID` | Seeds選択項目ID | Seedsパネルで現在フォーカス中のThink ID | string | /^(\d{4}-\d{2}-\d{2}-\d{6})?$/ | `""` | false | false | app | 無 |
 | `SeedsPanel.Project.ID` | SeedsプロジェクトID | Seedsパネルで選択中のプロジェクトThink ID | string | - | `none` | true | true | vault | 無 |
+| `SeedsPanel.Filter.ContentTypes` | Seeds一覧表示種別 | Seeds一覧で表示するContentTypeのCSV | string | - | `memo,aiview,project,table,links,chat,html,skill` | true | true | pc | 無 |
+| `SeedsPanel.Filter.Columns` | Seeds一覧表示列設定 | Seeds一覧の列表示と順序（JSON配列） | string | - | `[{"field":"Bundle","visible":false},{"field":"Name","visible":true},{"field":"ID","visible":true},{"field":"UpdatedAt","visible":true},{"field":"ContentType","visible":false},{"field":"Keywords","visible":false},{"field":"RelatedIDs","visible":false}]` | true | true | pc | 無 |
+| `SeedsPanel.Filter.SortField` | Seeds一覧ソート列 | Seeds一覧のソート対象フィールド | enum | None \| Bundle \| Name \| ID \| UpdatedAt \| ContentType \| Keywords \| RelatedIDs | `UpdatedAt` | true | true | pc | 無 |
+| `SeedsPanel.Filter.SortOrder` | Seeds一覧ソート順 | Seeds一覧のソート方向（asc / desc） | enum | asc \| desc | `desc` | true | true | pc | 無 |
+| `SeedsPanel.Filter.VisibleFields` | Seedsフィルター欄表示項目 | Seeds一覧で表示するフィルター欄項目のCSV | string | - | `title,createdDate,updatedDate,content,type` | true | true | pc | 無 |
+| `SeedsPanel.Filter.IsCheckedOnly` | Seeds一覧チェック済みのみ表示 | Seeds一覧でチェック済みThinkのみを表示するかどうか | boolean | true \| false | `false` | true | false | app | 無 |
+| `SeedsPanel.Filter.TitleText` | Seedsタイトル絞り込み | Seeds一覧のタイトル・キーワード絞り込み文字列 | string | - | `""` | true | false | app | 無 |
+| `SeedsPanel.Filter.ContentText` | Seeds本文絞り込み | Seeds一覧の本文全文検索クエリ | string | - | `""` | true | false | app | 無 |
+| `SeedsPanel.Filter.CreatedDate` | Seeds作成日基準 | Seeds一覧の作成日フィルター基準日（YYYY-MM-DD） | string | - | `""` | true | false | app | 無 |
+| `SeedsPanel.Filter.CreatedRange` | Seeds作成日範囲 | Seeds一覧の作成日フィルター範囲（+Nd/-Nd/+-Nd/@Nd等） | string | - | `""` | true | false | app | 無 |
+| `SeedsPanel.Filter.UpdatedDate` | Seeds更新日基準 | Seeds一覧の更新日フィルター基準日（YYYY-MM-DD） | string | - | `""` | true | false | app | 無 |
+| `SeedsPanel.Filter.UpdatedRange` | Seeds更新日範囲 | Seeds一覧の更新日フィルター範囲（+Nd/-Nd/+-Nd/@Nd等） | string | - | `""` | true | false | app | 無 |
+| `SeedsPanel.Filter.TitleHistory` | Seedsタイトルフィルター履歴 | Seeds一覧のタイトル絞り込み履歴（JSON配列） | string | - | `[]` | true | true | pc | 無 |
 | `WorkingSettingPanel.Area.OpenWidth` | Working設定パネル幅モード | Working設定パネルOpen時の幅プリセット | enum | init \| user \| foredit | `init` | true | true | pc | 無 |
 | `WorkingSettingPanel.Area.UserWidth` | Working設定パネルユーザー幅 | Splitterドラッグで設定したWorking設定パネルの幅（px） | number | 120..1200 | `280` | true | true | pc | 無 |
-| `WorkingSettingPanel.Area.IsOpen` | Working設定パネル表示 | Working設定パネルを開いているかどうか | boolean | true \| false | `false` | true | true | pc | 無 |
+| `WorkingSettingPanel.Area.IsOpen` | Working設定パネル表示 | Working設定パネルを開いているかどうか | boolean | true \| false | `false` | true | true | pc | 有 (Alt+3 (toggle)) |
 | `WorkingSettingPanel.Mode.Name` | Working設定パネルモード | Working設定パネルの表示モード（カード・グラフは除外） | enum | Panes \| Texteditor \| Chatsetting \| Skillsetting \| Markdown \| Datagrid \| Html \| Aiview \| Aichat \| Chat \| Project | `Panes` | true | true | app | 無 |
 | `WorkingPanel.FocusedPane.Mode` | フォーカスペイン表示モード | フォーカス中ペインの表示モード（カード・グラフは除外、html含む） | enum | Working \| Texteditor \| Markdown \| Datagrid \| Html \| Chat | `Working` | true | false | app | 有 ([ExApp] M (cycle), [ExApp] Shift+M (cycle)) |
 | `WorkingPanel.FocusedPane.FileHistory` | フォーカスペイン履歴一覧 | フォーカス中ペインの読み込みファイル履歴（古い順・最大30件CSV） | string | - | `""` | false | false | app | 無 |
@@ -153,7 +180,7 @@
 | `WorkingPanel.Panes.MaxCount` | 最大ペイン数 | Workingパネルに同時表示できるペインの上限枚数（既定8、1〜16） | number | 1..16 | `8` | true | true | pc | 無 |
 | `HarvestPanel.Area.OpenWidth` | Harvestパネル幅モード | HarvestパネルOpen時の幅プリセット | enum | init \| user \| foredit | `init` | true | true | pc | 無 |
 | `HarvestPanel.Area.UserWidth` | Harvestパネルユーザー幅 | Splitterドラッグで設定したHarvestパネルの幅（px） | number | 120..1200 | `320` | true | true | pc | 無 |
-| `HarvestPanel.Area.IsOpen` | Harvestパネル表示 | Harvestパネルを開いているかどうか | boolean | true \| false | `true` | true | true | pc | 無 |
+| `HarvestPanel.Area.IsOpen` | Harvestパネル表示 | Harvestパネルを開いているかどうか | boolean | true \| false | `true` | true | true | pc | 有 (Alt+4 (toggle)) |
 | `HarvestPanel.Mode.Name` | Harvestパネルモード | Harvestパネルの表示モード | enum | Chat \| Project \| Aiview \| Aichat \| Settings | `Aiview` | true | true | app | 無 |
 | `TextEditor.Bullet.Marks` | 箇条書き行頭記号 | 箇条書きの行頭記号CSV（n番目がTextEditor.Bullet.StyleNに対応） | string | - | `・,-,*,■,●,=,↓,→,[✓]` | true | true | vault | 無 |
 | `TextEditor.Bullet.StyleNum` | 箇条書きスタイル登録数 | TextEditor.Bullet.Marksに登録されている記号数 | number | >= 0 | `9` | false | false | app | 無 |

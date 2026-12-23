@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { PaneGroupNode, PaneLayoutNode } from '../app/paneLayout.ts';
+import type { PaneDropPlacement, PaneGroupNode, PaneLayoutNode } from '../app/paneLayout.ts';
 import type { PsccController, PsccPaneInfo, PsccSnapshot } from '../app/psccController.ts';
+import { PANE_DRAG_MIME, THINK_DRAG_MIME } from '../app/thinkListUtils.ts';
+import { MarkdownViewer } from './components/MarkdownViewer.tsx';
+import { MonacoEditorView } from './components/MonacoEditorView.tsx';
 import {
   HarvestPanelView,
   SeedsPanelView,
@@ -14,65 +17,21 @@ function vaultDisplayName(root?: string | null): string {
   return parts[parts.length - 1] || root;
 }
 
-function MarkdownPreview({ text }: { text: string }) {
-  const blocks = useMemo(() => {
-    const lines = text.split(/\r?\n/);
-    const elements: React.ReactNode[] = [];
-    let codeLines: string[] | null = null;
-
-    lines.forEach((line, idx) => {
-      if (line.trimStart().startsWith('```')) {
-        if (codeLines === null) {
-          codeLines = [];
-        } else {
-          elements.push(
-            <pre key={`code-${idx}`}>
-              <code>{codeLines.join('\n')}</code>
-            </pre>,
-          );
-          codeLines = null;
-        }
-        return;
-      }
-      if (codeLines !== null) {
-        codeLines.push(line);
-        return;
-      }
-      if (line.startsWith('### ')) {
-        elements.push(<h3 key={idx}>{line.slice(4)}</h3>);
-      } else if (line.startsWith('## ')) {
-        elements.push(<h2 key={idx}>{line.slice(3)}</h2>);
-      } else if (line.startsWith('# ')) {
-        elements.push(<h1 key={idx}>{line.slice(2)}</h1>);
-      } else if (line.startsWith('- ') || line.startsWith('* ')) {
-        elements.push(
-          <div key={idx} style={{ paddingLeft: 12 }}>
-            • {line.slice(2)}
-          </div>,
-        );
-      } else if (line.trim() === '') {
-        elements.push(<div key={idx} style={{ height: 8 }} />);
-      } else {
-        elements.push(<div key={idx}>{line}</div>);
-      }
-    });
-
-    if (codeLines !== null) {
-      elements.push(
-        <pre key="code-unclosed">
-          <code>{(codeLines as string[]).join('\n')}</code>
-        </pre>,
-      );
-    }
-
-    return elements;
-  }, [text]);
-
-  return (
-    <div className="pscc-reference-body" tabIndex={-1} data-focus-primary="true">
-      {blocks}
-    </div>
-  );
+function computePaneDropZone(
+  rect: DOMRect,
+  clientX: number,
+  clientY: number,
+  isHeader: boolean,
+): PaneDropPlacement {
+  if (isHeader) return 'swap';
+  const rx = (clientX - rect.left) / Math.max(1, rect.width);
+  const ry = (clientY - rect.top) / Math.max(1, rect.height);
+  const edge = 0.24;
+  if (rx < edge) return 'left';
+  if (rx > 1 - edge) return 'right';
+  if (ry < edge) return 'top';
+  if (ry > 1 - edge) return 'bottom';
+  return 'swap';
 }
 
 interface PaneCardProps {
@@ -83,25 +42,13 @@ interface PaneCardProps {
 }
 
 function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps) {
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const paneRef = useRef<HTMLDivElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const [dropZone, setDropZone] = useState<{ kind: 'pane' | 'think'; zone: PaneDropPlacement; alt: boolean } | null>(
+    null,
+  );
   const isFocused = snap.focus.panel === 'Working' && snap.focus.subPanel === pane.id;
   const fontSize = Math.round((14 * snap.zoom) / 100);
-  const lineCount = pane.doc ? pane.doc.body.split(/\r?\n/).length : 0;
-
-  // Keep DOM textarea caret synced when cursor moves via keyboard shortcuts (Ctrl+N/P/A/E etc.)
-  useEffect(() => {
-    if (isFocused && pane.kind === 'editor' && textareaRef.current) {
-      const el = textareaRef.current;
-      if (el.selectionStart !== pane.caretPos || el.selectionEnd !== pane.selectionEnd) {
-        try {
-          el.setSelectionRange(pane.caretPos, pane.selectionEnd);
-        } catch {
-          // ignore if detached
-        }
-      }
-    }
-  }, [isFocused, pane.kind, pane.caretPos, pane.selectionEnd]);
 
   // Detect mouse clicks inside sandboxed HTML iframe via window blur + document.activeElement
   useEffect(() => {
@@ -124,19 +71,101 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
     controller.executeExpression(`set WorkingPanel.FocusedPane.Mode ${mode}`);
   };
 
+  const handlePaneDragOver = (e: React.DragEvent, isHeader = false) => {
+    const types = e.dataTransfer.types;
+    const isPaneDrag = types.includes(PANE_DRAG_MIME);
+    const isThinkDrag = types.includes(THINK_DRAG_MIME);
+    if (!isPaneDrag && !isThinkDrag) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = isPaneDrag ? 'move' : e.altKey ? 'link' : 'copy';
+    const rect = paneRef.current?.getBoundingClientRect();
+    const zone = rect ? computePaneDropZone(rect, e.clientX, e.clientY, isHeader) : 'swap';
+    setDropZone({ kind: isPaneDrag ? 'pane' : 'think', zone, alt: e.altKey });
+  };
+
+  const handlePaneDragLeave = (e: React.DragEvent) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setDropZone(null);
+    }
+  };
+
+  const handlePaneDrop = (e: React.DragEvent, isHeader = false) => {
+    const rect = paneRef.current?.getBoundingClientRect();
+    const zone = rect ? computePaneDropZone(rect, e.clientX, e.clientY, isHeader) : 'swap';
+    setDropZone(null);
+
+    const sourcePaneId = e.dataTransfer.getData(PANE_DRAG_MIME);
+    if (sourcePaneId) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (sourcePaneId !== pane.id) {
+        controller.movePane(sourcePaneId, pane.id, zone);
+      }
+      return;
+    }
+
+    const thinkId = e.dataTransfer.getData(THINK_DRAG_MIME);
+    if (thinkId) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.altKey && pane.kind === 'editor') {
+        controller.dropThinkOnPane(thinkId, pane.id, { mode: 'insert' });
+      } else {
+        const placement = zone === 'swap' ? 'replace' : zone;
+        controller.dropThinkOnPane(thinkId, pane.id, { mode: 'load', placement });
+      }
+    }
+  };
+
   return (
     <div
-      className={`pscc-pane ${isFocused ? 'focused' : ''}`}
+      ref={paneRef}
+      className={`pscc-pane ${isFocused ? 'focused' : ''}${dropZone ? ' drop-hover' : ''}`}
       data-key-panel="Working"
       data-key-subpanel={pane.id}
       data-pane-id={pane.id}
       data-pane-kind={pane.kind}
       onMouseDown={() => controller.focusPaneById(pane.id)}
+      onDragOver={(e) => handlePaneDragOver(e, false)}
+      onDragLeave={handlePaneDragLeave}
+      onDrop={(e) => handlePaneDrop(e, false)}
     >
-      <div className="pscc-panel-header pscc-pane-header">
+      {dropZone && (
+        <div
+          className={`pscc-drop-ghost zone-${dropZone.zone} kind-${dropZone.kind}`}
+          aria-hidden="true"
+        >
+          <span>
+            {dropZone.kind === 'pane'
+              ? dropZone.zone === 'swap'
+                ? 'ペイン入替'
+                : `ペイン移動 (${dropZone.zone})`
+              : dropZone.alt
+                ? '参照タグを挿入 (Alt)'
+                : dropZone.zone === 'swap'
+                  ? 'このペインに開く'
+                  : `分割して開く (${dropZone.zone})`}
+          </span>
+        </div>
+      )}
+
+      <div
+        className="pscc-panel-header pscc-pane-header"
+        onDragOver={(e) => handlePaneDragOver(e, true)}
+        onDrop={(e) => handlePaneDrop(e, true)}
+      >
         <div className="pscc-pane-title-group">
-          <span className={`pscc-pane-badge ${pane.kind}`}>
-            #{pane.index} {kindLabel}
+          <span
+            className={`pscc-pane-badge ${pane.kind} pscc-pane-drag-handle`}
+            draggable
+            title="ドラッグしてペインを移動・入替"
+            onDragStart={(e) => {
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData(PANE_DRAG_MIME, pane.id);
+              e.dataTransfer.setData('text/plain', pane.id);
+            }}
+          >
+            ⋮⋮ #{pane.index} {kindLabel}
           </span>
           <span className="pscc-pane-title" title={pane.title}>
             {pane.doc
@@ -332,7 +361,7 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
         )}
       </div>
 
-      {/* ── Editor Pane (Stage A Monaco container slot) ── */}
+      {/* ── Editor Pane (Stage B Monaco Editor) ── */}
       {pane.kind === 'editor' && (
         pane.doc ? (
           <>
@@ -358,39 +387,37 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
               data-pane-id={pane.id}
               style={{ fontSize }}
             >
-              {snap.lineNumbersVisible && (
-                <div className="pscc-gutter" style={{ fontSize }}>
-                  {Array.from({ length: Math.max(1, lineCount) }, (_, i) => (
-                    <div key={i}>{i + 1}</div>
-                  ))}
-                </div>
-              )}
-              <textarea
-                ref={textareaRef}
-                data-focus-primary="true"
-                className={`pscc-textarea ${snap.wordWrapVisible ? '' : 'nowrap'}`}
-                style={{ fontSize }}
+              <MonacoEditorView
+                bridgeId={pane.id}
+                controller={controller}
                 value={pane.doc.body}
+                language={pane.doc.category === 'html' ? 'html' : 'markdown'}
                 readOnly={snap.isRemoteCopy}
-                onChange={(e) => {
-                  controller.setPaneSelection(pane.id, e.target.selectionStart, e.target.selectionEnd);
-                  controller.editPaneThink(pane.id, { body: e.target.value });
-                }}
-                onSelect={(e) => {
-                  const el = e.currentTarget;
-                  controller.setPaneSelection(pane.id, el.selectionStart, el.selectionEnd);
-                }}
-                onKeyUp={(e) => {
-                  const el = e.currentTarget;
-                  controller.setPaneSelection(pane.id, el.selectionStart, el.selectionEnd);
-                }}
-                placeholder="Markdown 本文を入力..."
+                fontSize={fontSize}
+                lineNumbersVisible={snap.lineNumbersVisible}
+                wordWrapVisible={snap.wordWrapVisible}
+                minimapVisible={snap.minimapVisible}
+                fullWidthSpaceVisible={snap.fullWidthSpaceVisible}
+                unicodeHighlightVisible={snap.unicodeHighlightVisible}
+                bracketPairColorizationVisible={snap.bracketPairColorizationVisible}
+                highlighterText={snap.highlighterText}
+                highlighterOptions={snap.highlighterOptions}
+                caretPos={pane.caretPos}
+                selectionEnd={pane.selectionEnd}
+                onChange={(nextBody) => controller.editPaneThink(pane.id, { body: nextBody })}
+                onSelectionChange={(start, end) => controller.setPaneSelection(pane.id, start, end)}
+                onFocus={() => controller.focusPaneById(pane.id)}
+                onThinkDrop={(thinkid, altKey, insertOffset) =>
+                  controller.dropThinkOnPane(thinkid, pane.id, {
+                    mode: altKey ? 'insert' : 'load',
+                    placement: 'replace',
+                    insertOffset,
+                  })
+                }
+                onExternalUrlDrop={(url, altKey) =>
+                  controller.dropExternalLinkInPane(pane.id, url, { mode: altKey ? 'tag' : 'link' })
+                }
               />
-              {snap.minimapVisible && (
-                <div className="pscc-minimap" aria-label="ミニマップ">
-                  {pane.doc.body}
-                </div>
-              )}
             </div>
           </>
         ) : (
@@ -423,10 +450,15 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
         )
       )}
 
-      {/* ── Reference Pane (Read-Only) ── */}
+      {/* ── Reference Pane (Read-Only Marked + Collapsible Headings) ── */}
       {pane.kind === 'reference' && (
         pane.doc ? (
-          <MarkdownPreview text={pane.doc.body} />
+          <MarkdownViewer
+            text={pane.doc.body}
+            paneId={pane.id}
+            closedLines={pane.foldedLines}
+            controller={controller}
+          />
         ) : (
           <div className="pscc-empty pscc-empty-pane" tabIndex={-1} data-focus-primary="true">
             <p>
@@ -706,13 +738,19 @@ export function App({ controller }: { controller: PsccController }) {
       }
 
       const target = e.target as HTMLElement | null;
+      const exMode = controller.store.getString('Application.Status.ExMode');
+
+      // Allow Monaco's built-in Find/Replace widget to handle typing and Escape when outside ExMode
+      if (target?.closest('.find-widget') && exMode === 'None' && !(e.ctrlKey && e.shiftKey && ['f', 'h'].includes(e.key.toLowerCase()))) {
+        return;
+      }
+
       const isPlainInput =
         target &&
         (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') &&
         !e.ctrlKey &&
         !e.altKey &&
         !e.metaKey;
-      const exMode = controller.store.getString('Application.Status.ExMode');
 
       // Editor-centric rule: single keys inside inputs/textarea go directly to Editor when NOT in ExMode
       if (isPlainInput && exMode === 'None' && e.key !== 'Escape') {

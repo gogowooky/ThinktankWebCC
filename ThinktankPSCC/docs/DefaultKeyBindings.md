@@ -155,3 +155,7 @@ ToolBar, *, *, Alt+X, WorkingPanel.Pane.Refocus, ペインへ戻る
 *, *, TextEditor, [ExOpt] F, toggle TextEditor.FullWidthSpace.IsVisible, 全角スペース表示On/Off
 *, *, TextEditor, [ExOpt] U, toggle TextEditor.UnicodeHighlight.IsVisible, エラー文字強調On/Off
 *, *, TextEditor, [ExOpt] B, toggle TextEditor.BracketPairColorization.IsVisible, 括弧強調On/Off
+*, *, *, Alt+1, toggle ThinktankPanel.Area.IsOpen, Thinktankパネル開閉（閉じたパネル再オープン）
+*, *, *, Alt+2, toggle SeedsPanel.Area.IsOpen, Seedsパネル開閉（閉じたパネル再オープン）
+*, *, *, Alt+3, toggle WorkingSettingPanel.Area.IsOpen, Working設定パネル開閉（閉じたパネル再オープン）
+*, *, *, Alt+4, toggle HarvestPanel.Area.IsOpen, Harvestパネル開閉（閉じたパネル再オープン）

@@ -42,6 +42,7 @@ export interface SerializeMdInput {
   readonly relatedIds?: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
+  readonly isDeleted?: boolean;
   readonly body: string;
 }
 
@@ -211,6 +212,7 @@ export function serializeMdRecord(input: SerializeMdInput): string {
     `related_ids: ${formatYamlScalar(input.relatedIds ? input.relatedIds : null)}`,
     `created_at: ${formatYamlScalar(input.createdAt)}`,
     `updated_at: ${formatYamlScalar(input.updatedAt)}`,
+    ...(input.isDeleted ? ['is_deleted: true'] : []),
     '---',
   ];
   return `${lines.join('\n')}\n${input.body ?? ''}`;

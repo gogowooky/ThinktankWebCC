@@ -1,0 +1,547 @@
+import React, { useEffect, useRef } from 'react';
+import {
+  buildHighlighterGroupRegex,
+  lineColumnToOffset,
+  offsetToLineColumn,
+  parseMarksCsv,
+  splitHighlighterGroups,
+  splitHighlighterWords,
+  type HighlighterOptions,
+} from '../../app/editorTextOps.ts';
+import type { MonacoEditorBridge, PsccController } from '../../app/psccController.ts';
+import { THINK_DRAG_MIME } from '../../app/thinkListUtils.ts';
+
+type MonacoNamespace = typeof import('monaco-editor');
+type StandaloneEditor = import('monaco-editor').editor.IStandaloneCodeEditor;
+type DecorationsCollection = import('monaco-editor').editor.IEditorDecorationsCollection;
+type ModelDeltaDecoration = import('monaco-editor').editor.IModelDeltaDecoration;
+
+let monacoLoadPromise: Promise<MonacoNamespace> | null = null;
+
+async function loadMonacoOffline(): Promise<MonacoNamespace> {
+  if (monacoLoadPromise) return monacoLoadPromise;
+  monacoLoadPromise = import('./monacoClient.ts').then((mod) => mod.initMonacoOffline());
+  return monacoLoadPromise;
+}
+
+interface FoldingContributionLike {
+  foldingModel?: {
+    regions?: {
+      length: number;
+      getStartLineNumber(idx: number): number;
+      isCollapsed(idx: number): boolean;
+      toRegion(idx: number): unknown;
+    };
+    toggleCollapseState(regions: unknown[]): void;
+  };
+}
+
+interface FindControllerLike {
+  getState?: () => {
+    isRevealed: boolean;
+    isReplaceRevealed: boolean;
+    change: (opts: Record<string, unknown>, moveCursor: boolean) => void;
+  };
+  closeFindWidget?: () => void;
+}
+
+function applyFoldedLinesToMonaco(editor: StandaloneEditor, desiredFolded: ReadonlySet<number>): void {
+  const contrib = editor.getContribution('editor.contrib.folding') as unknown as FoldingContributionLike | null;
+  const foldingModel = contrib?.foldingModel;
+  const regions = foldingModel?.regions;
+  if (!foldingModel || !regions) return;
+  const toToggle: unknown[] = [];
+  for (let i = 0; i < regions.length; i++) {
+    const startLine = regions.getStartLineNumber(i);
+    const shouldCollapse = desiredFolded.has(startLine);
+    if (regions.isCollapsed(i) !== shouldCollapse) {
+      toToggle.push(regions.toRegion(i));
+    }
+  }
+  if (toToggle.length > 0) {
+    foldingModel.toggleCollapseState(toToggle);
+  }
+}
+
+function buildEditorDecorations(
+  monaco: MonacoNamespace,
+  model: import('monaco-editor').editor.ITextModel,
+  opts: {
+    showFullWidthSpace: boolean;
+    bulletMarks: readonly string[];
+    commentMarks: readonly string[];
+    highlighterText: string;
+    highlighterOptions: HighlighterOptions;
+  },
+): ModelDeltaDecoration[] {
+  const out: ModelDeltaDecoration[] = [];
+  const lineCount = model.getLineCount();
+
+  const commentCandidates = [...opts.commentMarks].sort((a, b) => b.length - a.length);
+  const bulletCandidates = [...opts.bulletMarks].sort((a, b) => b.length - a.length);
+
+  const hlMatchers = splitHighlighterGroups(opts.highlighterText)
+    .map((g, groupIndex) => {
+      const words = splitHighlighterWords(g);
+      const regex = buildHighlighterGroupRegex(words, opts.highlighterOptions);
+      return regex ? { regex, groupIndex } : null;
+    })
+    .filter((m): m is { regex: RegExp; groupIndex: number } => m !== null);
+
+  for (let line = 1; line <= lineCount; line++) {
+    const content = model.getLineContent(line);
+
+    const headingMatch = content.match(/^(\s{0,3})(#{1,6})\s/);
+    if (headingMatch) {
+      const level = headingMatch[2].length;
+      out.push({
+        range: new monaco.Range(line, 1, line, content.length + 1),
+        options: {
+          isWholeLine: true,
+          inlineClassName: `pscc-ed-h${level}`,
+          minimap: { color: '#56a8ff', position: monaco.editor.MinimapPosition.Inline },
+        },
+      });
+    } else {
+      const trimmed = content.replace(/^[ \t\u3000]*/, '');
+      const commentMark = commentCandidates.find(
+        (m) => trimmed.startsWith(`${m} `) || trimmed === m || trimmed.startsWith(`${m}\t`),
+      );
+      if (commentMark) {
+        const idx = opts.commentMarks.indexOf(commentMark) + 1;
+        out.push({
+          range: new monaco.Range(line, 1, line, content.length + 1),
+          options: { isWholeLine: true, inlineClassName: `pscc-ed-comment pscc-ed-comment-${Math.min(6, idx)}` },
+        });
+      } else {
+        const bulletMark = bulletCandidates.find((m) => trimmed.startsWith(`${m} `) || trimmed.startsWith(`${m}\t`));
+        if (bulletMark) {
+          out.push({
+            range: new monaco.Range(line, 1, line, content.length + 1),
+            options: { isWholeLine: true, inlineClassName: 'pscc-ed-bullet' },
+          });
+        }
+      }
+    }
+
+    if (opts.showFullWidthSpace) {
+      const fwsRe = /\u3000/g;
+      let m: RegExpExecArray | null;
+      while ((m = fwsRe.exec(content)) !== null) {
+        out.push({
+          range: new monaco.Range(line, m.index + 1, line, m.index + 2),
+          options: { inlineClassName: 'pscc-ed-fws' },
+        });
+      }
+    }
+
+    for (const { regex, groupIndex } of hlMatchers) {
+      regex.lastIndex = 0;
+      let m: RegExpExecArray | null;
+      while ((m = regex.exec(content)) !== null) {
+        if (m[0].length === 0) {
+          regex.lastIndex += 1;
+          continue;
+        }
+        out.push({
+          range: new monaco.Range(line, m.index + 1, line, m.index + 1 + m[0].length),
+          options: {
+            inlineClassName: `pscc-ed-hl-${(groupIndex % 5) + 1}`,
+            minimap: { color: '#f0b849', position: monaco.editor.MinimapPosition.Inline },
+          },
+        });
+      }
+    }
+
+    // URL decoration
+    const urlRe = /https?:\/\/[^\s"'<>)\]]+/g;
+    let urlM: RegExpExecArray | null;
+    while ((urlM = urlRe.exec(content)) !== null) {
+      out.push({
+        range: new monaco.Range(line, urlM.index + 1, line, urlM.index + 1 + urlM[0].length),
+        options: { inlineClassName: 'pscc-ed-url' },
+      });
+    }
+
+    // Tag `[...]` decoration
+    const tagRe = /\[([^\]]+)\]/g;
+    let tagM: RegExpExecArray | null;
+    while ((tagM = tagRe.exec(content)) !== null) {
+      out.push({
+        range: new monaco.Range(line, tagM.index + 1, line, tagM.index + 1 + tagM[0].length),
+        options: { inlineClassName: 'pscc-ed-tag' },
+      });
+    }
+
+    // Inline bold / underline / strikethrough
+    const boldRe = /\*\*([^*]+)\*\*/g;
+    let bM: RegExpExecArray | null;
+    while ((bM = boldRe.exec(content)) !== null) {
+      out.push({
+        range: new monaco.Range(line, bM.index + 1, line, bM.index + 1 + bM[0].length),
+        options: { inlineClassName: 'pscc-ed-bold' },
+      });
+    }
+    const ulRe = /__([^_]+)__/g;
+    let uM: RegExpExecArray | null;
+    while ((uM = ulRe.exec(content)) !== null) {
+      out.push({
+        range: new monaco.Range(line, uM.index + 1, line, uM.index + 1 + uM[0].length),
+        options: { inlineClassName: 'pscc-ed-underline' },
+      });
+    }
+    const delRe = /~~([^~]+)~~/g;
+    let dM: RegExpExecArray | null;
+    while ((dM = delRe.exec(content)) !== null) {
+      out.push({
+        range: new monaco.Range(line, dM.index + 1, line, dM.index + 1 + dM[0].length),
+        options: { inlineClassName: 'pscc-ed-strike' },
+      });
+    }
+  }
+
+  return out;
+}
+
+export interface MonacoEditorViewProps {
+  readonly bridgeId: string;
+  readonly controller: PsccController;
+  readonly value: string;
+  readonly language?: 'markdown' | 'html';
+  readonly readOnly?: boolean;
+  readonly fontSize: number;
+  readonly lineNumbersVisible: boolean;
+  readonly wordWrapVisible: boolean;
+  readonly minimapVisible: boolean;
+  readonly fullWidthSpaceVisible: boolean;
+  readonly unicodeHighlightVisible: boolean;
+  readonly bracketPairColorizationVisible: boolean;
+  readonly highlighterText: string;
+  readonly highlighterOptions: HighlighterOptions;
+  readonly caretPos: number;
+  readonly selectionEnd: number;
+  readonly onChange: (nextValue: string) => void;
+  readonly onSelectionChange?: (caretPos: number, selectionEnd: number) => void;
+  readonly onFocus?: () => void;
+  readonly onThinkDrop?: (thinkid: string, altKey: boolean, insertOffset: number) => void;
+  readonly onExternalUrlDrop?: (url: string, altKey: boolean) => void;
+}
+
+export function MonacoEditorView({
+  bridgeId,
+  controller,
+  value,
+  language = 'markdown',
+  readOnly = false,
+  fontSize,
+  lineNumbersVisible,
+  wordWrapVisible,
+  minimapVisible,
+  fullWidthSpaceVisible,
+  unicodeHighlightVisible,
+  bracketPairColorizationVisible,
+  highlighterText,
+  highlighterOptions,
+  caretPos,
+  selectionEnd,
+  onChange,
+  onSelectionChange,
+  onFocus,
+  onThinkDrop,
+  onExternalUrlDrop,
+}: MonacoEditorViewProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const editorRef = useRef<StandaloneEditor | null>(null);
+  const monacoRef = useRef<MonacoNamespace | null>(null);
+  const decorationsRef = useRef<DecorationsCollection | null>(null);
+  const suppressChangeRef = useRef(false);
+
+  const callbacksRef = useRef({ onChange, onSelectionChange, onFocus });
+  callbacksRef.current = { onChange, onSelectionChange, onFocus };
+
+  const decoOptsRef = useRef({
+    showFullWidthSpace: fullWidthSpaceVisible,
+    highlighterText,
+    highlighterOptions,
+  });
+  decoOptsRef.current = {
+    showFullWidthSpace: fullWidthSpaceVisible,
+    highlighterText,
+    highlighterOptions,
+  };
+
+  const refreshDecorations = useRef(() => {
+    const monaco = monacoRef.current;
+    const editor = editorRef.current;
+    const collection = decorationsRef.current;
+    const model = editor?.getModel();
+    if (!monaco || !model || !collection) return;
+    const bulletMarks = parseMarksCsv(controller.store.getString('TextEditor.Bullet.Marks'));
+    const commentMarks = parseMarksCsv(controller.store.getString('TextEditor.Comment.Marks'));
+    const decos = buildEditorDecorations(monaco, model, {
+      showFullWidthSpace: decoOptsRef.current.showFullWidthSpace,
+      bulletMarks,
+      commentMarks,
+      highlighterText: decoOptsRef.current.highlighterText,
+      highlighterOptions: decoOptsRef.current.highlighterOptions,
+    });
+    collection.set(decos);
+  });
+
+  // Mount Monaco Editor once on the client
+  useEffect(() => {
+    let disposed = false;
+    const host = containerRef.current;
+    if (!host) return;
+
+    void loadMonacoOffline().then((monaco) => {
+      if (disposed || !containerRef.current) return;
+      monacoRef.current = monaco;
+
+      const editor = monaco.editor.create(containerRef.current, {
+        value,
+        language,
+        theme: 'pscc-dark',
+        readOnly,
+        automaticLayout: true,
+        fontSize,
+        lineNumbers: lineNumbersVisible ? 'on' : 'off',
+        wordWrap: wordWrapVisible ? 'on' : 'off',
+        minimap: { enabled: minimapVisible },
+        folding: true,
+        foldingStrategy: 'auto',
+        showFoldingControls: 'mouseover',
+        bracketPairColorization: { enabled: bracketPairColorizationVisible },
+        unicodeHighlight: {
+          ambiguousCharacters: unicodeHighlightVisible,
+          invisibleCharacters: unicodeHighlightVisible,
+          nonBasicASCII: false,
+        },
+        scrollBeyondLastLine: false,
+        renderWhitespace: 'none',
+        tabSize: 2,
+      });
+
+      editorRef.current = editor;
+      decorationsRef.current = editor.createDecorationsCollection([]);
+      refreshDecorations.current();
+
+      const contentSub = editor.onDidChangeModelContent(() => {
+        if (suppressChangeRef.current) return;
+        const model = editor.getModel();
+        if (!model) return;
+        const nextVal = model.getValue();
+        const sel = editor.getSelection();
+        if (sel) {
+          const startOff = model.getOffsetAt({ lineNumber: sel.startLineNumber, column: sel.startColumn });
+          const endOff = model.getOffsetAt({ lineNumber: sel.endLineNumber, column: sel.endColumn });
+          callbacksRef.current.onSelectionChange?.(startOff, endOff);
+        }
+        callbacksRef.current.onChange(nextVal);
+        refreshDecorations.current();
+      });
+
+      const selSub = editor.onDidChangeCursorSelection((e) => {
+        const model = editor.getModel();
+        if (!model) return;
+        const startOff = model.getOffsetAt({
+          lineNumber: e.selection.startLineNumber,
+          column: e.selection.startColumn,
+        });
+        const endOff = model.getOffsetAt({
+          lineNumber: e.selection.endLineNumber,
+          column: e.selection.endColumn,
+        });
+        callbacksRef.current.onSelectionChange?.(startOff, endOff);
+      });
+
+      const focusSub = editor.onDidFocusEditorText(() => {
+        callbacksRef.current.onFocus?.();
+      });
+
+      const applyFindOptions = () => {
+        const findCtrl = editor.getContribution('editor.contrib.findController') as unknown as FindControllerLike | null;
+        const state = findCtrl?.getState?.();
+        if (!state) return;
+        state.change(
+          {
+            matchCase: controller.store.getBoolean('TextEditor.FindOption.IsCaseSensitive'),
+            wholeWord: controller.store.getBoolean('TextEditor.FindOption.IsWholeWord'),
+            isRegex: controller.store.getBoolean('TextEditor.FindOption.IsRegex'),
+            preserveCase: controller.store.getBoolean('TextEditor.ReplaceOption.IsCasePreserved'),
+          },
+          false,
+        );
+      };
+
+      const bridge: MonacoEditorBridge = {
+        showFind() {
+          const findCtrl = editor.getContribution('editor.contrib.findController') as unknown as FindControllerLike | null;
+          const state = findCtrl?.getState?.();
+          if (state?.isRevealed && !state.isReplaceRevealed) {
+            findCtrl?.closeFindWidget?.();
+            return;
+          }
+          void editor.getAction('actions.find')?.run();
+          applyFindOptions();
+        },
+        showReplace() {
+          const findCtrl = editor.getContribution('editor.contrib.findController') as unknown as FindControllerLike | null;
+          const state = findCtrl?.getState?.();
+          if (state?.isRevealed && state.isReplaceRevealed) {
+            findCtrl?.closeFindWidget?.();
+            return;
+          }
+          void editor.getAction('editor.action.startFindReplaceAction')?.run();
+          applyFindOptions();
+        },
+        setFoldedLines(lines) {
+          applyFoldedLinesToMonaco(editor, lines);
+        },
+        revealOffset(offset) {
+          const model = editor.getModel();
+          if (!model) return;
+          const lc = offsetToLineColumn(model.getValue(), offset);
+          editor.setPosition({ lineNumber: lc.line, column: lc.column });
+          editor.revealPositionInCenterIfOutsideViewport({ lineNumber: lc.line, column: lc.column });
+        },
+        focus() {
+          editor.focus();
+        },
+      };
+
+      controller.registerEditorBridge(bridgeId, bridge);
+
+      return () => {
+        contentSub.dispose();
+        selSub.dispose();
+        focusSub.dispose();
+      };
+    });
+
+    return () => {
+      disposed = true;
+      controller.registerEditorBridge(bridgeId, null);
+      if (editorRef.current) {
+        editorRef.current.dispose();
+        editorRef.current = null;
+      }
+      decorationsRef.current = null;
+    };
+    // Mount once per bridgeId / language
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bridgeId, controller, language]);
+
+  // Sync external value changes (e.g. Action edits, Undo/Redo, opening another Think)
+  useEffect(() => {
+    const editor = editorRef.current;
+    const model = editor?.getModel();
+    if (!editor || !model) return;
+    if (model.getValue() !== value) {
+      suppressChangeRef.current = true;
+      try {
+        model.setValue(value);
+      } finally {
+        suppressChangeRef.current = false;
+      }
+      refreshDecorations.current();
+    }
+  }, [value]);
+
+  // Sync caret / selection pushed from controller actions
+  useEffect(() => {
+    const editor = editorRef.current;
+    const monaco = monacoRef.current;
+    const model = editor?.getModel();
+    if (!editor || !monaco || !model) return;
+    const curSel = editor.getSelection();
+    const text = model.getValue();
+    const curStart = curSel ? model.getOffsetAt({ lineNumber: curSel.startLineNumber, column: curSel.startColumn }) : 0;
+    const curEnd = curSel ? model.getOffsetAt({ lineNumber: curSel.endLineNumber, column: curSel.endColumn }) : 0;
+    if (curStart !== caretPos || curEnd !== selectionEnd) {
+      const startLC = offsetToLineColumn(text, caretPos);
+      const endLC = offsetToLineColumn(text, selectionEnd);
+      editor.setSelection(new monaco.Range(startLC.line, startLC.column, endLC.line, endLC.column));
+    }
+  }, [caretPos, selectionEnd]);
+
+  // Sync live Monaco editor options
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.updateOptions({
+      readOnly,
+      fontSize,
+      lineNumbers: lineNumbersVisible ? 'on' : 'off',
+      wordWrap: wordWrapVisible ? 'on' : 'off',
+      minimap: { enabled: minimapVisible },
+      bracketPairColorization: { enabled: bracketPairColorizationVisible },
+      unicodeHighlight: {
+        ambiguousCharacters: unicodeHighlightVisible,
+        invisibleCharacters: unicodeHighlightVisible,
+        nonBasicASCII: false,
+      },
+    });
+  }, [
+    readOnly,
+    fontSize,
+    lineNumbersVisible,
+    wordWrapVisible,
+    minimapVisible,
+    unicodeHighlightVisible,
+    bracketPairColorizationVisible,
+  ]);
+
+  // Refresh decorations when highlighter or full-width space settings change
+  useEffect(() => {
+    refreshDecorations.current();
+  }, [fullWidthSpaceVisible, highlighterText, highlighterOptions]);
+
+  const handleDragOver = (e: React.DragEvent) => {
+    if (
+      e.dataTransfer.types.includes(THINK_DRAG_MIME) ||
+      e.dataTransfer.types.includes('text/uri-list')
+    ) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = e.altKey ? 'link' : 'copy';
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    const thinkId = e.dataTransfer.getData(THINK_DRAG_MIME);
+    if (thinkId && onThinkDrop) {
+      e.preventDefault();
+      e.stopPropagation();
+      let offset = caretPos;
+      const editor = editorRef.current;
+      const model = editor?.getModel();
+      if (editor && model) {
+        const target = editor.getTargetAtClientPoint(e.clientX, e.clientY);
+        if (target?.position) {
+          offset = lineColumnToOffset(model.getValue(), target.position.lineNumber, target.position.column);
+        }
+      }
+      onThinkDrop(thinkId, e.altKey, offset);
+      return;
+    }
+
+    const uri = e.dataTransfer.getData('text/uri-list')?.split(/\r?\n/).find((l) => l && !l.startsWith('#'));
+    if (uri && onExternalUrlDrop) {
+      e.preventDefault();
+      e.stopPropagation();
+      onExternalUrlDrop(uri, e.altKey);
+    }
+  };
+
+  return (
+    <div
+      ref={containerRef}
+      className="pscc-monaco-host"
+      data-focus-primary="true"
+      data-monaco-bridge-id={bridgeId}
+      tabIndex={-1}
+      onDragOver={handleDragOver}
+      onDrop={handleDrop}
+    />
+  );
+}

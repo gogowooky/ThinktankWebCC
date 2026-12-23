@@ -18,7 +18,7 @@ describe('PsccController (Stage 1 minimal app, Action/Status routing, KeyBinding
     expect(snap1.vault?.root).toBe('/memory-vault');
     expect(snap1.thinks).toHaveLength(2);
     expect(snap1.editorDoc).not.toBeNull();
-    expect(snap1.bindingsCount).toBe(150);
+    expect(snap1.bindingsCount).toBe(154);
     expect(snap1.bindingErrors).toEqual([]);
 
     // Create a new Think via Action expression
@@ -65,12 +65,12 @@ describe('PsccController (Stage 1 minimal app, Action/Status routing, KeyBinding
     expect(ctrl.getSnapshot().lineNumbersVisible).toBe(true);
     expect(ctrl.getSnapshot().exMode).toBe('None');
 
-    // Press Ctrl+I in TextEditor -> TextEditor.Heading.Level.Step (unimplemented in Stage 1)
-    const unimpl = ctrl.handleKeyInput({ key: 'i', ctrlKey: true });
+    // Press Alt+T in TextEditor -> TextEditor.EditDate.Insert (still unimplemented in Stage B)
+    const unimpl = ctrl.handleKeyInput({ key: 't', altKey: true });
     expect(unimpl.handled).toBe(true);
     expect(unimpl.unimplemented).toBe(true);
     expect(ctrl.getSnapshot().lastNotice?.kind).toBe('unimplemented');
-    expect(ctrl.getSnapshot().lastNotice?.actionId).toBe('TextEditor.Heading.Level.Step');
+    expect(ctrl.getSnapshot().lastNotice?.actionId).toBe('TextEditor.EditDate.Insert');
     expect(ctrl.getSnapshot().lastNotice?.message).toContain('未実装');
 
     // Stage 2 pane controls: open Reference pane + HTML pane (3 panes), then close them back to 1

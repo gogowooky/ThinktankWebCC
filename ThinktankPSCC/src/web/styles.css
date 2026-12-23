@@ -1029,3 +1029,548 @@ body,
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 11px;
 }
+
+/* ── Stage B: ThinkListPanel (Filters, SearchBar, Dialogs, Tree, Row Colors) ── */
+
+.pscc-thinklist-root {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.pscc-ribbon-spacer {
+  flex: 1;
+}
+
+.pscc-ribbon-count {
+  font-size: 10px;
+  color: var(--tt-text-muted);
+  white-space: nowrap;
+  padding: 0 3px;
+}
+
+.pscc-btn.icon-focused,
+.pscc-type-btn.icon-focused {
+  outline: 1.5px solid var(--tt-warn);
+  outline-offset: 1px;
+}
+
+.pscc-project-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  background: rgba(135, 57, 96, 0.28);
+  border-bottom: 1px solid var(--tt-border);
+  font-size: 11px;
+}
+
+.pscc-project-banner-name {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--tt-text);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.pscc-project-banner-name:hover {
+  color: var(--tt-accent);
+}
+
+.pscc-inline-dialog {
+  background: var(--tt-surface-alt);
+  border-bottom: 1px solid var(--tt-border);
+  padding: 6px 8px;
+  font-size: 11px;
+}
+
+.pscc-inline-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-weight: 600;
+  color: var(--tt-text);
+}
+
+.pscc-col-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.pscc-col-table th,
+.pscc-col-table td {
+  padding: 2px 4px;
+  text-align: center;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.pscc-col-table td:nth-child(2),
+.pscc-col-table th:nth-child(2) {
+  text-align: left;
+}
+
+.pscc-col-table tr.drag-over {
+  outline: 1px dashed var(--tt-accent);
+}
+
+.pscc-col-grip {
+  cursor: grab;
+  color: var(--tt-text-muted);
+}
+
+.pscc-filter-select-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 8px;
+}
+
+.pscc-filter-select-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.pscc-filter-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--tt-border);
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.pscc-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  position: relative;
+}
+
+.pscc-filter-row.drop-hover {
+  outline: 1.5px dashed var(--tt-accent);
+  border-radius: 4px;
+  background: var(--tt-accent-soft);
+}
+
+.pscc-filter-label {
+  width: 16px;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--tt-text-muted);
+  flex-shrink: 0;
+}
+
+.pscc-filter-input-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.pscc-filter-input,
+.pscc-filter-date,
+.pscc-filter-range {
+  background: var(--tt-bg);
+  color: var(--tt-text);
+  border: 1px solid var(--tt-border);
+  border-radius: 3px;
+  padding: 2px 5px;
+  font-size: 11px;
+  min-width: 0;
+}
+
+.pscc-filter-input {
+  flex: 1;
+}
+
+.pscc-filter-date {
+  flex: 1;
+  font-size: 10px;
+}
+
+.pscc-filter-range {
+  width: 66px;
+  flex-shrink: 0;
+}
+
+.pscc-filter-range.invalid {
+  border-color: var(--tt-err);
+  background: var(--tt-err-bg);
+}
+
+.pscc-filter-mini-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--tt-text-muted);
+  border-radius: 3px;
+  padding: 0 4px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.pscc-filter-mini-btn:hover:not(:disabled) {
+  color: var(--tt-text);
+  border-color: var(--tt-border);
+}
+
+.pscc-filter-mini-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.pscc-history-dropdown {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  margin-top: 2px;
+  z-index: 25;
+  background: var(--tt-surface);
+  border: 1px solid var(--tt-border);
+  border-radius: 4px;
+  max-height: 160px;
+  overflow-y: auto;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.pscc-type-toggles {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+.pscc-type-btn {
+  flex: 1 1 auto;
+  min-width: 24px;
+  padding: 2px 4px;
+  font-size: 10px;
+  font-weight: 600;
+  border-radius: 3px;
+  border: 1px solid var(--tt-border);
+  background: var(--tt-bg);
+  color: var(--tt-text-muted);
+  cursor: pointer;
+}
+
+.pscc-type-btn.active {
+  background: var(--tt-accent-soft);
+  border-color: var(--tt-accent);
+  color: var(--tt-accent);
+}
+
+.pscc-type-btn.all {
+  flex: 0 0 auto;
+  min-width: 22px;
+}
+
+.pscc-tree-toggle,
+.pscc-tree-spacer {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--tt-text-muted);
+  cursor: pointer;
+  padding: 0;
+  font-size: 10px;
+}
+
+.pscc-row-check {
+  flex-shrink: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.pscc-cat-badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 16px;
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--tt-text-muted);
+}
+
+.pscc-cat-badge.cat-project {
+  background: rgba(135, 57, 96, 0.45);
+  color: #f4b6d4;
+}
+
+.pscc-cat-badge.cat-memo {
+  background: rgba(86, 168, 255, 0.2);
+  color: #9bcaff;
+}
+
+.pscc-cat-badge.cat-html {
+  background: rgba(75, 209, 140, 0.2);
+  color: #7ee2b0;
+}
+
+.pscc-cat-badge.cat-links {
+  background: rgba(240, 184, 73, 0.2);
+  color: #f5ce79;
+}
+
+.pscc-cat-badge.cat-table {
+  background: rgba(186, 138, 255, 0.22);
+  color: #d4b8ff;
+}
+
+/* Row color coding (checked / seeds-included / open-in-working / focused / loaded-project) */
+.pscc-list-item.checked {
+  background: rgba(240, 184, 73, 0.14);
+}
+
+.pscc-list-item.seeds-included {
+  border-left: 3px solid #c25b8e;
+}
+
+.pscc-list-item.in-working {
+  border-right: 3px solid var(--tt-accent);
+}
+
+.pscc-list-item.working-focused {
+  background: rgba(86, 168, 255, 0.22);
+}
+
+.pscc-list-item.loaded-project {
+  box-shadow: inset 0 0 0 1px #c25b8e;
+}
+
+.pscc-app-panel--seeds.drop-target-active {
+  outline: 2px dashed #c25b8e;
+  outline-offset: -2px;
+}
+
+/* ── Stage B: AbstractProjectView ─────────────────────────────────────────── */
+
+.pscc-abstract-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.pscc-project-select {
+  flex: 1;
+  min-width: 80px;
+  max-width: 180px;
+  font-size: 11px;
+  padding: 2px 4px;
+}
+
+.pscc-abstract-editor-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.pscc-project-title-input {
+  border: none;
+  border-bottom: 1px solid var(--tt-border);
+  border-radius: 0;
+  padding: 5px 8px;
+  font-weight: 600;
+}
+
+.pscc-abstract-monaco-slot {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* ── Stage B: Monaco Editor Host & Decorations ────────────────────────────── */
+
+.pscc-monaco-host {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.pscc-ed-h1 { color: #569cd6 !important; font-weight: 700; text-decoration: underline; }
+.pscc-ed-h2 { color: #4ec9b0 !important; font-weight: 700; text-decoration: underline; }
+.pscc-ed-h3 { color: #ce9178 !important; font-weight: 700; text-decoration: underline; }
+.pscc-ed-h4 { color: #dcdcaa !important; font-weight: 700; text-decoration: underline; }
+.pscc-ed-h5 { color: #c586c0 !important; font-weight: 700; text-decoration: underline; }
+.pscc-ed-h6 { color: #9cdcfe !important; font-weight: 700; text-decoration: underline; }
+.pscc-ed-comment { color: #95b895 !important; }
+.pscc-ed-bullet { color: #d8e5ff; }
+.pscc-ed-fws { background: rgba(240, 184, 73, 0.35); border-bottom: 1px dotted #f0b849; }
+.pscc-ed-hl-1 { background: rgba(255, 240, 179, 0.35); color: #fff6cc !important; }
+.pscc-ed-hl-2 { background: rgba(255, 179, 179, 0.35); color: #ffd6d6 !important; }
+.pscc-ed-hl-3 { background: rgba(179, 224, 255, 0.35); color: #d6efff !important; }
+.pscc-ed-hl-4 { background: rgba(179, 255, 179, 0.35); color: #d6ffd6 !important; }
+.pscc-ed-hl-5 { background: rgba(230, 179, 255, 0.35); color: #f0d6ff !important; }
+.pscc-ed-url { color: #6bb5ff !important; text-decoration: underline; }
+.pscc-ed-tag { color: #7ee2b0 !important; font-weight: 600; text-decoration: underline; }
+.pscc-ed-bold { font-weight: 700; }
+.pscc-ed-underline { text-decoration: underline; }
+.pscc-ed-strike { text-decoration: line-through; opacity: 0.75; }
+
+/* ── Stage B: Marked Collapsible Markdown Viewer ──────────────────────────── */
+
+.pscc-markdown-media {
+  line-height: 1.7;
+  padding: 14px 20px;
+}
+
+.pscc-markdown-media h1 {
+  font-size: 1.35em;
+  color: #f0c954;
+  border-bottom: 1px solid rgba(240, 201, 84, 0.3);
+  padding-bottom: 4px;
+  margin: 0 0 10px;
+}
+
+.pscc-markdown-media h2 {
+  font-size: 1.15em;
+  color: #6bb5ff;
+  border-bottom: 1px solid rgba(107, 181, 255, 0.25);
+  padding-bottom: 3px;
+  margin: 12px 0 8px;
+}
+
+.pscc-markdown-media h3 {
+  font-size: 1.05em;
+  color: #7ee2b0;
+  margin: 10px 0 6px;
+}
+
+.pscc-markdown-media .md-section > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.pscc-markdown-media .md-section > summary::-webkit-details-marker {
+  display: none;
+}
+
+.pscc-markdown-media .md-section > summary::before {
+  content: '▾';
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: var(--tt-text-muted);
+}
+
+.pscc-markdown-media .md-section:not([open]) > summary::before {
+  content: '▸';
+}
+
+.pscc-markdown-media .md-section > summary > h1,
+.pscc-markdown-media .md-section > summary > h2,
+.pscc-markdown-media .md-section > summary > h3,
+.pscc-markdown-media .md-section > summary > h4,
+.pscc-markdown-media .md-section > summary > h5,
+.pscc-markdown-media .md-section > summary > h6 {
+  flex: 1 1 auto;
+  margin-top: 0;
+}
+
+.pscc-markdown-media a {
+  color: var(--tt-accent);
+  text-decoration: underline;
+}
+
+.pscc-markdown-media pre {
+  background: #0f131b;
+  border: 1px solid var(--tt-border);
+  border-radius: 4px;
+  padding: 10px 12px;
+  overflow-x: auto;
+}
+
+.pscc-markdown-media table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 8px 0 12px;
+  font-size: 12px;
+}
+
+.pscc-markdown-media th,
+.pscc-markdown-media td {
+  border: 1px solid var(--tt-border);
+  padding: 4px 8px;
+  text-align: left;
+}
+
+.pscc-markdown-media blockquote {
+  border-left: 3px solid var(--tt-accent);
+  margin: 6px 0 10px;
+  padding: 2px 10px;
+  color: var(--tt-text-muted);
+}
+
+/* ── Stage B: Pane & Think Drop Ghost Overlays ────────────────────────────── */
+
+.pscc-pane {
+  position: relative;
+}
+
+.pscc-pane-drag-handle {
+  cursor: grab;
+  user-select: none;
+}
+
+.pscc-pane-drag-handle:active {
+  cursor: grabbing;
+}
+
+.pscc-drop-ghost {
+  position: absolute;
+  z-index: 30;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffffff;
+  border: 2px dashed rgba(86, 168, 255, 0.9);
+  background: rgba(36, 92, 168, 0.28);
+}
+
+.pscc-drop-ghost.kind-think {
+  border-color: rgba(75, 209, 140, 0.9);
+  background: rgba(45, 130, 88, 0.28);
+}
+
+.pscc-drop-ghost.zone-swap { inset: 4px; }
+.pscc-drop-ghost.zone-left { top: 4px; bottom: 4px; left: 4px; width: 45%; }
+.pscc-drop-ghost.zone-right { top: 4px; bottom: 4px; right: 4px; width: 45%; }
+.pscc-drop-ghost.zone-top { top: 4px; left: 4px; right: 4px; height: 45%; }
+.pscc-drop-ghost.zone-bottom { bottom: 4px; left: 4px; right: 4px; height: 45%; }
+

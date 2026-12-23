@@ -1,9 +1,12 @@
+import React, { useState } from 'react';
 import {
   panelModeToFocusTarget,
   resolveAreaWidth,
   type CollapsiblePanelId,
 } from '../../app/panelLayout.ts';
 import type { PsccController, PsccSnapshot } from '../../app/psccController.ts';
+import { THINK_DRAG_MIME } from '../../app/thinkListUtils.ts';
+import { AbstractProjectView } from './AbstractProjectView.tsx';
 import {
   IconAiChat,
   IconAiView,
@@ -22,6 +25,7 @@ import {
   VerticalTabBar,
   type VerticalTabItem,
 } from './PanelChrome.tsx';
+import { ThinkListPanel } from './ThinkListPanel.tsx';
 
 const THINKTANK_TABS: readonly VerticalTabItem[] = [
   { mode: 'Filter', label: 'Think一覧', id: 'ThinktankThinkList', icon: <IconList /> },
@@ -145,94 +149,13 @@ export function ThinktankPanelView({
 
           {state.mode === 'Filter' && (
             <>
-              <div className="pscc-menu-ribbon" role="toolbar" aria-label="Think一覧リボン">
-                <button
-                  type="button"
-                  className="pscc-btn mini primary"
-                  disabled={!snap.vault || snap.vault.isReadOnly}
-                  title="新規Thinkを作成"
-                  onClick={() => controller.executeExpression('WorkingPanel.Pane.HistoryAct action=addNew')}
-                >
-                  ＋新規
-                </button>
-                <button
-                  type="button"
-                  className="pscc-btn mini"
-                  title="一覧を再読込"
-                  onClick={() => {
-                    void controller.refreshThinkList();
-                    void controller.refreshHtmlFileList();
-                  }}
-                >
-                  更新
-                </button>
-                <button
-                  type="button"
-                  className="pscc-btn mini"
-                  title="Vaultフォルダを開く"
-                  onClick={onOpenVaultClick}
-                >
-                  Vault
-                </button>
-                <button
-                  type="button"
-                  className={`pscc-btn mini${state.openWidth === 'foredit' ? ' active' : ''}`}
-                  title="パネル幅プリセット切替 (Shift+Q)"
-                  onClick={() => {
-                    handleFocusArea();
-                    controller.executeExpression('FocusedPanel.Area.Toggle position=forEdit');
-                  }}
-                >
-                  幅30%
-                </button>
-              </div>
-
-              <input
-                className="pscc-search"
-                data-focus-primary="true"
-                placeholder="タイトル・本文で絞り込み..."
-                value={snap.filterQuery}
-                onChange={(e) => void controller.setFilterQuery(e.target.value)}
+              <ThinkListPanel
+                panel="Thinktank"
+                snap={snap}
+                controller={controller}
+                onFocusArea={handleFocusArea}
+                onOpenVaultClick={onOpenVaultClick}
               />
-
-              <ul className="pscc-list" role="listbox" aria-label="Think一覧" tabIndex={-1}>
-                {snap.filteredThinks.map((item) => {
-                  const isOpenInFocused = snap.focusedPane?.thinkid === item.thinkid;
-                  const isCursor = snap.cursorPosId === item.thinkid;
-                  return (
-                    <li
-                      key={item.thinkid}
-                      role="option"
-                      aria-selected={isOpenInFocused || isCursor}
-                      className={`pscc-list-item ${isOpenInFocused || isCursor ? 'selected' : ''}`}
-                      onClick={() => void controller.openThinkInFocusedOrEditorPane(item.thinkid)}
-                    >
-                      <div className="pscc-list-item-main">
-                        <div className="pscc-list-title">{item.title}</div>
-                        <div className="pscc-list-meta">
-                          {item.thinkid} · {item.category}
-                        </div>
-                      </div>
-                      <div className="pscc-list-item-btns">
-                        <button
-                          type="button"
-                          className="pscc-btn mini"
-                          title="参照ペインで開く"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void controller.openThinkInReference(item.thinkid);
-                          }}
-                        >
-                          参照
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
-                {snap.filteredThinks.length === 0 && (
-                  <li className="pscc-empty">該当するThinkがありません。</li>
-                )}
-              </ul>
 
               <div className="pscc-panel-header pscc-sub-header">
                 <span>Vault内 HTML ({snap.htmlFiles.length})</span>
@@ -267,6 +190,15 @@ export function ThinktankPanelView({
                 )}
               </ul>
             </>
+          )}
+
+          {state.mode === 'Project' && (
+            <AbstractProjectView
+              panel="Thinktank"
+              snap={snap}
+              controller={controller}
+              onFocusArea={handleFocusArea}
+            />
           )}
 
           {state.mode === 'Settings' && (
@@ -347,20 +279,14 @@ export function ThinktankPanelView({
             </div>
           )}
 
-          {(state.mode === 'Project' || state.mode === 'Aiview' || state.mode === 'Aichat') && (
+          {(state.mode === 'Aiview' || state.mode === 'Aichat') && (
             <div className="pscc-stage-shell" tabIndex={-1} data-focus-primary="true">
               <div className="pscc-stage-shell-title">
-                {state.mode === 'Project'
-                  ? 'プロジェクト (AbstractView)'
-                  : state.mode === 'Aiview'
-                    ? 'Thinktank AIView（現状要約）'
-                    : 'Thinktank AIChat（要約・単発相談）'}
+                {state.mode === 'Aiview'
+                  ? 'Thinktank AIView（現状要約）'
+                  : 'Thinktank AIChat（要約・単発相談）'}
               </div>
-              <p className="pscc-stage-note">
-                {state.mode === 'Project'
-                  ? '段階Bでプロジェクト編集（AbstractView）を接続予定です。'
-                  : '段階Dで要約＋単発相談（CLI連携）を接続予定です。'}
-              </p>
+              <p className="pscc-stage-note">段階Dで要約＋単発相談（CLI連携）を接続予定です。</p>
             </div>
           )}
         </aside>
@@ -391,6 +317,7 @@ export function SeedsPanelView({
   const width = resolveAreaWidth('Seeds', state.openWidth, state.userWidth, viewportWidth);
   const isFocused = snap.focus.panel === 'Seeds';
   const focusTarget = panelModeToFocusTarget('Seeds', state.mode);
+  const [dropActive, setDropActive] = useState(false);
 
   const handleFocusArea = () => {
     if (!state.isOpen) return;
@@ -406,11 +333,35 @@ export function SeedsPanelView({
     controller.executeExpression(isOpen ? 'FocusedPanel.Area.StepClose' : 'FocusedPanel.Area.StepOpen');
   };
 
+  const handleSeedsDragOver = (e: React.DragEvent) => {
+    if (!e.dataTransfer.types.includes(THINK_DRAG_MIME)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    if (!dropActive) setDropActive(true);
+  };
+
+  const handleSeedsDragLeave = (e: React.DragEvent) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setDropActive(false);
+    }
+  };
+
+  const handleSeedsDrop = (e: React.DragEvent) => {
+    const thinkid = e.dataTransfer.getData(THINK_DRAG_MIME);
+    setDropActive(false);
+    if (!thinkid) return;
+    e.preventDefault();
+    void controller.dropThinkOnProjectPanel('Seeds', thinkid);
+  };
+
   return (
     <div
-      className={`pscc-app-panel pscc-app-panel--seeds${isFocused ? ' focused' : ''}`}
+      className={`pscc-app-panel pscc-app-panel--seeds${isFocused ? ' focused' : ''}${dropActive ? ' drop-target-active' : ''}`}
       data-key-panel="Seeds"
       data-key-subpanel={state.isOpen ? focusTarget.subPanel : 'None'}
+      onDragOver={handleSeedsDragOver}
+      onDragLeave={handleSeedsDragLeave}
+      onDrop={handleSeedsDrop}
     >
       <VerticalTabBar
         panelId="seeds"
@@ -435,28 +386,36 @@ export function SeedsPanelView({
             </span>
           </div>
 
-          <div className="pscc-menu-ribbon" role="toolbar" aria-label="Seedsリボン">
-            <button
-              type="button"
-              className={`pscc-btn mini${state.openWidth === 'foredit' ? ' active' : ''}`}
-              title="パネル幅プリセット切替 (Shift+Q)"
-              onClick={() => {
-                handleFocusArea();
-                controller.executeExpression('FocusedPanel.Area.Toggle position=forEdit');
-              }}
-            >
-              幅30%
-            </button>
-          </div>
+          {state.mode === 'Filter' && (
+            <ThinkListPanel
+              panel="Seeds"
+              snap={snap}
+              controller={controller}
+              onFocusArea={handleFocusArea}
+            />
+          )}
 
-          <div className="pscc-stage-shell" tabIndex={-1} data-focus-primary="true">
-            <div className="pscc-stage-shell-title">
-              Seeds ({SEEDS_TABS.find((t) => t.mode === state.mode)?.label ?? state.mode})
+          {state.mode === 'Project' && (
+            <AbstractProjectView
+              panel="Seeds"
+              snap={snap}
+              controller={controller}
+              onFocusArea={handleFocusArea}
+            />
+          )}
+
+          {state.mode !== 'Filter' && state.mode !== 'Project' && (
+            <div className="pscc-stage-shell" tabIndex={-1} data-focus-primary="true">
+              <div className="pscc-stage-shell-title">
+                Seeds ({SEEDS_TABS.find((t) => t.mode === state.mode)?.label ?? state.mode})
+              </div>
+              <p className="pscc-stage-note">
+                {state.mode === 'Settings'
+                  ? 'Bundleプロファイル設定は段階Cで接続予定です。'
+                  : '要約＋単発相談は段階Dで接続予定です。'}
+              </p>
             </div>
-            <p className="pscc-stage-note">
-              Thinkモードで表示される作業束（Bundle）パネルです。段階B・Cで一覧絞り込みとBundle操作を接続します。
-            </p>
-          </div>
+          )}
         </aside>
       </PanelArea>
       {state.isOpen && (
@@ -669,9 +628,24 @@ export function WorkingSettingPanelView({
               </section>
 
               <section className="pscc-settings-section">
-                <div className="pscc-settings-heading">エディタ実装（段階B予定）</div>
+                <div className="pscc-settings-heading">ハイライター語句 (Alt+W/S)</div>
+                <input
+                  className="pscc-input"
+                  style={{ width: '100%' }}
+                  placeholder="空白区切り語 / カンマ区切りグループ..."
+                  value={snap.highlighterText}
+                  onChange={(e) =>
+                    controller.executeExpression(
+                      `set ToolBar.HighlighterMode.Text ${JSON.stringify(e.target.value)}`,
+                    )
+                  }
+                />
+              </section>
+
+              <section className="pscc-settings-section">
+                <div className="pscc-settings-heading">Monaco Editor（段階B）</div>
                 <div className="pscc-stage-note">
-                  Monaco Editor 移植用のコンテナ接続点を配置済みです。音声入力は Windows 標準 (Win+H) を前提とします。
+                  見出し操作 (Ctrl+I / Alt+P/N)・折り畳み (Alt+←/→ / Alt+Shift+!〜$)・検索置換 (Shift+Ctrl+F/H) が Action 経由で動作します。音声入力は Windows 標準 (Win+H) 前提です。
                 </div>
               </section>
             </div>

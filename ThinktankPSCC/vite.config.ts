@@ -8,6 +8,7 @@ const psccRoot = fileURLToPath(new URL('.', import.meta.url));
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
+  "worker-src 'self' blob:",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",

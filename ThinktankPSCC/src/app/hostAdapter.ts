@@ -63,6 +63,7 @@ export interface PsccHost {
   readHtmlFile(relPath: string): Promise<PsccHtmlRaw | null>;
   loadPersistedStatus(scope: StatusScope): Promise<string | null>;
   savePersistedStatus(scope: StatusScope, text: string): Promise<void>;
+  openExternal(target: string): Promise<void>;
   closeWindow(): Promise<void>;
   onBeforeClose(handler: () => void): () => void;
 }
@@ -141,6 +142,7 @@ export function createWebView2PsccHost(bridge: WebViewBridge): PsccHost {
     readHtmlFile: (relPath) => call<PsccHtmlRaw | null>('readHtmlFile', { path: relPath }),
     loadPersistedStatus: (scope) => call<string | null>('loadPersistedStatus', { scope }),
     savePersistedStatus: (scope, text) => call<void>('savePersistedStatus', { scope, text }),
+    openExternal: (target) => call<void>('openExternal', { target }),
     closeWindow: () => call<void>('closeWindow'),
     onBeforeClose: (handler) => {
       beforeCloseHandlers.push(handler);
@@ -168,6 +170,7 @@ export interface MemoryPsccHost extends PsccHost {
   readonly htmlFiles: Map<string, { html: string; mtimeMs: number }>;
   readonly trash: Map<string, string>;
   readonly persistedBuckets: Map<string, string>;
+  readonly openedExternals: string[];
   triggerBeforeClose(): void;
 }
 
@@ -253,6 +256,7 @@ export function createMemoryPsccHost(options: MemoryHostOptions = {}): MemoryPsc
   const files = new Map<string, { md: string; mtimeMs: number }>();
   const htmlFiles = new Map<string, { html: string; mtimeMs: number }>();
   const trash = new Map<string, string>();
+  const openedExternals: string[] = [];
   const beforeCloseHandlers: (() => void)[] = [];
 
   const seed = options.initialFiles ?? defaultSampleFiles();
@@ -281,6 +285,7 @@ export function createMemoryPsccHost(options: MemoryHostOptions = {}): MemoryPsc
     htmlFiles,
     trash,
     persistedBuckets,
+    openedExternals,
     triggerBeforeClose() {
       for (const h of [...beforeCloseHandlers]) h();
     },
@@ -406,6 +411,14 @@ export function createMemoryPsccHost(options: MemoryHostOptions = {}): MemoryPsc
         } catch {
           // ignore storage quota errors
         }
+      }
+    },
+    async openExternal(target: string) {
+      const cleaned = target.trim();
+      if (!cleaned) return;
+      openedExternals.push(cleaned);
+      if (typeof window !== 'undefined' && /^https?:\/\//i.test(cleaned)) {
+        window.open(cleaned, '_blank', 'noopener,noreferrer');
       }
     },
     async closeWindow() {},

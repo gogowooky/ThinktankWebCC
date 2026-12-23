@@ -21,6 +21,8 @@ export * from './app/keyMatcher.ts';
 export * from './app/paneLayout.ts';
 export * from './app/panelLayout.ts';
 export * from './app/htmlSanitizer.ts';
+export * from './app/markdownRenderer.ts';
+export * from './app/thinkListUtils.ts';
 export * from './app/editorTextOps.ts';
 export * from './app/psccController.ts';
 export * from './mcp/server.ts';

@@ -369,3 +369,113 @@ export function createHorizontalPaneLayout(paneIds: readonly string[]): PaneGrou
     ),
   };
 }
+
+export type PaneDropPlacement = 'swap' | 'left' | 'right' | 'top' | 'bottom';
+
+/** Swap two pane leaf positions in place inside the BSP layout tree. */
+export function swapPanesInLayout(
+  root: PaneGroupNode,
+  paneA: string,
+  paneB: string,
+): PaneGroupNode {
+  if (paneA === paneB) return root;
+  if (!layoutContainsPane(root, paneA) || !layoutContainsPane(root, paneB)) return root;
+
+  function walk(node: PaneLayoutNode): PaneLayoutNode {
+    if (node.type === 'pane') {
+      if (node.paneId === paneA) return { ...node, paneId: paneB };
+      if (node.paneId === paneB) return { ...node, paneId: paneA };
+      return node;
+    }
+    return { ...node, children: node.children.map(walk) };
+  }
+
+  return walk(root) as PaneGroupNode;
+}
+
+function insertRelativeRecursive(
+  group: PaneGroupNode,
+  anchorPaneId: string,
+  newPaneId: string,
+  placement: Exclude<PaneDropPlacement, 'swap'>,
+): { node: PaneGroupNode; inserted: boolean } {
+  const desiredOrientation: SplitOrientation =
+    placement === 'top' || placement === 'bottom' ? 'vertical' : 'horizontal';
+  const before = placement === 'left' || placement === 'top';
+
+  const directIdx = group.children.findIndex(
+    (c) => c.type === 'pane' && c.paneId === anchorPaneId,
+  );
+  if (directIdx >= 0) {
+    const anchor = group.children[directIdx] as PaneLeafNode;
+    if (group.orientation === desiredOrientation) {
+      const half = Math.max(MIN_PANE_RATIO, anchor.ratio / 2);
+      const nextChildren = [...group.children];
+      nextChildren[directIdx] = { ...anchor, ratio: half };
+      const newLeaf: PaneLeafNode = { type: 'pane', paneId: newPaneId, ratio: half };
+      nextChildren.splice(before ? directIdx : directIdx + 1, 0, newLeaf);
+      return {
+        node: { ...group, children: normalizeChildrenRatios(nextChildren) },
+        inserted: true,
+      };
+    }
+
+    const pair: PaneLayoutNode[] = before
+      ? [
+          { type: 'pane', paneId: newPaneId, ratio: 50 },
+          { type: 'pane', paneId: anchor.paneId, ratio: 50 },
+        ]
+      : [
+          { type: 'pane', paneId: anchor.paneId, ratio: 50 },
+          { type: 'pane', paneId: newPaneId, ratio: 50 },
+        ];
+    const nested: PaneGroupNode = {
+      type: 'group',
+      id: nextGroupId(),
+      orientation: desiredOrientation,
+      ratio: anchor.ratio,
+      children: pair,
+    };
+    const nextChildren = [...group.children];
+    nextChildren[directIdx] = nested;
+    return {
+      node: { ...group, children: normalizeChildrenRatios(nextChildren) },
+      inserted: true,
+    };
+  }
+
+  for (let i = 0; i < group.children.length; i++) {
+    const child = group.children[i];
+    if (child.type !== 'group') continue;
+    const res = insertRelativeRecursive(child, anchorPaneId, newPaneId, placement);
+    if (res.inserted) {
+      const nextChildren = [...group.children];
+      nextChildren[i] = res.node;
+      return { node: { ...group, children: nextChildren }, inserted: true };
+    }
+  }
+  return { node: group, inserted: false };
+}
+
+/**
+ * Move an existing pane (`sourcePaneId`) relative to `targetPaneId` (`swap` | `left` | `right` | `top` | `bottom`).
+ */
+export function movePaneInLayout(
+  root: PaneGroupNode,
+  sourcePaneId: string,
+  targetPaneId: string,
+  placement: PaneDropPlacement,
+): PaneGroupNode {
+  if (sourcePaneId === targetPaneId) return root;
+  if (!layoutContainsPane(root, sourcePaneId) || !layoutContainsPane(root, targetPaneId)) {
+    return root;
+  }
+  if (placement === 'swap') {
+    return swapPanesInLayout(root, sourcePaneId, targetPaneId);
+  }
+  const withoutSource = removePaneFromLayout(root, sourcePaneId);
+  if (!withoutSource) return root;
+  const res = insertRelativeRecursive(withoutSource, targetPaneId, sourcePaneId, placement);
+  return res.inserted ? res.node : insertPaneInLayout(withoutSource, targetPaneId, sourcePaneId, placement === 'bottom' ? 'down' : 'right');
+}
+
