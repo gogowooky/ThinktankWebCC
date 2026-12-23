@@ -44,6 +44,20 @@ import {
   type PaneKind,
   type SplitDirection,
 } from './paneLayout.ts';
+import {
+  clampAreaWidth,
+  COLLAPSIBLE_PANELS,
+  isCollapsiblePanel,
+  MIN_AREA_WIDTH,
+  PANEL_STATUS_KEYS,
+  PANEL_UI_MODES,
+  panelModeToFocusTarget,
+  resolveTargetCollapsiblePanel,
+  STEP_WIDTH_DELTA,
+  type AreaWidthMode,
+  type CollapsiblePanelId,
+  type PanelAreaState,
+} from './panelLayout.ts';
 
 export interface ThinkListItem {
   readonly thinkid: string;
@@ -144,12 +158,15 @@ export interface PsccSnapshot {
   readonly paneMenuOpenForId: string | null;
   readonly historyMenuOpenForId: string | null;
   readonly activeSubComponentIndex: number;
+  readonly focusVersion: number;
   readonly lastCopiedTag: string | null;
   readonly focus: KeyFocusState;
   readonly exMode: string;
+  readonly exModeModKey: string;
   readonly panelDisplayMode: string;
   readonly zoom: number;
   readonly isThinktankPanelOpen: boolean;
+  readonly panels: Readonly<Record<CollapsiblePanelId, PanelAreaState>>;
   readonly toolBarMode: string;
   readonly lineNumbersVisible: boolean;
   readonly wordWrapVisible: boolean;
@@ -180,26 +197,18 @@ export interface KeyBindingStatusEntry {
   readonly status: 'implemented' | 'unimplemented';
 }
 
-const PANEL_MODE_STATUS: Readonly<Record<string, string>> = {
-  Thinktank: 'ThinktankPanel.Mode.Name',
-  Seeds: 'SeedsPanel.Mode.Name',
-  WorkingSetting: 'WorkingSettingPanel.Mode.Name',
-  Harvest: 'HarvestPanel.Mode.Name',
-  ToolBar: 'ToolBar.Mode.Name',
+const OPEN_STATUS_TO_PANEL: Readonly<Record<string, CollapsiblePanelId>> = {
+  'ThinktankPanel.Area.IsOpen': 'Thinktank',
+  'SeedsPanel.Area.IsOpen': 'Seeds',
+  'WorkingSettingPanel.Area.IsOpen': 'WorkingSetting',
+  'HarvestPanel.Area.IsOpen': 'Harvest',
 };
 
-const PANEL_OPEN_STATUS: Readonly<Record<string, string>> = {
-  Thinktank: 'ThinktankPanel.Area.IsOpen',
-  Seeds: 'SeedsPanel.Area.IsOpen',
-  WorkingSetting: 'WorkingSettingPanel.Area.IsOpen',
-  Harvest: 'HarvestPanel.Area.IsOpen',
-};
-
-const PANEL_WIDTH_STATUS: Readonly<Record<string, string>> = {
-  Thinktank: 'ThinktankPanel.Area.OpenWidth',
-  Seeds: 'SeedsPanel.Area.OpenWidth',
-  WorkingSetting: 'WorkingSettingPanel.Area.OpenWidth',
-  Harvest: 'HarvestPanel.Area.OpenWidth',
+const MODE_STATUS_TO_PANEL: Readonly<Record<string, CollapsiblePanelId>> = {
+  'ThinktankPanel.Mode.Name': 'Thinktank',
+  'SeedsPanel.Mode.Name': 'Seeds',
+  'WorkingSettingPanel.Mode.Name': 'WorkingSetting',
+  'HarvestPanel.Mode.Name': 'Harvest',
 };
 
 const SUPPORTED_PANE_MODES = ['Texteditor', 'Markdown', 'Html'] as const;
@@ -273,7 +282,10 @@ export class PsccController {
   private paneMenuOpenForId: string | null = null;
   private historyMenuOpenForId: string | null = null;
   private activeSubComponentIndex = 0;
+  private focusVersion = 0;
   private lastCopiedTag: string | null = null;
+  private exModeModKey = '';
+  private exModeEntryKey: string | null = null;
 
   private bindings: KeyBinding[] = [];
   private bindingErrors: KeyBindingError[] = [];
@@ -297,20 +309,28 @@ export class PsccController {
     this.focusedPaneId = initialPane.id;
 
     const hooks = installDefaultStatusHooks(this.store, {
-      getPanelOrder: () => ['Thinktank', 'Working', 'ToolBar'],
+      getPanelOrder: () => this.getFocusablePanelOrder(),
       getOpenWorkingPanes: () => this.getOrderedPaneIds(),
       getUiComponentForWorkingPane: (paneId) => {
         const p = this.panes.get(paneId);
         return p ? paneUiComponent(p.kind) : 'TextEditor';
       },
       getSubPanelsForPanel: (panel) => {
-        if (panel === 'Thinktank') return ['Filer'];
+        if (isCollapsiblePanel(panel)) {
+          const mode = this.store.getString(PANEL_STATUS_KEYS[panel].modeName);
+          return [panelModeToFocusTarget(panel, mode).subPanel];
+        }
         if (panel === 'ToolBar') return [this.store.getString('ToolBar.Mode.Name')];
         return ['Main'];
       },
       getDefaultTargetForPanel: (panel) => {
-        if (panel === 'Thinktank') return { subPanel: 'Filer', uiComponent: 'ThinkFiler' };
-        if (panel === 'ToolBar') return { subPanel: this.store.getString('ToolBar.Mode.Name'), uiComponent: 'None' };
+        if (isCollapsiblePanel(panel)) {
+          const mode = this.store.getString(PANEL_STATUS_KEYS[panel].modeName);
+          return panelModeToFocusTarget(panel, mode);
+        }
+        if (panel === 'ToolBar') {
+          return { subPanel: this.store.getString('ToolBar.Mode.Name'), uiComponent: 'None' };
+        }
         return null;
       },
     });
@@ -341,7 +361,7 @@ export class PsccController {
         if (!targetKind) {
           this.setNotice({
             kind: 'unimplemented',
-            message: `未実装: ペインモード「${targetMode}」は段階2の範囲外です（候補のみ維持）`,
+            message: `未実装: ペインモード「${targetMode}」は段階Aの範囲外です（候補のみ維持）`,
             expression: `set WorkingPanel.FocusedPane.Mode ${targetMode}`,
           });
           return previousValue;
@@ -399,9 +419,49 @@ export class PsccController {
         void this.savePersistedScope(def.scope);
       }
 
+      if (event.statusId === 'Application.Status.ExMode' && event.nextValue === 'None') {
+        this.exModeModKey = '';
+        this.exModeEntryKey = null;
+      }
+
+      // Auto-redirect focus to Working when a focused panel's Area closes (preserving FocusMemory!)
+      const closedPanel = OPEN_STATUS_TO_PANEL[event.statusId];
+      if (closedPanel && event.nextValue === false) {
+        const curPanel = this.store.getString('Thinktank.KeyFocused.Panel');
+        if (curPanel === closedPanel) {
+          this.redirectFocusToWorking();
+        }
+      }
+
+      // Auto-redirect focus to Working when Edit mode hides Seeds/Harvest while focused
+      if (event.statusId === 'Application.PanelDisplay.Mode' && event.nextValue === 'Edit') {
+        const curPanel = this.store.getString('Thinktank.KeyFocused.Panel');
+        if (curPanel === 'Seeds' || curPanel === 'Harvest') {
+          this.redirectFocusToWorking();
+        }
+      }
+
+      // Sync SubPanel/UIComponent when a focused panel switches its Mode.Name
+      const modePanel = MODE_STATUS_TO_PANEL[event.statusId];
+      if (modePanel && event.source !== 'restore') {
+        const curPanel = this.store.getString('Thinktank.KeyFocused.Panel');
+        if (curPanel === modePanel) {
+          const target = panelModeToFocusTarget(modePanel, String(event.nextValue));
+          this.focusMemory.setFocus({
+            panel: modePanel,
+            subPanel: target.subPanel,
+            uiComponent: target.uiComponent,
+          });
+          this.activeSubComponentIndex = 0;
+          this.focusVersion += 1;
+        }
+      }
+
       if (event.statusId === 'Thinktank.KeyFocused.Panel' || event.statusId === 'Thinktank.KeyFocused.SubPanel') {
         const panel = this.store.getString('Thinktank.KeyFocused.Panel');
         const sub = this.store.getString('Thinktank.KeyFocused.SubPanel');
+        this.activeSubComponentIndex = 0;
+        this.focusVersion += 1;
         if (panel === 'Working' && this.panes.has(sub) && sub !== this.focusedPaneId) {
           this.focusedPaneId = sub;
           this.syncFocusedPaneStatuses();
@@ -665,39 +725,162 @@ export class PsccController {
     }));
   }
 
+  private isPanelVisibleInCurrentMode(panel: CollapsiblePanelId): boolean {
+    if (panel === 'Seeds' || panel === 'Harvest') {
+      return this.store.getString('Application.PanelDisplay.Mode') === 'Think';
+    }
+    return true;
+  }
+
+  private isPanelOpen(panel: CollapsiblePanelId): boolean {
+    return this.isPanelVisibleInCurrentMode(panel) && this.store.getBoolean(PANEL_STATUS_KEYS[panel].isOpen);
+  }
+
+  private getFocusablePanelOrder(): string[] {
+    const order: string[] = [];
+    if (this.isPanelOpen('Thinktank')) order.push('Thinktank');
+    if (this.isPanelOpen('Seeds')) order.push('Seeds');
+    if (this.isPanelOpen('WorkingSetting')) order.push('WorkingSetting');
+    order.push('Working');
+    if (this.isPanelOpen('Harvest')) order.push('Harvest');
+    order.push('ToolBar');
+    return order;
+  }
+
+  private redirectFocusToWorking(): void {
+    const restored = this.focusMemory.focusPanel('Working');
+    if (this.panes.has(restored.subPanel)) {
+      this.focusedPaneId = restored.subPanel;
+      this.syncFocusedPaneStatuses();
+    }
+    this.activeSubComponentIndex = 0;
+    this.focusVersion += 1;
+  }
+
+  private demoteOtherForEditPanels(except: CollapsiblePanelId): void {
+    for (const p of COLLAPSIBLE_PANELS) {
+      if (p === except) continue;
+      const key = PANEL_STATUS_KEYS[p].openWidth;
+      if (this.store.getString(key) === 'foredit') {
+        this.store.set(key, 'user');
+      }
+    }
+  }
+
   private bindHandlers(): void {
     // ── FocusedPanel ──
-    this.handlers.bind('FocusedPanel.Area.Toggle', () => {
-      const panel = this.store.getString('Thinktank.KeyFocused.Panel');
-      const statusId = PANEL_OPEN_STATUS[panel] ?? 'ThinktankPanel.Area.IsOpen';
-      return this.store.toggle(statusId);
+    this.handlers.bind('FocusedPanel.Area.Toggle', ({ args }) => {
+      const focusedPanel = this.store.getString('Thinktank.KeyFocused.Panel');
+      const target = resolveTargetCollapsiblePanel(focusedPanel);
+      if (!target || !this.isPanelVisibleInCurrentMode(target)) {
+        return null;
+      }
+      const keys = PANEL_STATUS_KEYS[target];
+      const isOpen = this.store.getBoolean(keys.isOpen);
+
+      if (args.position === 'forEdit') {
+        // Width preset toggle (distinct from position=user open/close):
+        // If closed, open directly at foredit width; if open, toggle foredit <-> user without closing.
+        if (!isOpen) {
+          this.store.set(keys.isOpen, true);
+          this.demoteOtherForEditPanels(target);
+          this.store.set(keys.openWidth, 'foredit');
+          return { panel: target, isOpen: true, openWidth: 'foredit' };
+        }
+        const curWidthMode = this.store.getString(keys.openWidth);
+        const nextWidthMode: AreaWidthMode = curWidthMode === 'foredit' ? 'user' : 'foredit';
+        if (nextWidthMode === 'foredit') {
+          this.demoteOtherForEditPanels(target);
+        }
+        this.store.set(keys.openWidth, nextWidthMode);
+        return { panel: target, isOpen: true, openWidth: nextWidthMode };
+      }
+
+      // position === 'user': open / close toggle
+      const nextOpen = this.store.toggle(keys.isOpen) as boolean;
+      if (nextOpen && this.store.getString(keys.openWidth) === 'foredit') {
+        this.store.set(keys.openWidth, 'user');
+      }
+      return { panel: target, isOpen: nextOpen };
+    });
+
+    this.handlers.bind('FocusedPanel.Area.StepOpen', () => {
+      const target = resolveTargetCollapsiblePanel(this.store.getString('Thinktank.KeyFocused.Panel'));
+      if (!target || !this.isPanelVisibleInCurrentMode(target)) return null;
+      const keys = PANEL_STATUS_KEYS[target];
+      if (!this.store.getBoolean(keys.isOpen)) {
+        this.store.set(keys.isOpen, true);
+        return { panel: target, isOpen: true };
+      }
+      const nextWidth = clampAreaWidth(this.store.getNumber(keys.userWidth) + STEP_WIDTH_DELTA);
+      this.store.set(keys.userWidth, nextWidth);
+      this.store.set(keys.openWidth, 'user');
+      return { panel: target, userWidth: nextWidth };
+    });
+
+    this.handlers.bind('FocusedPanel.Area.StepClose', () => {
+      const target = resolveTargetCollapsiblePanel(this.store.getString('Thinktank.KeyFocused.Panel'));
+      if (!target || !this.isPanelVisibleInCurrentMode(target)) return null;
+      const keys = PANEL_STATUS_KEYS[target];
+      if (!this.store.getBoolean(keys.isOpen)) return { panel: target, isOpen: false };
+      if (this.store.getString(keys.openWidth) === 'foredit') {
+        this.store.set(keys.openWidth, 'user');
+        return { panel: target, openWidth: 'user' };
+      }
+      const curWidth = this.store.getNumber(keys.userWidth);
+      if (curWidth <= MIN_AREA_WIDTH + 40) {
+        this.store.set(keys.isOpen, false);
+        return { panel: target, isOpen: false };
+      }
+      const nextWidth = clampAreaWidth(curWidth - STEP_WIDTH_DELTA);
+      this.store.set(keys.userWidth, nextWidth);
+      this.store.set(keys.openWidth, 'user');
+      return { panel: target, userWidth: nextWidth };
     });
 
     this.handlers.bind('FocusedPanel.Area.SetWidth', ({ args }) => {
-      const panel = this.store.getString('Thinktank.KeyFocused.Panel');
-      const statusId = PANEL_WIDTH_STATUS[panel] ?? 'ThinktankPanel.Area.OpenWidth';
+      const target = resolveTargetCollapsiblePanel(this.store.getString('Thinktank.KeyFocused.Panel'));
+      if (!target || !this.isPanelVisibleInCurrentMode(target)) return null;
+      const keys = PANEL_STATUS_KEYS[target];
       if (args.preset === 'toggle') {
-        return this.store.cycle(statusId, 'next');
+        const next: AreaWidthMode = this.store.getString(keys.openWidth) === 'foredit' ? 'user' : 'foredit';
+        if (next === 'foredit') this.demoteOtherForEditPanels(target);
+        return this.store.set(keys.openWidth, next);
       }
-      const mapped = args.preset === 'initial' ? 'init' : args.preset;
-      return this.store.set(statusId, mapped);
+      const mapped = (args.preset === 'initial' ? 'init' : args.preset) as AreaWidthMode;
+      if (mapped === 'foredit') this.demoteOtherForEditPanels(target);
+      return this.store.set(keys.openWidth, mapped);
     });
 
     this.handlers.bind('FocusedPanel.Mode.Cycle', ({ args }) => {
       const panel = this.store.getString('Thinktank.KeyFocused.Panel');
-      const statusId = PANEL_MODE_STATUS[panel];
-      if (!statusId) {
-        if (panel === 'Working') {
-          return this.store.cycle('WorkingPanel.FocusedPane.Mode', args.dir as 'next' | 'prev');
-        }
+      const dir = args.dir as 'next' | 'prev';
+      if (panel === 'Working') {
+        return this.store.cycle('WorkingPanel.FocusedPane.Mode', dir);
+      }
+      if (panel === 'ToolBar') {
+        return this.store.cycle('ToolBar.Mode.Name', dir);
+      }
+      if (!isCollapsiblePanel(panel) || !this.isPanelVisibleInCurrentMode(panel)) {
         return null;
       }
-      return this.store.cycle(statusId, args.dir as 'next' | 'prev');
+      const keys = PANEL_STATUS_KEYS[panel];
+      const modes = PANEL_UI_MODES[panel];
+      const curMode = this.store.getString(keys.modeName);
+      const curIdx = modes.indexOf(curMode);
+      const base = curIdx >= 0 ? curIdx : 0;
+      const delta = dir === 'next' ? 1 : -1;
+      const nextMode = modes[(base + delta + modes.length) % modes.length];
+      if (!this.store.getBoolean(keys.isOpen)) {
+        this.store.set(keys.isOpen, true);
+      }
+      return this.store.set(keys.modeName, nextMode);
     });
 
     this.handlers.bind('FocusedPanel.SubPanel.Focus', () => {
       const cur = this.focusMemory.getCurrentFocus();
       this.activeSubComponentIndex = 0;
+      this.focusVersion += 1;
       if (cur.panel === 'Working') {
         const pane = this.getFocusedPaneInternal();
         if (!pane) return cur;
@@ -707,11 +890,17 @@ export class PsccController {
           uiComponent: paneUiComponent(pane.kind),
         });
       }
-      if (cur.panel === 'Thinktank') {
+      if (isCollapsiblePanel(cur.panel)) {
+        if (!this.isPanelOpen(cur.panel)) {
+          this.redirectFocusToWorking();
+          return this.focusMemory.getCurrentFocus();
+        }
+        const mode = this.store.getString(PANEL_STATUS_KEYS[cur.panel].modeName);
+        const target = panelModeToFocusTarget(cur.panel, mode);
         return this.focusMemory.setFocus({
-          panel: 'Thinktank',
-          subPanel: 'Filer',
-          uiComponent: 'ThinkFiler',
+          panel: cur.panel,
+          subPanel: target.subPanel,
+          uiComponent: target.uiComponent,
         });
       }
       if (cur.panel === 'ToolBar') {
@@ -727,8 +916,9 @@ export class PsccController {
     this.handlers.bind('FocusedPanel.SubPanel.ComponentMove', ({ args }) => {
       const cur = this.focusMemory.getCurrentFocus();
       const delta = args.dir === 'prev' ? -1 : 1;
-      const count = cur.panel === 'Working' ? 3 : 2;
+      const count = cur.panel === 'Working' ? 3 : 4;
       this.activeSubComponentIndex = (this.activeSubComponentIndex + delta + count) % count;
+      this.focusVersion += 1;
       this.emit();
       return { panel: cur.panel, subPanel: cur.subPanel, componentIndex: this.activeSubComponentIndex };
     });
@@ -739,7 +929,9 @@ export class PsccController {
       }
       const list = this.getFilteredThinks();
       if (list.length === 0) return null;
-      const curPos = this.store.getNumber('ThinktankPanel.Filter.CursorPos');
+      const panel = this.store.getString('Thinktank.KeyFocused.Panel');
+      const prefix = panel === 'Seeds' ? 'SeedsPanel' : 'ThinktankPanel';
+      const curPos = this.store.getNumber(`${prefix}.Filter.CursorPos`);
       const nextPos =
         curPos <= 0
           ? 1
@@ -747,9 +939,9 @@ export class PsccController {
             ? Math.min(list.length, curPos + 1)
             : Math.max(1, curPos - 1);
       const item = list[nextPos - 1];
-      this.store.setInternal('ThinktankPanel.Filter.CursorPos', nextPos);
-      this.store.setInternal('ThinktankPanel.Filter.CursorPosID', item.thinkid);
-      this.store.setInternal('ThinktankPanel.CurrentItem.ID', item.thinkid);
+      this.store.setInternal(`${prefix}.Filter.CursorPos`, nextPos);
+      this.store.setInternal(`${prefix}.Filter.CursorPosID`, item.thinkid);
+      this.store.setInternal(`${prefix}.CurrentItem.ID`, item.thinkid);
       return item.thinkid;
     });
 
@@ -757,7 +949,11 @@ export class PsccController {
       if (args.list !== 'filter') {
         throw new NotImplementedActionError('FocusedPanel.List.Act', args);
       }
-      const id = this.store.getString('ThinktankPanel.Filter.CursorPosID');
+      const panel = this.store.getString('Thinktank.KeyFocused.Panel');
+      const prefix = panel === 'Seeds' ? 'SeedsPanel' : 'ThinktankPanel';
+      const id =
+        this.store.getString(`${prefix}.Filter.CursorPosID`) ||
+        this.store.getString('ThinktankPanel.Filter.CursorPosID');
       if (!id) return null;
       if (args.action === 'open') {
         void this.openThinkInFocusedOrEditorPane(id);
@@ -913,10 +1109,12 @@ export class PsccController {
     this.handlers.bind('WorkingPanel.Pane.Focus', ({ args }) => {
       const order = this.getOrderedPaneIds();
       if (order.length === 0) return null;
-      let targetIdx = 0;
-      if (args.index === 'first') targetIdx = 0;
-      else if (args.index === 'last') targetIdx = order.length - 1;
-      else targetIdx = Math.max(0, Math.min(order.length - 1, Number(args.index) - 1));
+      const targetIdx =
+        args.index === 'first'
+          ? 0
+          : args.index === 'last'
+            ? order.length - 1
+            : Math.max(0, Math.min(order.length - 1, Number(args.index) - 1));
       const paneId = order[targetIdx];
       const pane = this.panes.get(paneId)!;
       this.focusedPaneId = pane.id;
@@ -1317,8 +1515,10 @@ export class PsccController {
    * Dispatch a keyboard shortcut through the loaded KeyBindings table.
    * - Outside ExMode, plain single keys are NOT matched against `[ExApp]` / `[ExOpt]` bindings
    *   so Editor typing always takes priority.
-   * - `Escape` (or re-pressing `Alt+A` in `ExApp`, `Alt+O` in `ExOpt`) exits ExMode cleanly.
-   * - `ExApp` remains active for chained navigation until explicitly exited; `ExOpt` auto-exits after one toggle.
+   * - ExMode follows the original modifier-held design: releasing all modifier keys (`handleKeyUp`)
+   *   or losing window focus (`handleWindowBlur`) automatically exits ExMode back to `None`.
+   * - Holding `Alt` in `ExApp` and pressing `A` executes `[ExApp] A` (panel left); key-repeat of the
+   *   initial entry key is safely suppressed. `Escape` remains available as an emergency cancel.
    */
   handleKeyInput(input: KeyInputLike): {
     handled: boolean;
@@ -1331,6 +1531,11 @@ export class PsccController {
 
     const focus = this.focusMemory.getCurrentFocus();
     const exMode = this.store.getString('Application.Status.ExMode');
+
+    // Suppress OS key-repeat of the entry key right after entering ExMode (e.g. holding Alt+A)
+    if (exMode !== 'None' && input.repeat && normalized === this.exModeEntryKey) {
+      return { handled: true, passThrough: false };
+    }
 
     // Escape exits any active ExMode, or closes open pane menus
     if (normalized === 'escape') {
@@ -1346,19 +1551,13 @@ export class PsccController {
       }
     }
 
-    // Re-pressing Alt+A in ExApp or Alt+O in ExOpt exits ExMode cleanly
-    if ((exMode === 'ExApp' && normalized === 'alt+a') || (exMode === 'ExOpt' && normalized === 'alt+o')) {
-      this.executeExpression('set Application.Status.ExMode None', { key: normalized });
-      return { handled: true, passThrough: false };
-    }
-
     const matched = matchKeyBinding(this.bindings, focus, exMode, normalized);
     if (!matched) {
-      // While in ExMode, consume unbound plain keys so they don't leak accidentally into the textarea
+      // While in ExMode, consume unbound keys so they don't leak accidentally into the textarea
       if (exMode !== 'None' && !input.ctrlKey && !input.metaKey) {
         this.setNotice({
           kind: 'info',
-          message: `[${exMode}] 未割当キー: ${normalized}（Esc または Alt+${exMode === 'ExApp' ? 'A' : 'O'} で解除）`,
+          message: `[${exMode}] 未割当キー: ${normalized}（修飾キーを離すか Esc で解除）`,
           key: normalized,
         });
         return { handled: true, passThrough: false };
@@ -1368,15 +1567,35 @@ export class PsccController {
 
     const outcome = this.executeExpression(matched.expression.raw, { key: matched.keySpec.raw });
 
-    // Auto-exit ExOpt after a one-shot option toggle (keep ExApp active until Escape / Alt+A for multi-step nav)
-    if (
-      exMode === 'ExOpt' &&
-      !(
-        matched.expression.kind === 'status' &&
-        matched.expression.statusId === 'Application.Status.ExMode'
-      )
-    ) {
-      this.store.set('Application.Status.ExMode', 'None');
+    const isExModeSetter =
+      matched.expression.kind === 'status' &&
+      matched.expression.statusId === 'Application.Status.ExMode';
+
+    if (isExModeSetter && outcome.ok) {
+      const nextMode = this.store.getString('Application.Status.ExMode');
+      if (nextMode !== 'None') {
+        const mods = [
+          input.ctrlKey && 'ctrl',
+          input.altKey && 'alt',
+          input.shiftKey && 'shift',
+          input.metaKey && 'meta',
+        ]
+          .filter(Boolean)
+          .join('+');
+        this.exModeModKey = mods;
+        this.exModeEntryKey = normalized;
+        this.emit();
+      }
+    } else if (exMode !== 'None') {
+      // Once another key is pressed in ExMode, stop suppressing repeats of the entry key
+      this.exModeEntryKey = null;
+
+      // In ExOpt: keep active while modifier is held (original behavior); if invoked without modifiers
+      // (e.g. single-shot or status-bar click), auto-exit back to None after executing the toggle.
+      const modHeld = Boolean(input.ctrlKey || input.altKey || input.metaKey);
+      if (exMode === 'ExOpt' && !modHeld) {
+        this.store.set('Application.Status.ExMode', 'None');
+      }
     }
 
     if (
@@ -1395,14 +1614,108 @@ export class PsccController {
     };
   }
 
+  /**
+   * Release ExMode automatically when all modifier keys are released (original TTWebCC behavior).
+   * Only clears ExMode that was entered with modifier keys (`exModeModKey !== ''`).
+   */
+  handleKeyUp(input: KeyInputLike): boolean {
+    const exMode = this.store.getString('Application.Status.ExMode');
+    if (exMode === 'None' || !this.exModeModKey) return false;
+    const anyModHeld = Boolean(input.ctrlKey || input.altKey || input.shiftKey || input.metaKey);
+    if (!anyModHeld) {
+      this.store.set('Application.Status.ExMode', 'None');
+      return true;
+    }
+    return false;
+  }
+
+  /** Clear active ExMode when the window loses focus (prevents stuck ExMode on Alt+Tab). */
+  handleWindowBlur(): void {
+    const exMode = this.store.getString('Application.Status.ExMode');
+    if (exMode !== 'None') {
+      this.store.set('Application.Status.ExMode', 'None');
+    }
+  }
+
   /** Focus a panel/subPanel/uiComponent cleanly through FocusMemoryManager. */
   setFocus(target: KeyFocusState): void {
+    if (isCollapsiblePanel(target.panel) && !this.isPanelOpen(target.panel)) {
+      this.redirectFocusToWorking();
+      this.emit();
+      return;
+    }
     this.focusMemory.setFocus(target);
+    this.activeSubComponentIndex = 0;
+    this.focusVersion += 1;
     if (target.panel === 'Working' && this.panes.has(target.subPanel)) {
       this.focusedPaneId = target.subPanel;
       this.syncFocusedPaneStatuses();
     }
     this.emit();
+  }
+
+  /** Focus a panel by name, restoring its FocusMemory (refuses closed/hidden panels). */
+  focusPanelByName(panel: string): KeyFocusState {
+    if (isCollapsiblePanel(panel) && !this.isPanelOpen(panel)) {
+      this.redirectFocusToWorking();
+      this.emit();
+      return this.focusMemory.getCurrentFocus();
+    }
+    const restored = this.focusMemory.focusPanel(panel);
+    this.activeSubComponentIndex = 0;
+    this.focusVersion += 1;
+    if (restored.panel === 'Working' && this.panes.has(restored.subPanel)) {
+      this.focusedPaneId = restored.subPanel;
+      this.syncFocusedPaneStatuses();
+    }
+    this.emit();
+    return restored;
+  }
+
+  /** Toggle a collapsible panel's Area open/close; restores FocusMemory when opening, redirects to Working when closing. */
+  togglePanelArea(panel: CollapsiblePanelId): void {
+    if (!this.isPanelVisibleInCurrentMode(panel)) return;
+    const keys = PANEL_STATUS_KEYS[panel];
+    const wasOpen = this.store.getBoolean(keys.isOpen);
+    this.executeExpression(`toggle ${keys.isOpen}`);
+    if (!wasOpen && this.store.getBoolean(keys.isOpen)) {
+      this.focusPanelByName(panel);
+    }
+  }
+
+  /** VerticalTabBar tab rule: closed -> open in mode; open & same mode -> close; open & other mode -> switch mode. */
+  selectPanelMode(panel: CollapsiblePanelId, mode: string): void {
+    if (!this.isPanelVisibleInCurrentMode(panel)) return;
+    const keys = PANEL_STATUS_KEYS[panel];
+    const isOpen = this.store.getBoolean(keys.isOpen);
+    const curMode = this.store.getString(keys.modeName);
+
+    if (!isOpen) {
+      this.executeExpression(`set ${keys.modeName} ${mode}`);
+      this.executeExpression(`set ${keys.isOpen} true`);
+      const target = panelModeToFocusTarget(panel, mode);
+      this.setFocus({ panel, subPanel: target.subPanel, uiComponent: target.uiComponent });
+      return;
+    }
+
+    if (curMode === mode) {
+      this.executeExpression(`set ${keys.isOpen} false`);
+      return;
+    }
+
+    this.executeExpression(`set ${keys.modeName} ${mode}`);
+    const target = panelModeToFocusTarget(panel, mode);
+    this.setFocus({ panel, subPanel: target.subPanel, uiComponent: target.uiComponent });
+  }
+
+  /** Resize a collapsible panel's Area via Splitter drag (persisted to pc scope via Status expressions). */
+  resizePanelArea(panel: CollapsiblePanelId, widthPx: number): void {
+    const clamped = clampAreaWidth(widthPx);
+    const keys = PANEL_STATUS_KEYS[panel];
+    this.store.set(keys.userWidth, clamped);
+    if (this.store.getString(keys.openWidth) !== 'user') {
+      this.store.set(keys.openWidth, 'user');
+    }
   }
 
   // ── Persistence (`persist: true` separated by scope: app / pc / vault) ──
@@ -1457,6 +1770,11 @@ export class PsccController {
       }
     } else if (this.host.kind === 'memory') {
       await this.openVault('/memory-vault', false);
+    }
+
+    const curFocus = this.focusMemory.getCurrentFocus();
+    if (isCollapsiblePanel(curFocus.panel) && !this.isPanelOpen(curFocus.panel)) {
+      this.redirectFocusToWorking();
     }
 
     this.initialized = true;
@@ -1548,7 +1866,7 @@ export class PsccController {
       if (numMatch) maxSeq = Math.max(maxSeq, Number(numMatch[1]));
 
       const rawKind = e.kind;
-      let kind: PaneKind =
+      const kind: PaneKind =
         rawKind === 'reference' || rawKind === 'html' || rawKind === 'editor' ? rawKind : 'editor';
       const thinkid = typeof e.thinkid === 'string' && e.thinkid ? e.thinkid : null;
       const htmlSource: HtmlPaneSourceKind = e.htmlSource === 'think' ? 'think' : 'file';
@@ -1599,9 +1917,8 @@ export class PsccController {
           continue;
         }
         // Prevent dual-editor conflict on restore
-        if (kind === 'editor') {
+        if (pane.kind === 'editor') {
           if (editedThinkIds.has(thinkid)) {
-            kind = 'reference';
             pane.kind = 'reference';
           } else {
             editedThinkIds.add(thinkid);
@@ -2082,6 +2399,37 @@ export class PsccController {
       this.isExpressionImplemented(b.expression),
     ).length;
 
+    const panels: Record<CollapsiblePanelId, PanelAreaState> = {
+      Thinktank: {
+        panel: 'Thinktank',
+        isOpen: this.store.getBoolean('ThinktankPanel.Area.IsOpen'),
+        openWidth: this.store.getString('ThinktankPanel.Area.OpenWidth') as AreaWidthMode,
+        userWidth: this.store.getNumber('ThinktankPanel.Area.UserWidth'),
+        mode: this.store.getString('ThinktankPanel.Mode.Name'),
+      },
+      Seeds: {
+        panel: 'Seeds',
+        isOpen: this.store.getBoolean('SeedsPanel.Area.IsOpen'),
+        openWidth: this.store.getString('SeedsPanel.Area.OpenWidth') as AreaWidthMode,
+        userWidth: this.store.getNumber('SeedsPanel.Area.UserWidth'),
+        mode: this.store.getString('SeedsPanel.Mode.Name'),
+      },
+      WorkingSetting: {
+        panel: 'WorkingSetting',
+        isOpen: this.store.getBoolean('WorkingSettingPanel.Area.IsOpen'),
+        openWidth: this.store.getString('WorkingSettingPanel.Area.OpenWidth') as AreaWidthMode,
+        userWidth: this.store.getNumber('WorkingSettingPanel.Area.UserWidth'),
+        mode: this.store.getString('WorkingSettingPanel.Mode.Name'),
+      },
+      Harvest: {
+        panel: 'Harvest',
+        isOpen: this.store.getBoolean('HarvestPanel.Area.IsOpen'),
+        openWidth: this.store.getString('HarvestPanel.Area.OpenWidth') as AreaWidthMode,
+        userWidth: this.store.getNumber('HarvestPanel.Area.UserWidth'),
+        mode: this.store.getString('HarvestPanel.Mode.Name'),
+      },
+    };
+
     const statusSnapshot: Record<string, StatusValue> = {
       'Application.PanelDisplay.Mode': this.store.get('Application.PanelDisplay.Mode'),
       'Application.Display.Zoom': this.store.get('Application.Display.Zoom'),
@@ -2090,9 +2438,22 @@ export class PsccController {
       'Thinktank.KeyFocused.Panel': this.store.get('Thinktank.KeyFocused.Panel'),
       'Thinktank.KeyFocused.SubPanel': this.store.get('Thinktank.KeyFocused.SubPanel'),
       'Thinktank.KeyFocused.UIComponent': this.store.get('Thinktank.KeyFocused.UIComponent'),
+      'Thinktank.FocusMemory.SubPanel': this.store.get('Thinktank.FocusMemory.SubPanel'),
+      'Thinktank.FocusMemory.UIComponent': this.store.get('Thinktank.FocusMemory.UIComponent'),
       'Working.FocusMemory.PaneTitle': this.store.get('Working.FocusMemory.PaneTitle'),
       'Working.FocusMemory.UIComponent': this.store.get('Working.FocusMemory.UIComponent'),
       'ThinktankPanel.Area.IsOpen': this.store.get('ThinktankPanel.Area.IsOpen'),
+      'ThinktankPanel.Area.OpenWidth': this.store.get('ThinktankPanel.Area.OpenWidth'),
+      'ThinktankPanel.Area.UserWidth': this.store.get('ThinktankPanel.Area.UserWidth'),
+      'SeedsPanel.Area.IsOpen': this.store.get('SeedsPanel.Area.IsOpen'),
+      'SeedsPanel.Area.OpenWidth': this.store.get('SeedsPanel.Area.OpenWidth'),
+      'SeedsPanel.Area.UserWidth': this.store.get('SeedsPanel.Area.UserWidth'),
+      'WorkingSettingPanel.Area.IsOpen': this.store.get('WorkingSettingPanel.Area.IsOpen'),
+      'WorkingSettingPanel.Area.OpenWidth': this.store.get('WorkingSettingPanel.Area.OpenWidth'),
+      'WorkingSettingPanel.Area.UserWidth': this.store.get('WorkingSettingPanel.Area.UserWidth'),
+      'HarvestPanel.Area.IsOpen': this.store.get('HarvestPanel.Area.IsOpen'),
+      'HarvestPanel.Area.OpenWidth': this.store.get('HarvestPanel.Area.OpenWidth'),
+      'HarvestPanel.Area.UserWidth': this.store.get('HarvestPanel.Area.UserWidth'),
       'WorkingPanel.Panes.Count': this.store.get('WorkingPanel.Panes.Count'),
       'WorkingPanel.Panes.MaxCount': this.store.get('WorkingPanel.Panes.MaxCount'),
       'WorkingPanel.Panes.Layout': this.store.get('WorkingPanel.Panes.Layout'),
@@ -2134,12 +2495,15 @@ export class PsccController {
       paneMenuOpenForId: this.paneMenuOpenForId,
       historyMenuOpenForId: this.historyMenuOpenForId,
       activeSubComponentIndex: this.activeSubComponentIndex,
+      focusVersion: this.focusVersion,
       lastCopiedTag: this.lastCopiedTag,
       focus: this.focusMemory.getCurrentFocus(),
       exMode: this.store.getString('Application.Status.ExMode'),
+      exModeModKey: this.exModeModKey,
       panelDisplayMode: this.store.getString('Application.PanelDisplay.Mode'),
       zoom: this.store.getNumber('Application.Display.Zoom'),
-      isThinktankPanelOpen: this.store.getBoolean('ThinktankPanel.Area.IsOpen'),
+      isThinktankPanelOpen: panels.Thinktank.isOpen,
+      panels,
       toolBarMode: this.store.getString('ToolBar.Mode.Name'),
       lineNumbersVisible: this.store.getBoolean('TextEditor.LineNumbers.IsVisible'),
       wordWrapVisible: this.store.getBoolean('TextEditor.WordWrap.IsVisible'),

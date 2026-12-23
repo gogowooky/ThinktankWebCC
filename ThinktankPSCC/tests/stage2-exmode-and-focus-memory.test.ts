@@ -56,10 +56,13 @@ describe('Stage 2 Editor-centric KeyBindings, ExMode (ExApp / ExOpt), and FocusM
     ctrl.handleKeyInput({ key: 'Escape' });
     expect(ctrl.getSnapshot().exMode).toBe('None');
 
-    // Re-entering ExApp and pressing Alt+A again also exits ExApp
+    // Re-entering ExApp: holding Alt + pressing A executes [ExApp] A (panel left), and releasing Alt exits ExApp
     ctrl.handleKeyInput({ key: 'a', altKey: true });
     expect(ctrl.getSnapshot().exMode).toBe('ExApp');
     ctrl.handleKeyInput({ key: 'a', altKey: true });
+    expect(ctrl.getSnapshot().focus.panel).toBe('Thinktank');
+    expect(ctrl.getSnapshot().exMode).toBe('ExApp');
+    ctrl.handleKeyUp({ key: 'Alt', altKey: false, ctrlKey: false, shiftKey: false, metaKey: false });
     expect(ctrl.getSnapshot().exMode).toBe('None');
 
     ctrl.dispose();

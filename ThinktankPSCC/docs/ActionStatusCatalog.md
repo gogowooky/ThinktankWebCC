@@ -5,7 +5,7 @@
 ## サマリー
 
 - **Action 定義数**: 62件（キーバインディング有: 46件 / 無: 16件）
-- **Status 定義数**: 166件（writable: 127件 / persist: 120件 / キーバインディング有: 11件）
+- **Status 定義数**: 170件（writable: 131件 / persist: 124件 / キーバインディング有: 11件）
 
 ## Action 一覧
 
@@ -121,18 +121,21 @@
 | `ThinktankPanel.Filter.CursorPosID` | Thinktank一覧カーソルID | ThinktankパネルThink一覧のカーソル位置Think ID | string | - | `""` | false | false | app | 無 |
 | `ThinktankPanel.Filter.CursorPos` | Thinktank一覧カーソル行 | ThinktankパネルThink一覧のカーソル行番号（1始まり、0=なし） | number | >= 0 | `0` | false | false | app | 無 |
 | `ThinktankPanel.Area.OpenWidth` | Thinktankパネル幅モード | ThinktankパネルOpen時の幅プリセット | enum | init \| user \| foredit | `init` | true | true | pc | 無 |
+| `ThinktankPanel.Area.UserWidth` | Thinktankパネルユーザー幅 | Splitterドラッグで設定したThinktankパネルの幅（px） | number | 120..1200 | `280` | true | true | pc | 無 |
 | `ThinktankPanel.Area.IsOpen` | Thinktankパネル表示 | Thinktankパネルを開いているかどうか | boolean | true \| false | `true` | true | true | pc | 無 |
 | `ThinktankPanel.Mode.Name` | Thinktankパネルモード | Thinktankパネルの表示モード | enum | Filter \| Chat \| Project \| Aiview \| Aichat \| Settings | `Filter` | true | true | app | 無 |
 | `ThinktankPanel.CurrentItem.ID` | Thinktank選択項目ID | Thinktankパネルで現在フォーカス中のThink ID | string | /^(\d{4}-\d{2}-\d{2}-\d{6})?$/ | `""` | false | false | app | 無 |
 | `SeedsPanel.Filter.CursorPosID` | Seeds一覧カーソルID | SeedsパネルThink一覧のカーソル位置Think ID | string | - | `""` | false | false | app | 無 |
 | `SeedsPanel.Filter.CursorPos` | Seeds一覧カーソル行 | SeedsパネルThink一覧のカーソル行番号（1始まり、0=なし） | number | >= 0 | `0` | false | false | app | 無 |
 | `SeedsPanel.Area.OpenWidth` | Seedsパネル幅モード | SeedsパネルOpen時の幅プリセット | enum | init \| user \| foredit | `init` | true | true | pc | 無 |
-| `SeedsPanel.Area.IsOpen` | Seedsパネル表示 | Seedsパネルを開いているかどうか | boolean | true \| false | `false` | true | true | pc | 無 |
+| `SeedsPanel.Area.UserWidth` | Seedsパネルユーザー幅 | Splitterドラッグで設定したSeedsパネルの幅（px） | number | 120..1200 | `280` | true | true | pc | 無 |
+| `SeedsPanel.Area.IsOpen` | Seedsパネル表示 | Seedsパネルを開いているかどうか | boolean | true \| false | `true` | true | true | pc | 無 |
 | `SeedsPanel.Mode.Name` | Seedsパネルモード | Seedsパネルの表示モード | enum | Filter \| Chat \| Project \| Aiview \| Aichat \| Settings | `Filter` | true | true | app | 無 |
 | `SeedsPanel.CurrentItem.ID` | Seeds選択項目ID | Seedsパネルで現在フォーカス中のThink ID | string | /^(\d{4}-\d{2}-\d{2}-\d{6})?$/ | `""` | false | false | app | 無 |
 | `SeedsPanel.Project.ID` | SeedsプロジェクトID | Seedsパネルで選択中のプロジェクトThink ID | string | - | `none` | true | true | vault | 無 |
 | `WorkingSettingPanel.Area.OpenWidth` | Working設定パネル幅モード | Working設定パネルOpen時の幅プリセット | enum | init \| user \| foredit | `init` | true | true | pc | 無 |
-| `WorkingSettingPanel.Area.IsOpen` | Working設定パネル表示 | Working設定パネルを開いているかどうか | boolean | true \| false | `true` | true | true | pc | 無 |
+| `WorkingSettingPanel.Area.UserWidth` | Working設定パネルユーザー幅 | Splitterドラッグで設定したWorking設定パネルの幅（px） | number | 120..1200 | `280` | true | true | pc | 無 |
+| `WorkingSettingPanel.Area.IsOpen` | Working設定パネル表示 | Working設定パネルを開いているかどうか | boolean | true \| false | `false` | true | true | pc | 無 |
 | `WorkingSettingPanel.Mode.Name` | Working設定パネルモード | Working設定パネルの表示モード（カード・グラフは除外） | enum | Panes \| Texteditor \| Chatsetting \| Skillsetting \| Markdown \| Datagrid \| Html \| Aiview \| Aichat \| Chat \| Project | `Panes` | true | true | app | 無 |
 | `WorkingPanel.FocusedPane.Mode` | フォーカスペイン表示モード | フォーカス中ペインの表示モード（カード・グラフは除外、html含む） | enum | Working \| Texteditor \| Markdown \| Datagrid \| Html \| Chat | `Working` | true | false | app | 有 ([ExApp] M (cycle), [ExApp] Shift+M (cycle)) |
 | `WorkingPanel.FocusedPane.FileHistory` | フォーカスペイン履歴一覧 | フォーカス中ペインの読み込みファイル履歴（古い順・最大30件CSV） | string | - | `""` | false | false | app | 無 |
@@ -149,6 +152,7 @@
 | `WorkingPanel.FocusedPane.Index` | フォーカスペイン番号 | フォーカス中ペインの表示順番号（1始まり、0=なし） | number | >= 0 | `0` | false | false | app | 無 |
 | `WorkingPanel.Panes.MaxCount` | 最大ペイン数 | Workingパネルに同時表示できるペインの上限枚数（既定8、1〜16） | number | 1..16 | `8` | true | true | pc | 無 |
 | `HarvestPanel.Area.OpenWidth` | Harvestパネル幅モード | HarvestパネルOpen時の幅プリセット | enum | init \| user \| foredit | `init` | true | true | pc | 無 |
+| `HarvestPanel.Area.UserWidth` | Harvestパネルユーザー幅 | Splitterドラッグで設定したHarvestパネルの幅（px） | number | 120..1200 | `320` | true | true | pc | 無 |
 | `HarvestPanel.Area.IsOpen` | Harvestパネル表示 | Harvestパネルを開いているかどうか | boolean | true \| false | `true` | true | true | pc | 無 |
 | `HarvestPanel.Mode.Name` | Harvestパネルモード | Harvestパネルの表示モード | enum | Chat \| Project \| Aiview \| Aichat \| Settings | `Aiview` | true | true | app | 無 |
 | `TextEditor.Bullet.Marks` | 箇条書き行頭記号 | 箇条書きの行頭記号CSV（n番目がTextEditor.Bullet.StyleNに対応） | string | - | `・,-,*,■,●,=,↓,→,[✓]` | true | true | vault | 無 |

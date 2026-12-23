@@ -46,3 +46,29 @@ jobs:
       # 上の Production build で作った dist/ を使う
       - name: E2E (Electron)
         run: xvfb-run -a npm run test:e2e
+
+  verify-pscc:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ThinktankPSCC
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: ThinktankPSCC/package-lock.json
+
+      - run: npm ci
+
+      - name: PSCC Typecheck
+        run: npm run typecheck
+
+      - name: PSCC Unit tests
+        run: npm run test
+
+      - name: PSCC Production build
+        run: npm run build
+

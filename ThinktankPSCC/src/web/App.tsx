@@ -1,6 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PaneGroupNode, PaneLayoutNode } from '../app/paneLayout.ts';
 import type { PsccController, PsccPaneInfo, PsccSnapshot } from '../app/psccController.ts';
+import {
+  HarvestPanelView,
+  SeedsPanelView,
+  ThinktankPanelView,
+  WorkingSettingPanelView,
+} from './components/SidePanels.tsx';
+
+function vaultDisplayName(root?: string | null): string {
+  if (!root) return '未選択';
+  const parts = root.replace(/\\/g, '/').split('/').filter(Boolean);
+  return parts[parts.length - 1] || root;
+}
 
 function MarkdownPreview({ text }: { text: string }) {
   const blocks = useMemo(() => {
@@ -56,7 +68,11 @@ function MarkdownPreview({ text }: { text: string }) {
     return elements;
   }, [text]);
 
-  return <div className="pscc-reference-body">{blocks}</div>;
+  return (
+    <div className="pscc-reference-body" tabIndex={-1} data-focus-primary="true">
+      {blocks}
+    </div>
+  );
 }
 
 interface PaneCardProps {
@@ -73,13 +89,10 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
   const fontSize = Math.round((14 * snap.zoom) / 100);
   const lineCount = pane.doc ? pane.doc.body.split(/\r?\n/).length : 0;
 
-  // Keep DOM textarea focus & caret synced when focus moves via keyboard shortcuts (ExApp / Alt+PageDown etc.)
+  // Keep DOM textarea caret synced when cursor moves via keyboard shortcuts (Ctrl+N/P/A/E etc.)
   useEffect(() => {
     if (isFocused && pane.kind === 'editor' && textareaRef.current) {
       const el = textareaRef.current;
-      if (document.activeElement !== el && snap.exMode === 'None') {
-        el.focus({ preventScroll: true });
-      }
       if (el.selectionStart !== pane.caretPos || el.selectionEnd !== pane.selectionEnd) {
         try {
           el.setSelectionRange(pane.caretPos, pane.selectionEnd);
@@ -88,7 +101,7 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
         }
       }
     }
-  }, [isFocused, pane.kind, pane.caretPos, pane.selectionEnd, snap.exMode]);
+  }, [isFocused, pane.kind, pane.caretPos, pane.selectionEnd]);
 
   // Detect mouse clicks inside sandboxed HTML iframe via window blur + document.activeElement
   useEffect(() => {
@@ -114,6 +127,8 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
   return (
     <div
       className={`pscc-pane ${isFocused ? 'focused' : ''}`}
+      data-key-panel="Working"
+      data-key-subpanel={pane.id}
       data-pane-id={pane.id}
       data-pane-kind={pane.kind}
       onMouseDown={() => controller.focusPaneById(pane.id)}
@@ -137,6 +152,7 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
         <div className="pscc-pane-actions" onMouseDown={(e) => e.stopPropagation()}>
           <div className="pscc-mode-pills" role="group" aria-label="ペインモード切替">
             <button
+              type="button"
               className={`pscc-btn mini ${pane.kind === 'editor' ? 'active' : ''}`}
               title="編集モードへ切替"
               onClick={() => switchMode('Texteditor')}
@@ -144,6 +160,7 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
               編集
             </button>
             <button
+              type="button"
               className={`pscc-btn mini ${pane.kind === 'reference' ? 'active' : ''}`}
               title="参照モードへ切替"
               onClick={() => switchMode('Markdown')}
@@ -151,6 +168,7 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
               参照
             </button>
             <button
+              type="button"
               className={`pscc-btn mini ${pane.kind === 'html' ? 'active' : ''}`}
               title="HTML表示モードへ切替"
               onClick={() => switchMode('Html')}
@@ -162,6 +180,7 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
           {pane.kind !== 'html' && (
             <>
               <button
+                type="button"
                 className="pscc-btn mini"
                 disabled={pane.fileHistoryPos <= 1}
                 title="履歴を戻る (Alt+Backspace)"
@@ -173,6 +192,7 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
                 ←
               </button>
               <button
+                type="button"
                 className="pscc-btn mini"
                 disabled={pane.fileHistoryPos >= pane.fileHistory.length}
                 title="履歴を進む"
@@ -184,6 +204,7 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
                 →
               </button>
               <button
+                type="button"
                 className={`pscc-btn mini ${showHistory ? 'active' : ''}`}
                 title="ファイル履歴メニュー (Shift+Alt+Backspace)"
                 onClick={() => {
@@ -198,6 +219,7 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
 
           {pane.kind === 'editor' && (
             <button
+              type="button"
               className="pscc-btn mini primary"
               disabled={!pane.doc || snap.isRemoteCopy}
               title="保存 (Ctrl+S)"
@@ -208,6 +230,7 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
           )}
 
           <button
+            type="button"
             className={`pscc-btn mini ${showMenu ? 'active' : ''}`}
             title="ペインメニュー (Shift+F10)"
             onClick={() => {
@@ -219,6 +242,7 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
           </button>
 
           <button
+            type="button"
             className="pscc-btn mini"
             disabled={snap.panes.length <= 1}
             title={snap.panes.length <= 1 ? '最後の1枚は閉じられません' : 'このペインを閉じる'}
@@ -231,30 +255,35 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
         {showMenu && (
           <div className="pscc-popover" onMouseDown={(e) => e.stopPropagation()}>
             <button
+              type="button"
               className="pscc-menu-item"
               onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=editor dir=right')}
             >
               右に編集ペインを追加
             </button>
             <button
+              type="button"
               className="pscc-menu-item"
               onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=editor dir=down')}
             >
               下に編集ペインを縦分割
             </button>
             <button
+              type="button"
               className="pscc-menu-item"
               onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=reference dir=right')}
             >
               右に参照ペインを追加
             </button>
             <button
+              type="button"
               className="pscc-menu-item"
               onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=html dir=right')}
             >
               右にHTMLペインを追加
             </button>
             <button
+              type="button"
               className="pscc-menu-item"
               onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=html dir=down')}
             >
@@ -262,12 +291,14 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
             </button>
             <hr className="pscc-menu-sep" />
             <button
+              type="button"
               className="pscc-menu-item"
               onClick={() => controller.executeExpression('WorkingPanel.Pane.CopyTag')}
             >
               参照タグをコピー
             </button>
             <button
+              type="button"
               className="pscc-menu-item danger"
               disabled={snap.panes.length <= 1}
               onClick={() => controller.executeExpression('WorkingPanel.Pane.Close')}
@@ -285,6 +316,7 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
             ) : (
               pane.fileHistory.map((id, idx) => (
                 <button
+                  type="button"
                   key={`${id}-${idx}`}
                   className={`pscc-menu-item ${idx + 1 === pane.fileHistoryPos ? 'active' : ''}`}
                   onClick={() => {
@@ -300,7 +332,7 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
         )}
       </div>
 
-      {/* ── Editor Pane ── */}
+      {/* ── Editor Pane (Stage A Monaco container slot) ── */}
       {pane.kind === 'editor' && (
         pane.doc ? (
           <>
@@ -320,7 +352,12 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
                 onChange={(e) => controller.editPaneThink(pane.id, { keywords: e.target.value })}
               />
             </div>
-            <div className="pscc-editor-wrap" style={{ fontSize }}>
+            <div
+              className="pscc-editor-wrap"
+              data-editor-host="monaco-slot"
+              data-pane-id={pane.id}
+              style={{ fontSize }}
+            >
               {snap.lineNumbersVisible && (
                 <div className="pscc-gutter" style={{ fontSize }}>
                   {Array.from({ length: Math.max(1, lineCount) }, (_, i) => (
@@ -330,6 +367,7 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
               )}
               <textarea
                 ref={textareaRef}
+                data-focus-primary="true"
                 className={`pscc-textarea ${snap.wordWrapVisible ? '' : 'nowrap'}`}
                 style={{ fontSize }}
                 value={pane.doc.body}
@@ -356,8 +394,31 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
             </div>
           </>
         ) : (
-          <div className="pscc-empty">
-            左の一覧からThinkを選択するか「＋ 新規Think」で作成してください。
+          <div className="pscc-empty pscc-empty-pane" tabIndex={-1} data-focus-primary="true">
+            <p>
+              {snap.isThinktankPanelOpen
+                ? '左の一覧からThinkを選択するか「＋ 新規Think」で作成してください。'
+                : '一覧パネルを開くか、新規Thinkで作成してください。'}
+            </p>
+            <div className="pscc-empty-actions">
+              {!snap.isThinktankPanelOpen && (
+                <button
+                  type="button"
+                  className="pscc-btn"
+                  onClick={() => controller.togglePanelArea('Thinktank')}
+                >
+                  一覧パネルを開く
+                </button>
+              )}
+              <button
+                type="button"
+                className="pscc-btn primary"
+                disabled={!snap.vault || snap.vault.isReadOnly}
+                onClick={() => controller.executeExpression('WorkingPanel.Pane.HistoryAct action=addNew')}
+              >
+                ＋ 新規Think
+              </button>
+            </div>
           </div>
         )
       )}
@@ -367,18 +428,42 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
         pane.doc ? (
           <MarkdownPreview text={pane.doc.body} />
         ) : (
-          <div className="pscc-empty">
-            参照するThinkが未選択です。左の一覧からThinkの「参照」ボタンを押すか選択してください。
+          <div className="pscc-empty pscc-empty-pane" tabIndex={-1} data-focus-primary="true">
+            <p>
+              {snap.isThinktankPanelOpen
+                ? '参照するThinkが未選択です。左の一覧からThinkの「参照」ボタンを押すか選択してください。'
+                : '参照するThinkが未選択です。一覧パネルを開くか、新規Thinkで作成してください。'}
+            </p>
+            <div className="pscc-empty-actions">
+              {!snap.isThinktankPanelOpen && (
+                <button
+                  type="button"
+                  className="pscc-btn"
+                  onClick={() => controller.togglePanelArea('Thinktank')}
+                >
+                  一覧パネルを開く
+                </button>
+              )}
+              <button
+                type="button"
+                className="pscc-btn primary"
+                disabled={!snap.vault || snap.vault.isReadOnly}
+                onClick={() => controller.executeExpression('WorkingPanel.Pane.HistoryAct action=addNew')}
+              >
+                ＋ 新規Think
+              </button>
+            </div>
           </div>
         )
       )}
 
       {/* ── HTML Pane (Offline Sandbox, Scripts Disabled) ── */}
       {pane.kind === 'html' && (
-        <div className="pscc-html-pane">
+        <div className="pscc-html-pane" tabIndex={-1}>
           <div className="pscc-html-toolbar" onMouseDown={(e) => e.stopPropagation()}>
             <select
               className="pscc-select"
+              data-focus-primary="true"
               value={pane.htmlSource === 'file' ? `file:${pane.htmlPath ?? ''}` : `think:${pane.doc?.thinkid ?? ''}`}
               onChange={(e) => {
                 const v = e.target.value;
@@ -517,6 +602,46 @@ function PaneGroupView({
   );
 }
 
+const FOCUSABLE_SELECTOR =
+  'textarea:not([disabled]), input:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex="-1"]';
+
+function focusElementInContainer(container: HTMLElement | null, componentIndex: number): void {
+  if (!container) return;
+  if (container.closest('[inert]') || container.classList.contains('closed')) return;
+
+  const candidates = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (el) => !el.closest('[inert]') && !el.closest('.closed'),
+  );
+
+  if (componentIndex > 0 && candidates.length > 0) {
+    const target = candidates[componentIndex % candidates.length];
+    target.focus({ preventScroll: true });
+    return;
+  }
+
+  // If DOM focus is already inside this target container (e.g., user clicked a button/input inside it), preserve it
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && container.contains(active) && !active.closest('[inert]')) {
+    return;
+  }
+
+  const primary = container.querySelector<HTMLElement>('[data-focus-primary="true"]');
+  if (primary && !primary.closest('[inert]') && !primary.closest('.closed')) {
+    primary.focus({ preventScroll: true });
+    return;
+  }
+
+  if (candidates.length > 0) {
+    candidates[0].focus({ preventScroll: true });
+    return;
+  }
+
+  if (!container.hasAttribute('tabindex')) {
+    container.setAttribute('tabindex', '-1');
+  }
+  container.focus({ preventScroll: true });
+}
+
 export function App({ controller }: { controller: PsccController }) {
   const [snap, setSnap] = useState<PsccSnapshot>(() => controller.getSnapshot());
   const [showBindingsDrawer, setShowBindingsDrawer] = useState(false);
@@ -524,6 +649,10 @@ export function App({ controller }: { controller: PsccController }) {
   const [vaultInput, setVaultInput] = useState('');
   const [showVaultPrompt, setShowVaultPrompt] = useState(false);
   const [isDraggingSplitter, setIsDraggingSplitter] = useState(false);
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280,
+  );
+  const shellRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const unsub = controller.subscribe(setSnap);
@@ -531,7 +660,42 @@ export function App({ controller }: { controller: PsccController }) {
     return unsub;
   }, [controller]);
 
-  // Global keyboard handler routed through PSCC KeyBindings + OperationDispatcher
+  // Track viewport width for `foredit` (30%) panel width preset
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // Sync real DOM focus whenever controller focus / FocusMemory / sub-component changes
+  useEffect(() => {
+    const root = shellRef.current;
+    if (!root) return;
+
+    const { panel, subPanel } = snap.focus;
+    if (panel === 'Working') {
+      const paneEl =
+        root.querySelector<HTMLElement>(`[data-key-panel="Working"][data-pane-id="${subPanel}"]`) ??
+        root.querySelector<HTMLElement>('[data-key-panel="Working"]');
+      focusElementInContainer(paneEl, snap.activeSubComponentIndex);
+      return;
+    }
+
+    if (panel === 'Thinktank' || panel === 'Seeds' || panel === 'WorkingSetting' || panel === 'Harvest') {
+      const areaEl = root.querySelector<HTMLElement>(
+        `[data-key-panel="${panel}"] .pscc-panel-area:not(.closed)`,
+      );
+      focusElementInContainer(areaEl, snap.activeSubComponentIndex);
+      return;
+    }
+
+    if (panel === 'ToolBar') {
+      const barEl = root.querySelector<HTMLElement>('[data-key-panel="ToolBar"]');
+      focusElementInContainer(barEl, snap.activeSubComponentIndex);
+    }
+  }, [snap.focus, snap.focusVersion, snap.activeSubComponentIndex, snap.panelDisplayMode]);
+
+  // Global keyboard handler routed through PSCC KeyBindings + OperationDispatcher + modifier-held ExMode
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       // Ctrl+S saves focused editor Think directly
@@ -561,6 +725,7 @@ export function App({ controller }: { controller: PsccController }) {
         altKey: e.altKey,
         shiftKey: e.shiftKey,
         metaKey: e.metaKey,
+        repeat: e.repeat,
       });
 
       if (result.handled && !result.passThrough) {
@@ -569,8 +734,28 @@ export function App({ controller }: { controller: PsccController }) {
       }
     };
 
+    const onKeyUp = (e: KeyboardEvent) => {
+      controller.handleKeyUp({
+        key: e.key,
+        ctrlKey: e.ctrlKey,
+        altKey: e.altKey,
+        shiftKey: e.shiftKey,
+        metaKey: e.metaKey,
+      });
+    };
+
+    const onWindowBlur = () => {
+      controller.handleWindowBlur();
+    };
+
     window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('blur', onWindowBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('blur', onWindowBlur);
+    };
   }, [controller]);
 
   const handleStartSplitterDrag = useCallback(
@@ -618,7 +803,7 @@ export function App({ controller }: { controller: PsccController }) {
   }, [snap.panes]);
 
   const bindingsWithStatus = useMemo(() => {
-    const all = controller.listKeyBindingsWithStatus();
+    const all = snap.bindingsCount > 0 ? controller.listKeyBindingsWithStatus() : [];
     const q = bindingFilter.trim().toLowerCase();
     if (!q) return all;
     return all.filter(
@@ -630,132 +815,22 @@ export function App({ controller }: { controller: PsccController }) {
     );
   }, [controller, snap.bindingsCount, bindingFilter]);
 
-  const handleOpenVaultClick = async () => {
+  const handleOpenVaultClick = useCallback(async () => {
     if (snap.hostKind === 'webview2') {
       await controller.pickAndOpenVault(false);
     } else {
       setVaultInput(snap.vault?.root ?? '/memory-vault');
       setShowVaultPrompt((v) => !v);
     }
-  };
+  }, [controller, snap.hostKind, snap.vault?.root]);
 
   const pendingClosePane = snap.pendingClosePaneId ? paneMap.get(snap.pendingClosePaneId) ?? null : null;
+  const isThinkMode = snap.panelDisplayMode === 'Think';
 
   return (
-    <div className="pscc-shell">
-      <header className="pscc-topbar">
-        <span className="pscc-brand">ThinktankPSCC</span>
-        <span className="pscc-vault-path" title={snap.vault?.root ?? '未選択'}>
-          Vault: {snap.vault ? snap.vault.root : '未選択'}
-        </span>
-
-        <button className="pscc-btn" onClick={() => void handleOpenVaultClick()}>
-          Vaultを開く
-        </button>
-        <button
-          className="pscc-btn primary"
-          disabled={!snap.vault || snap.vault.isReadOnly}
-          onClick={() => controller.executeExpression('WorkingPanel.Pane.HistoryAct action=addNew')}
-        >
-          ＋ 新規Think
-        </button>
-
-        <span className="pscc-sep" />
-
-        <button
-          className={`pscc-btn ${snap.isThinktankPanelOpen ? 'active' : ''}`}
-          onClick={() => controller.executeExpression('toggle ThinktankPanel.Area.IsOpen')}
-        >
-          一覧パネル
-        </button>
-
-        {/* Multi-pane controls (all routed through WorkingPanel.Pane.Add / Close) */}
-        <button
-          className="pscc-btn"
-          title="右に編集ペインを追加 (WorkingPanel.Pane.Add kind=editor dir=right)"
-          onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=editor dir=right')}
-        >
-          ＋編集
-        </button>
-        <button
-          className="pscc-btn"
-          title="右に参照ペインを追加 (WorkingPanel.Pane.Add kind=reference dir=right)"
-          onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=reference dir=right')}
-        >
-          ＋参照
-        </button>
-        <button
-          className="pscc-btn"
-          title="右にHTMLペインを追加 (WorkingPanel.Pane.Add kind=html dir=right)"
-          onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=html dir=right')}
-        >
-          ＋HTML
-        </button>
-        <button
-          className="pscc-btn"
-          title="フォーカス中ペインの下に縦分割追加 (dir=down)"
-          onClick={() => {
-            const defaultKind = controller.store.getString('Vault.DefaultPane.Kind');
-            controller.executeExpression(`WorkingPanel.Pane.Add kind=${defaultKind} dir=down`);
-          }}
-        >
-          ＋下分割
-        </button>
-        <button
-          className="pscc-btn"
-          disabled={snap.panes.length <= 1}
-          title="フォーカス中ペインを閉じる (WorkingPanel.Pane.Close)"
-          onClick={() => controller.executeExpression('WorkingPanel.Pane.Close')}
-        >
-          ペイン閉じる
-        </button>
-
-        <span className="pscc-sep" />
-
-        <button
-          className={`pscc-btn ${snap.panelDisplayMode === 'Edit' ? 'active' : ''}`}
-          onClick={() => controller.executeExpression('set Application.PanelDisplay.Mode Edit')}
-        >
-          Edit
-        </button>
-        <button
-          className={`pscc-btn ${snap.panelDisplayMode === 'Think' ? 'active' : ''}`}
-          onClick={() => controller.executeExpression('set Application.PanelDisplay.Mode Think')}
-        >
-          Think
-        </button>
-        <button className="pscc-btn" onClick={() => controller.executeExpression('step Application.Display.Zoom -10')}>
-          A-
-        </button>
-        <span>{snap.zoom}%</span>
-        <button className="pscc-btn" onClick={() => controller.executeExpression('step Application.Display.Zoom +10')}>
-          A+
-        </button>
-        <button
-          className={`pscc-btn ${snap.lineNumbersVisible ? 'active' : ''}`}
-          onClick={() => controller.executeExpression('toggle TextEditor.LineNumbers.IsVisible')}
-        >
-          行番号
-        </button>
-        <button
-          className={`pscc-btn ${snap.wordWrapVisible ? 'active' : ''}`}
-          onClick={() => controller.executeExpression('toggle TextEditor.WordWrap.IsVisible')}
-        >
-          折り返し
-        </button>
-
-        <span className="pscc-sep" />
-
-        <button
-          className={`pscc-btn ${showBindingsDrawer ? 'active' : ''}`}
-          onClick={() => setShowBindingsDrawer((v) => !v)}
-        >
-          キーバインド ({snap.implementedBindingsCount}/{snap.bindingsCount})
-        </button>
-      </header>
-
+    <div ref={shellRef} className="pscc-shell" data-display-mode={snap.panelDisplayMode}>
       {showVaultPrompt && (
-        <div className="pscc-topbar" style={{ background: '#192030' }}>
+        <div className="pscc-vault-prompt" role="dialog" aria-label="メモリVault切替">
           <span>メモリVault名:</span>
           <input
             className="pscc-input"
@@ -764,6 +839,7 @@ export function App({ controller }: { controller: PsccController }) {
             style={{ width: 260 }}
           />
           <button
+            type="button"
             className="pscc-btn primary"
             onClick={() => {
               setShowVaultPrompt(false);
@@ -772,7 +848,7 @@ export function App({ controller }: { controller: PsccController }) {
           >
             開く
           </button>
-          <button className="pscc-btn" onClick={() => setShowVaultPrompt(false)}>
+          <button type="button" className="pscc-btn" onClick={() => setShowVaultPrompt(false)}>
             キャンセル
           </button>
         </div>
@@ -785,132 +861,76 @@ export function App({ controller }: { controller: PsccController }) {
           </span>
           <div style={{ display: 'flex', gap: 6 }}>
             <button
+              type="button"
               className="pscc-btn primary"
               onClick={() => void controller.confirmClosePane('save')}
             >
               保存して閉じる
             </button>
             <button
+              type="button"
               className="pscc-btn danger"
               onClick={() => void controller.confirmClosePane('discard')}
             >
               破棄して閉じる
             </button>
-            <button className="pscc-btn" onClick={() => controller.cancelClosePane()}>
+            <button type="button" className="pscc-btn" onClick={() => controller.cancelClosePane()}>
               キャンセル
             </button>
           </div>
         </div>
       )}
 
-      <main className="pscc-main">
-        {snap.isThinktankPanelOpen && (
-          <aside
-            className={`pscc-sidebar ${snap.focus.panel === 'Thinktank' ? 'focused' : ''}`}
-            onMouseDown={() =>
-              controller.setFocus({ panel: 'Thinktank', subPanel: 'Filer', uiComponent: 'ThinkFiler' })
-            }
-          >
-            <div className="pscc-panel-header">
-              <span>Think一覧 ({snap.filteredThinks.length})</span>
-              <button
-                className="pscc-btn mini"
-                onClick={() => {
-                  void controller.refreshThinkList();
-                  void controller.refreshHtmlFileList();
-                }}
-              >
-                再読込
-              </button>
-            </div>
-            <input
-              className="pscc-search"
-              placeholder="タイトル・本文で絞り込み..."
-              value={snap.filterQuery}
-              onChange={(e) => void controller.setFilterQuery(e.target.value)}
-            />
-            <ul className="pscc-list">
-              {snap.filteredThinks.map((item) => {
-                const isOpenInFocused = snap.focusedPane?.thinkid === item.thinkid;
-                const isCursor = snap.cursorPosId === item.thinkid;
-                return (
-                  <li
-                    key={item.thinkid}
-                    className={`pscc-list-item ${isOpenInFocused || isCursor ? 'selected' : ''}`}
-                    onClick={() => void controller.openThinkInFocusedOrEditorPane(item.thinkid)}
-                  >
-                    <div className="pscc-list-item-main">
-                      <div className="pscc-list-title">{item.title}</div>
-                      <div className="pscc-list-meta">
-                        {item.thinkid} · {item.category}
-                      </div>
-                    </div>
-                    <div className="pscc-list-item-btns">
-                      <button
-                        className="pscc-btn mini"
-                        title="参照ペインで開く"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void controller.openThinkInReference(item.thinkid);
-                        }}
-                      >
-                        参照
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
-              {snap.filteredThinks.length === 0 && (
-                <li className="pscc-empty">該当するThinkがありません。</li>
-              )}
-            </ul>
+      {/* ── 4-Panel Horizontal Layout: Thinktank | Seeds? | Working | Harvest? ── */}
+      <main className="pscc-main" aria-label="4パネルレイアウト">
+        <ThinktankPanelView
+          snap={snap}
+          controller={controller}
+          viewportWidth={viewportWidth}
+          isDraggingPanel={isDraggingSplitter}
+          onDragStateChange={setIsDraggingSplitter}
+          onOpenVaultClick={() => void handleOpenVaultClick()}
+        />
 
-            {/* Vault-internal HTML files list */}
-            <div className="pscc-panel-header" style={{ borderTop: '1px solid var(--tt-border)' }}>
-              <span>Vault内 HTML ({snap.htmlFiles.length})</span>
-            </div>
-            <ul className="pscc-html-list">
-              {snap.htmlFiles.map((f) => (
-                <li
-                  key={f.path}
-                  className="pscc-list-item"
-                  onClick={() => {
-                    const focused = snap.focusedPane;
-                    if (focused?.kind === 'html') {
-                      void controller.loadHtmlFileIntoPane(focused.id, f.path);
-                    } else {
-                      const res = controller.executeExpression('WorkingPanel.Pane.Add kind=html dir=right');
-                      if (res.ok) {
-                        void controller.loadHtmlFileIntoPane(controller.getSnapshot().focusedPaneId, f.path);
-                      }
-                    }
-                  }}
-                >
-                  <div className="pscc-list-item-main">
-                    <div className="pscc-list-title">{f.name}</div>
-                    <div className="pscc-list-meta">{f.path}</div>
-                  </div>
-                </li>
-              ))}
-              {snap.htmlFiles.length === 0 && (
-                <li className="pscc-empty" style={{ padding: '8px 12px', fontSize: 11 }}>
-                  Vault内に `.html` ファイルがありません
-                </li>
-              )}
-            </ul>
-          </aside>
-        )}
-
-        <section className="pscc-working" aria-label="Workingマルチペイン領域">
-          <PaneGroupView
-            group={snap.layout}
-            paneMap={paneMap}
+        {isThinkMode && (
+          <SeedsPanelView
             snap={snap}
             controller={controller}
-            isDraggingSplitter={isDraggingSplitter}
-            onStartDrag={handleStartSplitterDrag}
+            viewportWidth={viewportWidth}
+            isDraggingPanel={isDraggingSplitter}
+            onDragStateChange={setIsDraggingSplitter}
           />
+        )}
+
+        <section className="pscc-working-column" aria-label="Workingパネル">
+          <WorkingSettingPanelView
+            snap={snap}
+            controller={controller}
+            viewportWidth={viewportWidth}
+            isDraggingPanel={isDraggingSplitter}
+            onDragStateChange={setIsDraggingSplitter}
+          />
+          <section className="pscc-working" aria-label="Workingマルチペイン領域">
+            <PaneGroupView
+              group={snap.layout}
+              paneMap={paneMap}
+              snap={snap}
+              controller={controller}
+              isDraggingSplitter={isDraggingSplitter}
+              onStartDrag={handleStartSplitterDrag}
+            />
+          </section>
         </section>
+
+        {isThinkMode && (
+          <HarvestPanelView
+            snap={snap}
+            controller={controller}
+            viewportWidth={viewportWidth}
+            isDraggingPanel={isDraggingSplitter}
+            onDragStateChange={setIsDraggingSplitter}
+          />
+        )}
       </main>
 
       {snap.lastNotice && (
@@ -923,60 +943,132 @@ export function App({ controller }: { controller: PsccController }) {
         </div>
       )}
 
-      <footer className="pscc-statusbar">
-        <span>
-          Focus: <strong>{snap.focus.panel}</strong> / {snap.focus.subPanel} / {snap.focus.uiComponent}
-        </span>
-        <span className={`pscc-badge ${snap.exMode !== 'None' ? 'exmode' : ''}`}>
-          ExMode: {snap.exMode}
-          {snap.exMode !== 'None' ? ' (Escで解除)' : ''}
-        </span>
-        <button
-          className={`pscc-btn mini ${snap.exMode === 'ExApp' ? 'active' : ''}`}
-          onClick={() =>
-            controller.executeExpression(
-              snap.exMode === 'ExApp'
-                ? 'set Application.Status.ExMode None'
-                : 'set Application.Status.ExMode ExApp',
-            )
-          }
-        >
-          ExApp
-        </button>
-        <button
-          className={`pscc-btn mini ${snap.exMode === 'ExOpt' ? 'active' : ''}`}
-          onClick={() =>
-            controller.executeExpression(
-              snap.exMode === 'ExOpt'
-                ? 'set Application.Status.ExMode None'
-                : 'set Application.Status.ExMode ExOpt',
-            )
-          }
-        >
-          ExOpt
-        </button>
-        <span>
-          Panes: {snap.panes.length}/{snap.maxPanes}
-          {snap.focusedPane ? ` (#${snap.focusedPane.index} ${snap.focusedPane.kind})` : ''}
-        </span>
-        <span>History: {snap.fileHistoryPos}/{snap.fileHistoryMax}</span>
-        <span>
-          FocusMem(W): {String(snap.statusSnapshot['Working.FocusMemory.PaneTitle'] ?? 'None')}
-        </span>
-        <span>RemoteCopy: {String(snap.isRemoteCopy)}</span>
-        <span>Inbox: {snap.inboxPendingCount}</span>
-        <span>Sync: {snap.syncState}</span>
-        <span>Host: {snap.hostKind}</span>
+      {/* ── Bottom ToolBar / StatusBar (28px, always visible) ── */}
+      <footer
+        className={`pscc-statusbar${snap.focus.panel === 'ToolBar' ? ' focused' : ''}`}
+        data-key-panel="ToolBar"
+        data-key-subpanel={snap.toolBarMode}
+        tabIndex={-1}
+        onMouseDown={() =>
+          controller.setFocus({ panel: 'ToolBar', subPanel: snap.toolBarMode, uiComponent: 'None' })
+        }
+      >
+        <div className="pscc-statusbar-left">
+          <div className="pscc-mode-pills" role="group" aria-label="パネル表示モード切替">
+            <button
+              type="button"
+              className={`pscc-btn mini ${isThinkMode ? 'active' : ''}`}
+              title="Thinkモード（4パネル全表示）"
+              onClick={(e) => {
+                e.stopPropagation();
+                controller.executeExpression('set Application.PanelDisplay.Mode Think');
+              }}
+            >
+              Think
+            </button>
+            <button
+              type="button"
+              className={`pscc-btn mini ${!isThinkMode ? 'active' : ''}`}
+              title="Editモード（Seeds/Harvest非表示）"
+              onClick={(e) => {
+                e.stopPropagation();
+                controller.executeExpression('set Application.PanelDisplay.Mode Edit');
+              }}
+            >
+              Edit
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className="pscc-vault-chip"
+            title={`Vault: ${snap.vault?.root ?? '未選択'}（クリックで切替）`}
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleOpenVaultClick();
+            }}
+          >
+            Vault: {vaultDisplayName(snap.vault?.root)}
+          </button>
+        </div>
+
+        <div className="pscc-statusbar-center">
+          <span>
+            Focus: <strong>{snap.focus.panel}</strong> / {snap.focus.subPanel} / {snap.focus.uiComponent}
+          </span>
+          <span className={`pscc-badge ${snap.exMode !== 'None' ? 'exmode' : ''}`}>
+            ExMode: {snap.exMode}
+            {snap.exMode !== 'None'
+              ? snap.exModeModKey
+                ? ' (修飾キー解除で終了)'
+                : ' (Escで解除)'
+              : ''}
+          </span>
+          <button
+            type="button"
+            className={`pscc-btn mini ${snap.exMode === 'ExApp' ? 'active' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              controller.executeExpression(
+                snap.exMode === 'ExApp'
+                  ? 'set Application.Status.ExMode None'
+                  : 'set Application.Status.ExMode ExApp',
+              );
+            }}
+          >
+            ExApp
+          </button>
+          <button
+            type="button"
+            className={`pscc-btn mini ${snap.exMode === 'ExOpt' ? 'active' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              controller.executeExpression(
+                snap.exMode === 'ExOpt'
+                  ? 'set Application.Status.ExMode None'
+                  : 'set Application.Status.ExMode ExOpt',
+              );
+            }}
+          >
+            ExOpt
+          </button>
+          <span>
+            Panes: {snap.panes.length}/{snap.maxPanes}
+            {snap.focusedPane ? ` (#${snap.focusedPane.index} ${snap.focusedPane.kind})` : ''}
+          </span>
+          <span>History: {snap.fileHistoryPos}/{snap.fileHistoryMax}</span>
+          <span>
+            FocusMem(W): {String(snap.statusSnapshot['Working.FocusMemory.PaneTitle'] ?? 'None')}
+          </span>
+          <span>{snap.zoom}%</span>
+          <span>RemoteCopy: {String(snap.isRemoteCopy)}</span>
+          <span>Inbox: {snap.inboxPendingCount}</span>
+          <span>Sync: {snap.syncState}</span>
+          <span>Host: {snap.hostKind}</span>
+        </div>
+
+        <div className="pscc-statusbar-right">
+          <button
+            type="button"
+            className={`pscc-btn mini ${showBindingsDrawer ? 'active' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowBindingsDrawer((v) => !v);
+            }}
+          >
+            キーバインド ({snap.implementedBindingsCount}/{snap.bindingsCount})
+          </button>
+        </div>
       </footer>
 
       {showBindingsDrawer && (
-        <aside className="pscc-drawer">
+        <aside className="pscc-drawer" aria-label="キーバインディング一覧">
           <div className="pscc-panel-header">
             <span>
               キーバインディング ({snap.implementedBindingsCount} 実装済 /{' '}
               {snap.bindingsCount - snap.implementedBindingsCount} 未実装)
             </span>
-            <button className="pscc-btn mini" onClick={() => setShowBindingsDrawer(false)}>
+            <button type="button" className="pscc-btn mini" onClick={() => setShowBindingsDrawer(false)}>
               閉じる
             </button>
           </div>
@@ -1013,6 +1105,7 @@ export function App({ controller }: { controller: PsccController }) {
                     </td>
                     <td>
                       <button
+                        type="button"
                         className="pscc-btn mini"
                         onClick={() =>
                           controller.executeExpression(binding.expression.raw, { key: binding.keySpec.raw })

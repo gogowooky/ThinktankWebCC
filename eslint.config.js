@@ -22,7 +22,7 @@ export default tseslint.config(
       'release-lite/**',
       'coverage/**',
       'tmp/**',
-      'node_modules/**',
+      '**/node_modules/**',
       'docs/**',
       'scripts/**',
       'public/**',
@@ -31,6 +31,9 @@ export default tseslint.config(
       '.claude/**', // 同上
       'reference2/**',
       'reference4/**',
+      'ThinktankPSCC/dist/**',
+      'ThinktankPSCC/release/**',
+      'ThinktankPSCC/tmp/**',
       '**/*.cjs',
       'eslint.config.js',
       'vite.config.ts',
@@ -83,9 +86,40 @@ export default tseslint.config(
     },
   },
 
+  // ThinktankPSCC Node スクリプト
+  {
+    files: ['ThinktankPSCC/scripts/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        process: 'readonly',
+        console: 'readonly',
+        fetch: 'readonly',
+        Buffer: 'readonly',
+        URL: 'readonly',
+        setTimeout: 'readonly',
+        clearTimeout: 'readonly',
+      },
+    },
+  },
+
+  // ThinktankPSCC TypeScript / React コード
+  {
+    files: ['ThinktankPSCC/src/**/*.{ts,tsx}', 'ThinktankPSCC/tests/**/*.ts'],
+    plugins: { 'react-hooks': reactHooks },
+    rules: {
+      'no-undef': 'off',
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'warn',
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none' },
+      ],
+    },
+  },
+
   // テストコードは any / 非 null アサーションを許容
   {
-    files: ['src/**/*.test.{ts,tsx}', 'shared/**/*.test.ts'],
+    files: ['src/**/*.test.{ts,tsx}', 'shared/**/*.test.ts', 'ThinktankPSCC/tests/**/*.ts'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-non-null-assertion': 'off',

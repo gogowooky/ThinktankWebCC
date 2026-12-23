@@ -8,6 +8,7 @@ export interface KeyInputLike {
   readonly altKey?: boolean;
   readonly shiftKey?: boolean;
   readonly metaKey?: boolean;
+  readonly repeat?: boolean;
 }
 
 const KEY_NAME_MAP: Readonly<Record<string, string>> = {

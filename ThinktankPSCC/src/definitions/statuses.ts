@@ -576,6 +576,18 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
     scope: 'pc',
   }),
   defineStatus({
+    id: 'ThinktankPanel.Area.UserWidth',
+    title: 'Thinktankパネルユーザー幅',
+    description: 'Splitterドラッグで設定したThinktankパネルの幅（px）',
+    type: 'number',
+    min: 120,
+    max: 1200,
+    default: 280,
+    writable: true,
+    persist: true,
+    scope: 'pc',
+  }),
+  defineStatus({
     id: 'ThinktankPanel.Area.IsOpen',
     title: 'Thinktankパネル表示',
     description: 'Thinktankパネルを開いているかどうか',
@@ -642,11 +654,23 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
     scope: 'pc',
   }),
   defineStatus({
+    id: 'SeedsPanel.Area.UserWidth',
+    title: 'Seedsパネルユーザー幅',
+    description: 'Splitterドラッグで設定したSeedsパネルの幅（px）',
+    type: 'number',
+    min: 120,
+    max: 1200,
+    default: 280,
+    writable: true,
+    persist: true,
+    scope: 'pc',
+  }),
+  defineStatus({
     id: 'SeedsPanel.Area.IsOpen',
     title: 'Seedsパネル表示',
     description: 'Seedsパネルを開いているかどうか',
     type: 'boolean',
-    default: false,
+    default: true,
     writable: true,
     persist: true,
     scope: 'pc',
@@ -684,7 +708,7 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
     scope: 'vault',
   }),
 
-  // ── WorkingSettingPanel (3) ───────────────────────────────────────────────
+  // ── WorkingSettingPanel (4) ───────────────────────────────────────────────
   defineStatus({
     id: 'WorkingSettingPanel.Area.OpenWidth',
     title: 'Working設定パネル幅モード',
@@ -697,11 +721,23 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
     scope: 'pc',
   }),
   defineStatus({
+    id: 'WorkingSettingPanel.Area.UserWidth',
+    title: 'Working設定パネルユーザー幅',
+    description: 'Splitterドラッグで設定したWorking設定パネルの幅（px）',
+    type: 'number',
+    min: 120,
+    max: 1200,
+    default: 280,
+    writable: true,
+    persist: true,
+    scope: 'pc',
+  }),
+  defineStatus({
     id: 'WorkingSettingPanel.Area.IsOpen',
     title: 'Working設定パネル表示',
     description: 'Working設定パネルを開いているかどうか',
     type: 'boolean',
-    default: true,
+    default: false,
     writable: true,
     persist: true,
     scope: 'pc',
@@ -870,7 +906,7 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
     scope: 'pc',
   }),
 
-  // ── HarvestPanel (3) ──────────────────────────────────────────────────────
+  // ── HarvestPanel (4) ──────────────────────────────────────────────────────
   defineStatus({
     id: 'HarvestPanel.Area.OpenWidth',
     title: 'Harvestパネル幅モード',
@@ -878,6 +914,18 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
     type: 'enum',
     candidates: ['init', 'user', 'foredit'],
     default: 'init',
+    writable: true,
+    persist: true,
+    scope: 'pc',
+  }),
+  defineStatus({
+    id: 'HarvestPanel.Area.UserWidth',
+    title: 'Harvestパネルユーザー幅',
+    description: 'Splitterドラッグで設定したHarvestパネルの幅（px）',
+    type: 'number',
+    min: 120,
+    max: 1200,
+    default: 320,
     writable: true,
     persist: true,
     scope: 'pc',

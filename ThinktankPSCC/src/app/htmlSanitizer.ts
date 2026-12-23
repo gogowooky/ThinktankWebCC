@@ -56,7 +56,7 @@ export function extractHtmlFromThinkBody(body: string): ExtractedThinkHtml {
 
 function sanitizeCssText(css: string, blocked: string[]): string {
   // Neutralize @import rules referencing external or remote URLs
-  let out = css.replace(/@import\s+(?:url\(\s*)?['"]?([^'"\)\s;]+)['"]?\s*\)?[^;]*;/gi, (_full, url: string) => {
+  let out = css.replace(/@import\s+(?:url\(\s*)?['"]?([^'")\s;]+)['"]?\s*\)?[^;]*;/gi, (_full, url: string) => {
     const trimmed = url.trim();
     if (EXTERNAL_URL_SCHEME_RE.test(trimmed) || !trimmed.startsWith('data:')) {
       blocked.push(trimmed);
@@ -65,7 +65,7 @@ function sanitizeCssText(css: string, blocked: string[]): string {
   });
 
   // Neutralize url(...) referencing external schemes (allow only data: URIs for safe inline assets)
-  out = out.replace(/url\(\s*(['"]?)([^'"\)]+)\1\s*\)/gi, (full, _q: string, url: string) => {
+  out = out.replace(/url\(\s*(['"]?)([^')]+)\1\s*\)/gi, (full, _q: string, url: string) => {
     const trimmed = url.trim();
     if (EXTERNAL_URL_SCHEME_RE.test(trimmed) || DANGEROUS_URL_SCHEME_RE.test(trimmed)) {
       blocked.push(trimmed);
