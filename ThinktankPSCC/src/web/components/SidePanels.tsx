@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import {
   panelModeToFocusTarget,
-  resolveAreaWidth,
   type CollapsiblePanelId,
+  type ResolvedPanelLayoutEntry,
 } from '../../app/panelLayout.ts';
 import type { PsccController, PsccSnapshot } from '../../app/psccController.ts';
 import { THINK_DRAG_MIME } from '../../app/thinkListUtils.ts';
@@ -90,9 +90,13 @@ function vaultBaseName(root?: string | null): string {
 interface CommonPanelProps {
   snap: PsccSnapshot;
   controller: PsccController;
-  viewportWidth: number;
+  layoutEntry: ResolvedPanelLayoutEntry;
   isDraggingPanel: boolean;
   onDragStateChange: (dragging: boolean) => void;
+  onTogglePanel: (panel: CollapsiblePanelId) => void;
+  onStepTogglePanel: (panel: CollapsiblePanelId) => void;
+  onSelectPanelMode: (panel: CollapsiblePanelId, mode: string) => void;
+  onResizePanel: (panel: CollapsiblePanelId, widthPx: number) => void;
   onOpenVaultClick: () => void;
 }
 
@@ -101,18 +105,23 @@ interface CommonPanelProps {
 export function ThinktankPanelView({
   snap,
   controller,
-  viewportWidth,
+  layoutEntry,
   isDraggingPanel,
   onDragStateChange,
+  onTogglePanel,
+  onStepTogglePanel,
+  onSelectPanelMode,
+  onResizePanel,
   onOpenVaultClick,
 }: CommonPanelProps) {
   const state = snap.panels.Thinktank;
-  const width = resolveAreaWidth('Thinktank', state.openWidth, state.userWidth, viewportWidth);
+  const isOpen = layoutEntry.isOpen;
+  const width = isOpen ? layoutEntry.width : layoutEntry.desiredWidth;
   const isFocused = snap.focus.panel === 'Thinktank';
   const focusTarget = panelModeToFocusTarget('Thinktank', state.mode);
 
   const handleFocusArea = () => {
-    if (!state.isOpen) return;
+    if (!isOpen) return;
     controller.setFocus(
       {
         panel: 'Thinktank',
@@ -129,21 +138,23 @@ export function ThinktankPanelView({
     <div
       className={`pscc-app-panel pscc-app-panel--thinktank${isFocused ? ' focused' : ''}`}
       data-key-panel="Thinktank"
-      data-key-subpanel={state.isOpen ? focusTarget.subPanel : 'None'}
+      data-key-subpanel={isOpen ? focusTarget.subPanel : 'None'}
+      data-panel-width={layoutEntry.width}
+      data-auto-collapsed={layoutEntry.autoCollapsed ? 'true' : undefined}
     >
       <VerticalTabBar
         panelId="thinktank"
         side="left"
-        isOpen={state.isOpen}
+        isOpen={isOpen}
         activeMode={state.mode}
         tabs={THINKTANK_TABS}
-        onToggle={() => controller.togglePanelArea('Thinktank')}
-        onStepToggle={() => controller.stepTogglePanelArea('Thinktank')}
-        onSelectMode={(mode) => controller.selectPanelMode('Thinktank', mode)}
+        onToggle={() => onTogglePanel('Thinktank')}
+        onStepToggle={() => onStepTogglePanel('Thinktank')}
+        onSelectMode={(mode) => onSelectPanelMode('Thinktank', mode)}
         bottomLabel={vaultBaseName(snap.vault?.root)}
         isFocused={isFocused}
       />
-      <PanelArea panelId="thinktank" isOpen={state.isOpen} width={width} isDragging={isDraggingPanel}>
+      <PanelArea panelId="thinktank" isOpen={isOpen} width={width} isDragging={isDraggingPanel}>
         <aside className={`pscc-panel-body${isFocused ? ' focused' : ''}`} onMouseDown={handleFocusArea}>
           <div className="pscc-panel-titlebar">
             <span className="pscc-panel-title">Thinktank&gt;{tabLabel}</span>
@@ -326,13 +337,13 @@ export function ThinktankPanelView({
           )}
         </aside>
       </PanelArea>
-      {state.isOpen && (
+      {isOpen && (
         <PanelSplitter
           panel="Thinktank"
           side="left"
-          currentWidth={width}
+          currentWidth={layoutEntry.width}
           onDragStateChange={onDragStateChange}
-          onResize={(p, w) => controller.resizePanelArea(p, w)}
+          onResize={onResizePanel}
         />
       )}
     </div>
@@ -344,18 +355,23 @@ export function ThinktankPanelView({
 export function SeedsPanelView({
   snap,
   controller,
-  viewportWidth,
+  layoutEntry,
   isDraggingPanel,
   onDragStateChange,
+  onTogglePanel,
+  onStepTogglePanel,
+  onSelectPanelMode,
+  onResizePanel,
 }: Omit<CommonPanelProps, 'onOpenVaultClick'>) {
   const state = snap.panels.Seeds;
-  const width = resolveAreaWidth('Seeds', state.openWidth, state.userWidth, viewportWidth);
+  const isOpen = layoutEntry.isOpen;
+  const width = isOpen ? layoutEntry.width : layoutEntry.desiredWidth;
   const isFocused = snap.focus.panel === 'Seeds';
   const focusTarget = panelModeToFocusTarget('Seeds', state.mode);
   const [dropActive, setDropActive] = useState(false);
 
   const handleFocusArea = () => {
-    if (!state.isOpen) return;
+    if (!isOpen) return;
     controller.setFocus(
       {
         panel: 'Seeds',
@@ -402,7 +418,9 @@ export function SeedsPanelView({
     <div
       className={`pscc-app-panel pscc-app-panel--seeds${isFocused ? ' focused' : ''}${dropActive ? ' drop-target-active' : ''}`}
       data-key-panel="Seeds"
-      data-key-subpanel={state.isOpen ? focusTarget.subPanel : 'None'}
+      data-key-subpanel={isOpen ? focusTarget.subPanel : 'None'}
+      data-panel-width={layoutEntry.width}
+      data-auto-collapsed={layoutEntry.autoCollapsed ? 'true' : undefined}
       onDragOverCapture={handleSeedsDragOverCapture}
       onDragOver={handleSeedsDragOver}
       onDragLeave={handleSeedsDragLeave}
@@ -411,16 +429,16 @@ export function SeedsPanelView({
       <VerticalTabBar
         panelId="seeds"
         side="left"
-        isOpen={state.isOpen}
+        isOpen={isOpen}
         activeMode={state.mode}
         tabs={SEEDS_TABS}
-        onToggle={() => controller.togglePanelArea('Seeds')}
-        onStepToggle={() => controller.stepTogglePanelArea('Seeds')}
-        onSelectMode={(mode) => controller.selectPanelMode('Seeds', mode)}
+        onToggle={() => onTogglePanel('Seeds')}
+        onStepToggle={() => onStepTogglePanel('Seeds')}
+        onSelectMode={(mode) => onSelectPanelMode('Seeds', mode)}
         bottomLabel={bundleBottomLabel}
         isFocused={isFocused}
       />
-      <PanelArea panelId="seeds" isOpen={state.isOpen} width={width} isDragging={isDraggingPanel}>
+      <PanelArea panelId="seeds" isOpen={isOpen} width={width} isDragging={isDraggingPanel}>
         <aside className={`pscc-panel-body${isFocused ? ' focused' : ''}`} onMouseDown={handleFocusArea}>
           <div className="pscc-panel-titlebar">
             <span className="pscc-panel-title">Seeds&gt;{tabLabel}</span>
@@ -458,13 +476,13 @@ export function SeedsPanelView({
           )}
         </aside>
       </PanelArea>
-      {state.isOpen && (
+      {isOpen && (
         <PanelSplitter
           panel="Seeds"
           side="left"
-          currentWidth={width}
+          currentWidth={layoutEntry.width}
           onDragStateChange={onDragStateChange}
-          onResize={(p, w) => controller.resizePanelArea(p, w)}
+          onResize={onResizePanel}
         />
       )}
     </div>
@@ -476,17 +494,22 @@ export function SeedsPanelView({
 export function WorkingSettingPanelView({
   snap,
   controller,
-  viewportWidth,
+  layoutEntry,
   isDraggingPanel,
   onDragStateChange,
+  onTogglePanel,
+  onStepTogglePanel,
+  onSelectPanelMode,
+  onResizePanel,
 }: Omit<CommonPanelProps, 'onOpenVaultClick'>) {
   const state = snap.panels.WorkingSetting;
-  const width = resolveAreaWidth('WorkingSetting', state.openWidth, state.userWidth, viewportWidth);
+  const isOpen = layoutEntry.isOpen;
+  const width = isOpen ? layoutEntry.width : layoutEntry.desiredWidth;
   const isFocused = snap.focus.panel === 'WorkingSetting';
   const focusTarget = panelModeToFocusTarget('WorkingSetting', state.mode);
 
   const handleFocusArea = () => {
-    if (!state.isOpen) return;
+    if (!isOpen) return;
     controller.setFocus(
       {
         panel: 'WorkingSetting',
@@ -504,21 +527,23 @@ export function WorkingSettingPanelView({
     <div
       className={`pscc-app-panel pscc-app-panel--working-setting${isFocused ? ' focused' : ''}`}
       data-key-panel="WorkingSetting"
-      data-key-subpanel={state.isOpen ? focusTarget.subPanel : 'None'}
+      data-key-subpanel={isOpen ? focusTarget.subPanel : 'None'}
+      data-panel-width={layoutEntry.width}
+      data-auto-collapsed={layoutEntry.autoCollapsed ? 'true' : undefined}
     >
       <VerticalTabBar
         panelId="working"
         side="left"
-        isOpen={state.isOpen}
+        isOpen={isOpen}
         activeMode={state.mode}
         tabs={WORKING_SETTING_TABS}
-        onToggle={() => controller.togglePanelArea('WorkingSetting')}
-        onStepToggle={() => controller.stepTogglePanelArea('WorkingSetting')}
-        onSelectMode={(mode) => controller.selectPanelMode('WorkingSetting', mode)}
+        onToggle={() => onTogglePanel('WorkingSetting')}
+        onStepToggle={() => onStepTogglePanel('WorkingSetting')}
+        onSelectMode={(mode) => onSelectPanelMode('WorkingSetting', mode)}
         bottomLabel={focusedThinkLabel}
         isFocused={isFocused}
       />
-      <PanelArea panelId="working" isOpen={state.isOpen} width={width} isDragging={isDraggingPanel}>
+      <PanelArea panelId="working" isOpen={isOpen} width={width} isDragging={isDraggingPanel}>
         <aside className={`pscc-panel-body${isFocused ? ' focused' : ''}`} onMouseDown={handleFocusArea}>
           <div className="pscc-panel-titlebar">
             <span className="pscc-panel-title">Working&gt;{tabLabel}</span>
@@ -556,13 +581,13 @@ export function WorkingSettingPanelView({
           )}
         </aside>
       </PanelArea>
-      {state.isOpen && (
+      {isOpen && (
         <PanelSplitter
           panel="WorkingSetting"
           side="left"
-          currentWidth={width}
+          currentWidth={layoutEntry.width}
           onDragStateChange={onDragStateChange}
-          onResize={(p, w) => controller.resizePanelArea(p, w)}
+          onResize={onResizePanel}
         />
       )}
     </div>
@@ -574,17 +599,22 @@ export function WorkingSettingPanelView({
 export function HarvestPanelView({
   snap,
   controller,
-  viewportWidth,
+  layoutEntry,
   isDraggingPanel,
   onDragStateChange,
+  onTogglePanel,
+  onStepTogglePanel,
+  onSelectPanelMode,
+  onResizePanel,
 }: Omit<CommonPanelProps, 'onOpenVaultClick'>) {
   const state = snap.panels.Harvest;
-  const width = resolveAreaWidth('Harvest', state.openWidth, state.userWidth, viewportWidth);
+  const isOpen = layoutEntry.isOpen;
+  const width = isOpen ? layoutEntry.width : layoutEntry.desiredWidth;
   const isFocused = snap.focus.panel === 'Harvest';
   const focusTarget = panelModeToFocusTarget('Harvest', state.mode);
 
   const handleFocusArea = () => {
-    if (!state.isOpen) return;
+    if (!isOpen) return;
     controller.setFocus(
       {
         panel: 'Harvest',
@@ -604,19 +634,21 @@ export function HarvestPanelView({
     <div
       className={`pscc-app-panel pscc-app-panel--harvest${isFocused ? ' focused' : ''}`}
       data-key-panel="Harvest"
-      data-key-subpanel={state.isOpen ? focusTarget.subPanel : 'None'}
+      data-key-subpanel={isOpen ? focusTarget.subPanel : 'None'}
+      data-panel-width={layoutEntry.width}
+      data-auto-collapsed={layoutEntry.autoCollapsed ? 'true' : undefined}
       data-mirrored="true"
     >
-      {state.isOpen && (
+      {isOpen && (
         <PanelSplitter
           panel="Harvest"
           side="right"
-          currentWidth={width}
+          currentWidth={layoutEntry.width}
           onDragStateChange={onDragStateChange}
-          onResize={(p: CollapsiblePanelId, w: number) => controller.resizePanelArea(p, w)}
+          onResize={onResizePanel}
         />
       )}
-      <PanelArea panelId="harvest" isOpen={state.isOpen} width={width} isDragging={isDraggingPanel}>
+      <PanelArea panelId="harvest" isOpen={isOpen} width={width} isDragging={isDraggingPanel}>
         <aside className={`pscc-panel-body${isFocused ? ' focused' : ''}`} onMouseDown={handleFocusArea}>
           <div className="pscc-panel-titlebar">
             <span className="pscc-panel-title">Harvest&gt;{tabLabel}</span>
@@ -665,12 +697,12 @@ export function HarvestPanelView({
       <VerticalTabBar
         panelId="harvest"
         side="right"
-        isOpen={state.isOpen}
+        isOpen={isOpen}
         activeMode={state.mode}
         tabs={HARVEST_TABS}
-        onToggle={() => controller.togglePanelArea('Harvest')}
-        onStepToggle={() => controller.stepTogglePanelArea('Harvest')}
-        onSelectMode={(mode) => controller.selectPanelMode('Harvest', mode)}
+        onToggle={() => onTogglePanel('Harvest')}
+        onStepToggle={() => onStepTogglePanel('Harvest')}
+        onSelectMode={(mode) => onSelectPanelMode('Harvest', mode)}
         bottomLabel="Harvest"
         isFocused={isFocused}
       />

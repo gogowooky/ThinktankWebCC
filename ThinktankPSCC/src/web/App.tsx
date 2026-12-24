@@ -1,9 +1,26 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PaneDropPlacement, PaneGroupNode, PaneLayoutNode } from '../app/paneLayout.ts';
+import {
+  DEFAULT_DESKTOP_VIEWPORT_WIDTH,
+  resolveResponsivePanelLayout,
+  type CollapsiblePanelId,
+} from '../app/panelLayout.ts';
 import type { PsccController, PsccPaneInfo, PsccSnapshot } from '../app/psccController.ts';
 import { PANE_DRAG_MIME, THINK_DRAG_MIME } from '../app/thinkListUtils.ts';
 import { MarkdownViewer } from './components/MarkdownViewer.tsx';
 import { MonacoEditorView } from './components/MonacoEditorView.tsx';
+import {
+  IconBookOpenText,
+  IconChevronLeft,
+  IconChevronRight,
+  IconCloseX,
+  IconEllipsis,
+  IconGlobe,
+  IconHistory,
+  IconNotebookPen,
+  IconSave,
+  PaneContentTypeIcon,
+} from './components/PanelChrome.tsx';
 import {
   HarvestPanelView,
   SeedsPanelView,
@@ -129,6 +146,11 @@ const PaneCard = React.memo(function PaneCard({
       ? pane.htmlPath
       : pane.title;
 
+  const contentType = pane.doc?.category ?? (pane.kind === 'html' ? 'html' : 'memo');
+  const textEditorTip = contentType === 'html' ? 'HTMLソース編集' : 'テキストエディタ';
+  const htmlViewTip = contentType === 'links' ? 'リンク先表示' : 'HTML表示';
+  const closeTip = snap.panes.length <= 1 ? '最後の1枚は閉じられません' : '閉じる';
+
   return (
     <div
       ref={paneRef}
@@ -166,58 +188,72 @@ const PaneCard = React.memo(function PaneCard({
         onDragOver={(e) => handlePaneDragOver(e, true)}
         onDrop={(e) => handlePaneDrop(e, true)}
       >
-        <div className="pscc-pane-title-group">
-          <span
-            className="pscc-pane-drag-handle"
-            draggable
-            title={`Pane #${pane.index} · ドラッグしてペインを移動・入替`}
-            onDragStart={(e) => {
-              e.dataTransfer.effectAllowed = 'move';
-              e.dataTransfer.setData(PANE_DRAG_MIME, pane.id);
-              e.dataTransfer.setData('text/plain', pane.id);
-            }}
-          >
-            ⋮⋮
-          </span>
+        <div
+          className="pscc-pane-drag-handle"
+          draggable
+          data-tip="ドラッグして移動"
+          data-tip-side="bottom-start"
+          aria-label="ドラッグして移動"
+          onDragStart={(e) => {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData(PANE_DRAG_MIME, pane.id);
+            e.dataTransfer.setData('text/plain', pane.id);
+          }}
+        >
+          <PaneContentTypeIcon contentType={contentType} size={13} />
+        </div>
+
+        <span
+          className="pscc-pane-title"
+          title={pane.doc ? `${pane.doc.title} (${pane.doc.thinkid})` : displayTitle || '（無題）'}
+        >
           {pane.doc?.dirty && (
-            <span className="pscc-pane-dirty" title="未保存の変更があります">
+            <span className="pscc-pane-dirty" aria-label="未保存の変更があります">
               ●
             </span>
           )}
-          <span
-            className="pscc-pane-title"
-            title={pane.doc ? `${pane.doc.title} (${pane.doc.thinkid})` : pane.title}
-          >
-            {displayTitle}
+          <span className="pscc-pane-title-text">
+            {displayTitle || '（無題）'}
             {pane.kind === 'editor' && snap.isRemoteCopy ? ' [閲覧専用]' : ''}
           </span>
-        </div>
+        </span>
 
         <div className="pscc-pane-actions" onMouseDown={(e) => e.stopPropagation()}>
-          <button
-            type="button"
-            className={`pscc-pane-btn${pane.kind === 'editor' ? ' active' : ''}`}
-            title="編集モードへ切替"
-            onClick={() => switchMode('Texteditor')}
-          >
-            編集
-          </button>
-          <button
-            type="button"
-            className={`pscc-pane-btn${pane.kind === 'reference' ? ' active' : ''}`}
-            title="参照モードへ切替"
-            onClick={() => switchMode('Markdown')}
-          >
-            参照
-          </button>
-          <button
-            type="button"
-            className={`pscc-pane-btn${pane.kind === 'html' ? ' active' : ''}`}
-            title="HTML表示モードへ切替"
-            onClick={() => switchMode('Html')}
-          >
-            HTML
-          </button>
+          <div className="pscc-pane-media">
+            <button
+              type="button"
+              className={`pscc-pane-btn${pane.kind === 'editor' ? ' active' : ''}`}
+              data-pane-action="mode-texteditor"
+              data-tip={textEditorTip}
+              data-tip-side="left"
+              aria-label={textEditorTip}
+              onClick={() => switchMode('Texteditor')}
+            >
+              <IconNotebookPen size={12} />
+            </button>
+            <button
+              type="button"
+              className={`pscc-pane-btn${pane.kind === 'reference' ? ' active' : ''}`}
+              data-pane-action="mode-markdown"
+              data-tip="Markdown"
+              data-tip-side="left"
+              aria-label="Markdown"
+              onClick={() => switchMode('Markdown')}
+            >
+              <IconBookOpenText size={12} />
+            </button>
+            <button
+              type="button"
+              className={`pscc-pane-btn${pane.kind === 'html' ? ' active' : ''}`}
+              data-pane-action="mode-html"
+              data-tip={htmlViewTip}
+              data-tip-side="left"
+              aria-label={htmlViewTip}
+              onClick={() => switchMode('Html')}
+            >
+              <IconGlobe size={12} />
+            </button>
+          </div>
 
           {pane.kind !== 'html' && (
             <>
@@ -225,39 +261,46 @@ const PaneCard = React.memo(function PaneCard({
               <button
                 type="button"
                 className="pscc-pane-btn"
+                data-pane-action="history-back"
                 disabled={pane.fileHistoryPos <= 1}
-                title="履歴を戻る (Alt+Backspace)"
+                data-tip="履歴を戻る (Alt+Backspace)"
+                data-tip-side="bottom-end"
                 aria-label="履歴を戻る"
                 onClick={() => {
                   controller.focusPaneById(pane.id, { syncDomFocus: false });
                   controller.executeExpression('step WorkingPanel.FocusedPane.FileHistoryPos -1');
                 }}
               >
-                ←
+                <IconChevronLeft size={13} />
               </button>
               <button
                 type="button"
                 className="pscc-pane-btn"
+                data-pane-action="history-forward"
                 disabled={pane.fileHistoryPos >= pane.fileHistory.length}
-                title="履歴を進む"
+                data-tip="履歴を進む"
+                data-tip-side="bottom-end"
                 aria-label="履歴を進む"
                 onClick={() => {
                   controller.focusPaneById(pane.id, { syncDomFocus: false });
                   controller.executeExpression('step WorkingPanel.FocusedPane.FileHistoryPos +1');
                 }}
               >
-                →
+                <IconChevronRight size={13} />
               </button>
               <button
                 type="button"
                 className={`pscc-pane-btn${showHistory ? ' active' : ''}`}
-                title="ファイル履歴メニュー (Shift+Alt+Backspace)"
+                data-pane-action="history-menu"
+                data-tip="ファイル履歴 (Shift+Alt+Backspace)"
+                data-tip-side="bottom-end"
+                aria-label="ファイル履歴"
                 onClick={() => {
                   controller.focusPaneById(pane.id, { syncDomFocus: false });
                   controller.executeExpression('WorkingPanel.Pane.HistoryAct action=menu');
                 }}
               >
-                履歴
+                <IconHistory size={13} />
               </button>
             </>
           )}
@@ -266,36 +309,43 @@ const PaneCard = React.memo(function PaneCard({
             <button
               type="button"
               className={`pscc-pane-btn${pane.doc?.dirty ? ' save-dirty' : ''}`}
+              data-pane-action="save"
               disabled={!pane.doc || snap.isRemoteCopy}
-              title="保存 (Ctrl+S)"
+              data-tip="保存 (Ctrl+S)"
+              data-tip-side="bottom-end"
+              aria-label="保存"
               onClick={() => void controller.savePane(pane.id)}
             >
-              保存
+              <IconSave size={13} />
             </button>
           )}
 
           <button
             type="button"
             className={`pscc-pane-btn${showMenu ? ' active' : ''}`}
-            title="ペインメニュー (Shift+F10)"
+            data-pane-action="pane-menu"
+            data-tip="ペインメニュー (Shift+F10)"
+            data-tip-side="bottom-end"
             aria-label="ペインメニュー"
             onClick={() => {
               controller.focusPaneById(pane.id, { syncDomFocus: false });
               controller.executeExpression('WorkingPanel.FocusedPane.ShowMenu');
             }}
           >
-            ⋯
+            <IconEllipsis size={13} />
           </button>
 
           <button
             type="button"
             className="pscc-pane-btn close"
+            data-pane-action="close"
             disabled={snap.panes.length <= 1}
-            title={snap.panes.length <= 1 ? '最後の1枚は閉じられません' : 'このペインを閉じる'}
-            aria-label="このペインを閉じる"
+            data-tip={closeTip}
+            data-tip-side="bottom-end"
+            aria-label="閉じる"
             onClick={() => controller.closePaneById(pane.id)}
           >
-            ×
+            <IconCloseX size={12} />
           </button>
         </div>
 
@@ -721,15 +771,22 @@ function focusElementInContainer(container: HTMLElement | null, componentIndex: 
   container.focus({ preventScroll: true });
 }
 
-export function App({ controller }: { controller: PsccController }) {
+export function App({
+  controller,
+  initialViewportWidth,
+}: {
+  controller: PsccController;
+  initialViewportWidth?: number;
+}) {
   const [snap, setSnap] = useState<PsccSnapshot>(() => controller.getSnapshot());
   const [showBindingsDrawer, setShowBindingsDrawer] = useState(false);
   const [bindingFilter, setBindingFilter] = useState('');
   const [vaultInput, setVaultInput] = useState('');
   const [showVaultPrompt, setShowVaultPrompt] = useState(false);
   const [isDraggingSplitter, setIsDraggingSplitter] = useState(false);
+  const [preferredPanel, setPreferredPanel] = useState<CollapsiblePanelId | null>(null);
   const [viewportWidth, setViewportWidth] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth : 1280,
+    initialViewportWidth ?? (typeof window !== 'undefined' ? window.innerWidth : DEFAULT_DESKTOP_VIEWPORT_WIDTH),
   );
   const shellRef = useRef<HTMLDivElement | null>(null);
 
@@ -934,6 +991,82 @@ export function App({ controller }: { controller: PsccController }) {
     }
   }, [controller, snap.hostKind, snap.vault?.root]);
 
+  const responsiveLayout = useMemo(
+    () =>
+      resolveResponsivePanelLayout({
+        panels: snap.panels,
+        panelDisplayMode: snap.panelDisplayMode,
+        viewportWidth,
+        focusedPanel: snap.focus.panel,
+        preferredPanel,
+      }),
+    [snap.panels, snap.panelDisplayMode, viewportWidth, snap.focus.panel, preferredPanel],
+  );
+
+  const handleTogglePanel = useCallback(
+    (panel: CollapsiblePanelId) => {
+      const entry = responsiveLayout.panels[panel];
+      if (entry.autoCollapsed) {
+        setPreferredPanel(panel);
+        controller.focusPanelByName(panel);
+        return;
+      }
+      if (entry.isOpen && preferredPanel === panel) {
+        setPreferredPanel(null);
+      } else if (!entry.isOpen) {
+        setPreferredPanel(panel);
+      }
+      controller.togglePanelArea(panel);
+    },
+    [responsiveLayout, preferredPanel, controller],
+  );
+
+  const handleStepTogglePanel = useCallback(
+    (panel: CollapsiblePanelId) => {
+      const entry = responsiveLayout.panels[panel];
+      if (entry.autoCollapsed) {
+        setPreferredPanel(panel);
+        controller.focusPanelByName(panel);
+        return;
+      }
+      if (!entry.isOpen) {
+        setPreferredPanel(panel);
+      }
+      controller.stepTogglePanelArea(panel);
+    },
+    [responsiveLayout, controller],
+  );
+
+  const handleSelectPanelMode = useCallback(
+    (panel: CollapsiblePanelId, mode: string) => {
+      const entry = responsiveLayout.panels[panel];
+      if (entry.autoCollapsed) {
+        setPreferredPanel(panel);
+        if (snap.panels[panel].mode !== mode) {
+          controller.selectPanelMode(panel, mode);
+        } else {
+          controller.focusPanelByName(panel);
+        }
+        return;
+      }
+      if (entry.isOpen && snap.panels[panel].mode === mode && preferredPanel === panel) {
+        setPreferredPanel(null);
+      } else {
+        setPreferredPanel(panel);
+      }
+      controller.selectPanelMode(panel, mode);
+    },
+    [responsiveLayout, snap.panels, preferredPanel, controller],
+  );
+
+  const handleResizePanel = useCallback(
+    (panel: CollapsiblePanelId, widthPx: number) => {
+      setPreferredPanel(panel);
+      controller.resizePanelArea(panel, widthPx);
+    },
+    [controller],
+  );
+
   const pendingClosePane = snap.pendingClosePaneId ? paneMap.get(snap.pendingClosePaneId) ?? null : null;
   const isThinkMode = snap.panelDisplayMode === 'Think';
 
@@ -1003,13 +1136,21 @@ export function App({ controller }: { controller: PsccController }) {
       )}
 
       {/* ── 4-Panel Horizontal Layout: Thinktank | Seeds? | Working | Harvest? ── */}
-      <main className="pscc-main" aria-label="4パネルレイアウト">
+      <main
+        className="pscc-main"
+        aria-label="4パネルレイアウト"
+        data-narrow-adjusted={responsiveLayout.isNarrowAdjusted ? 'true' : undefined}
+      >
         <ThinktankPanelView
           snap={snap}
           controller={controller}
-          viewportWidth={viewportWidth}
+          layoutEntry={responsiveLayout.panels.Thinktank}
           isDraggingPanel={isDraggingSplitter}
           onDragStateChange={setIsDraggingSplitter}
+          onTogglePanel={handleTogglePanel}
+          onStepTogglePanel={handleStepTogglePanel}
+          onSelectPanelMode={handleSelectPanelMode}
+          onResizePanel={handleResizePanel}
           onOpenVaultClick={() => void handleOpenVaultClick()}
         />
 
@@ -1017,9 +1158,13 @@ export function App({ controller }: { controller: PsccController }) {
           <SeedsPanelView
             snap={snap}
             controller={controller}
-            viewportWidth={viewportWidth}
+            layoutEntry={responsiveLayout.panels.Seeds}
             isDraggingPanel={isDraggingSplitter}
             onDragStateChange={setIsDraggingSplitter}
+            onTogglePanel={handleTogglePanel}
+            onStepTogglePanel={handleStepTogglePanel}
+            onSelectPanelMode={handleSelectPanelMode}
+            onResizePanel={handleResizePanel}
           />
         )}
 
@@ -1027,11 +1172,19 @@ export function App({ controller }: { controller: PsccController }) {
           <WorkingSettingPanelView
             snap={snap}
             controller={controller}
-            viewportWidth={viewportWidth}
+            layoutEntry={responsiveLayout.panels.WorkingSetting}
             isDraggingPanel={isDraggingSplitter}
             onDragStateChange={setIsDraggingSplitter}
+            onTogglePanel={handleTogglePanel}
+            onStepTogglePanel={handleStepTogglePanel}
+            onSelectPanelMode={handleSelectPanelMode}
+            onResizePanel={handleResizePanel}
           />
-          <section className="pscc-working" aria-label="Workingマルチペイン領域">
+          <section
+            className="pscc-working"
+            aria-label="Workingマルチペイン領域"
+            data-working-width={responsiveLayout.workingWidth}
+          >
             <PaneGroupView
               group={snap.layout}
               paneMap={paneMap}
@@ -1047,9 +1200,13 @@ export function App({ controller }: { controller: PsccController }) {
           <HarvestPanelView
             snap={snap}
             controller={controller}
-            viewportWidth={viewportWidth}
+            layoutEntry={responsiveLayout.panels.Harvest}
             isDraggingPanel={isDraggingSplitter}
             onDragStateChange={setIsDraggingSplitter}
+            onTogglePanel={handleTogglePanel}
+            onStepTogglePanel={handleStepTogglePanel}
+            onSelectPanelMode={handleSelectPanelMode}
+            onResizePanel={handleResizePanel}
           />
         )}
       </main>

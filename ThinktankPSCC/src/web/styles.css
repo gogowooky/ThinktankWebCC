@@ -210,6 +210,22 @@ a {
   transform: none;
 }
 
+[data-tip-side="bottom-start"]::after {
+  top: calc(100% + 6px);
+  bottom: auto;
+  left: 0;
+  right: auto;
+  transform: none;
+}
+
+[data-tip-side="bottom-end"]::after {
+  top: calc(100% + 6px);
+  bottom: auto;
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
 /* ── App Shell & 4-Panel Horizontal Layout (AppLayout.css) ────────────── */
 .pscc-shell {
   display: flex;
@@ -1972,30 +1988,21 @@ body[data-focus-column="WorkingSetting"] .pscc-vtab--working .pscc-vtab-toggle,
   color: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.8);
 }
 
-.pscc-pane-title-group {
+.pscc-pane-drag-handle {
   display: flex;
   align-items: center;
-  gap: 3px;
-  flex: 1 1 36px;
-  min-width: 36px;
-  overflow: hidden;
-}
-
-.pscc-pane-drag-handle {
-  display: inline-flex;
-  align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 22px;
+  width: 20px;
+  height: 24px;
   cursor: grab;
-  color: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.55);
+  color: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.5);
   border-radius: 3px;
   flex-shrink: 0;
 }
 
 .pscc-pane-drag-handle:hover {
-  color: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.95);
-  background: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.12);
+  color: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.9);
+  background: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.1);
 }
 
 .pscc-pane-drag-handle:active {
@@ -2014,16 +2021,24 @@ body[data-focus-column="WorkingSetting"] .pscc-vtab--working .pscc-vtab-toggle,
   font-size: calc(12px * var(--tt-font-scale, 1));
   font-weight: 500;
   overflow: hidden;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pscc-pane-title-text {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
 }
 
-body[data-focus-column="Working"] .pscc-pane.focused .pscc-pane-title,
-.pscc-pane.focused .pscc-pane-title {
+body[data-focus-column="Working"] .pscc-pane.focused .pscc-pane-title-text,
+.pscc-pane.focused .pscc-pane-title-text {
   text-decoration: underline;
   text-underline-offset: 3px;
-  text-decoration-color: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.65);
+  text-decoration-color: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.6);
 }
 
 .pscc-pane-actions {
@@ -2033,27 +2048,33 @@ body[data-focus-column="Working"] .pscc-pane.focused .pscc-pane-title,
   flex-shrink: 0;
 }
 
+.pscc-pane-media {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex-shrink: 0;
+}
+
 .pscc-pane-btn {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 20px;
+  width: 22px;
   height: 22px;
-  padding: 0 4px;
+  padding: 0;
   border-radius: 3px;
-  font-size: calc(10.5px * var(--tt-font-scale, 1));
-  color: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.58);
+  color: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.5);
+  flex-shrink: 0;
   transition: background 100ms ease, color 100ms ease;
-  white-space: nowrap;
 }
 
 .pscc-pane-btn:hover:not(:disabled) {
-  background: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.14);
-  color: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.95);
+  background: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.12);
+  color: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.9);
 }
 
 .pscc-pane-btn.active {
-  background: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.22);
+  background: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.2);
   color: rgb(var(--on-ribbon-rgb, 255 255 255));
 }
 
@@ -2063,8 +2084,8 @@ body[data-focus-column="Working"] .pscc-pane.focused .pscc-pane-title,
 }
 
 .pscc-pane-btn.close:hover:not(:disabled) {
-  background: rgba(220, 60, 60, 0.55);
-  color: #ffffff;
+  background: rgba(220, 60, 60, 0.5);
+  color: rgb(var(--on-ribbon-rgb, 255 255 255));
 }
 
 .pscc-pane-btn:disabled {

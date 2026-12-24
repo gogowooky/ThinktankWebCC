@@ -1,8 +1,18 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { buildDynamicThemeCss, getEditorThemePalette } from '../src/app/styleCss.ts';
-import { createMemoryPsccHost, PsccController } from '../src/index.ts';
+import {
+  AUTO_COLLAPSE_MIN_PANEL_WIDTH,
+  createMemoryPsccHost,
+  INIT_AREA_WIDTH,
+  MIN_AREA_WIDTH,
+  MIN_WORKING_WIDTH,
+  PsccController,
+  resolveResponsivePanelLayout,
+} from '../src/index.ts';
 import { App } from '../src/web/App.tsx';
 
 describe('Fidelity & Responsiveness Fix (2026-12-24)', () => {
@@ -164,5 +174,187 @@ describe('Fidelity & Responsiveness Fix (2026-12-24)', () => {
     expect(ctrl.getSnapshot().toastNotice).toBeNull();
 
     ctrl.dispose();
+  });
+
+  it('Decision 1: auto-collapses / narrows side panels on narrow viewports to protect Working width while keeping canonical defaults on wide viewports', async () => {
+    const host = createMemoryPsccHost();
+    const ctrl = new PsccController(host);
+    await ctrl.initialize();
+    ctrl.executeExpression('set Application.PanelDisplay.Mode Think');
+    const snap = ctrl.getSnapshot();
+
+    // Wide desktop (1600px): exact canonical defaults (Thinktank 280 + Seeds 280 + Harvest 320 + 4x40 tabs)
+    const wide = resolveResponsivePanelLayout({
+      panels: snap.panels,
+      panelDisplayMode: 'Think',
+      viewportWidth: 1600,
+      focusedPanel: 'Working',
+    });
+    expect(wide.isNarrowAdjusted).toBe(false);
+    expect(wide.panels.Thinktank).toMatchObject({ isOpen: true, autoCollapsed: false, width: INIT_AREA_WIDTH.Thinktank });
+    expect(wide.panels.Seeds).toMatchObject({ isOpen: true, autoCollapsed: false, width: INIT_AREA_WIDTH.Seeds });
+    expect(wide.panels.Harvest).toMatchObject({ isOpen: true, autoCollapsed: false, width: INIT_AREA_WIDTH.Harvest });
+    expect(wide.workingWidth).toBe(1600 - 160 - (280 + 280 + 320 + 9));
+
+    // Mid-wide (1440px): keeps all 3 open with smooth width adjustment above comfortable minimum
+    const mid = resolveResponsivePanelLayout({
+      panels: snap.panels,
+      panelDisplayMode: 'Think',
+      viewportWidth: 1440,
+      focusedPanel: 'Working',
+    });
+    expect(mid.isNarrowAdjusted).toBe(true);
+    expect(mid.panels.Thinktank.isOpen).toBe(true);
+    expect(mid.panels.Seeds.isOpen).toBe(true);
+    expect(mid.panels.Harvest.isOpen).toBe(true);
+    expect(mid.panels.Thinktank.width).toBeGreaterThanOrEqual(AUTO_COLLAPSE_MIN_PANEL_WIDTH);
+    expect(mid.panels.Seeds.width).toBeGreaterThanOrEqual(AUTO_COLLAPSE_MIN_PANEL_WIDTH);
+    expect(mid.panels.Harvest.width).toBeGreaterThanOrEqual(AUTO_COLLAPSE_MIN_PANEL_WIDTH);
+    expect(mid.workingWidth).toBeGreaterThanOrEqual(MIN_WORKING_WIDTH);
+
+    // Narrow desktop (1280px): auto-collapses Harvest so Working keeps generous usable width
+    const narrow1280 = resolveResponsivePanelLayout({
+      panels: snap.panels,
+      panelDisplayMode: 'Think',
+      viewportWidth: 1280,
+      focusedPanel: 'Working',
+    });
+    expect(narrow1280.isNarrowAdjusted).toBe(true);
+    expect(narrow1280.panels.Harvest).toMatchObject({ isOpen: false, autoCollapsed: true, width: 0 });
+    expect(narrow1280.panels.Thinktank).toMatchObject({ isOpen: true, autoCollapsed: false, width: 280 });
+    expect(narrow1280.panels.Seeds).toMatchObject({ isOpen: true, autoCollapsed: false, width: 280 });
+    expect(narrow1280.workingWidth).toBeGreaterThanOrEqual(MIN_WORKING_WIDTH);
+
+    // Narrow 1280px with Harvest explicitly preferred: keeps Harvest open and auto-collapses Seeds instead
+    const narrow1280Harvest = resolveResponsivePanelLayout({
+      panels: snap.panels,
+      panelDisplayMode: 'Think',
+      viewportWidth: 1280,
+      focusedPanel: 'Working',
+      preferredPanel: 'Harvest',
+    });
+    expect(narrow1280Harvest.panels.Harvest).toMatchObject({ isOpen: true, autoCollapsed: false, width: 320 });
+    expect(narrow1280Harvest.panels.Seeds).toMatchObject({ isOpen: false, autoCollapsed: true, width: 0 });
+    expect(narrow1280Harvest.workingWidth).toBeGreaterThanOrEqual(MIN_WORKING_WIDTH);
+
+    // Very narrow (760px Window.ps1 minimum): collapses Harvest & Seeds and shrinks Thinktank to fit Working
+    const narrow760 = resolveResponsivePanelLayout({
+      panels: snap.panels,
+      panelDisplayMode: 'Think',
+      viewportWidth: 760,
+      focusedPanel: 'Working',
+    });
+    expect(narrow760.panels.Harvest.autoCollapsed).toBe(true);
+    expect(narrow760.panels.Seeds.autoCollapsed).toBe(true);
+    expect(narrow760.panels.Thinktank.isOpen).toBe(true);
+    expect(narrow760.panels.Thinktank.width).toBeGreaterThanOrEqual(MIN_AREA_WIDTH);
+    expect(narrow760.workingWidth).toBeGreaterThanOrEqual(MIN_WORKING_WIDTH);
+
+    // Ultra narrow (640px): collapses all side panels so Working stays usable
+    const narrow640 = resolveResponsivePanelLayout({
+      panels: snap.panels,
+      panelDisplayMode: 'Think',
+      viewportWidth: 640,
+      focusedPanel: 'Working',
+    });
+    expect(narrow640.panels.Thinktank.autoCollapsed).toBe(true);
+    expect(narrow640.workingWidth).toBe(640 - 160);
+
+    // Edit mode at 1280px needs no adjustment (Thinktank 280 + 2x40 tabs + 3 splitter = 363 -> Working 917px)
+    const edit1280 = resolveResponsivePanelLayout({
+      panels: snap.panels,
+      panelDisplayMode: 'Edit',
+      viewportWidth: 1280,
+      focusedPanel: 'Working',
+    });
+    expect(edit1280.isNarrowAdjusted).toBe(false);
+    expect(edit1280.panels.Thinktank.width).toBe(280);
+    expect(edit1280.workingWidth).toBe(1280 - 80 - 283);
+
+    // Verify SSR rendering reflects narrow (1280px) vs wide (1600px) layout accurately
+    const wideHtml = renderToStaticMarkup(
+      React.createElement(App, { controller: ctrl, initialViewportWidth: 1600 }),
+    );
+    expect(wideHtml).not.toContain('data-narrow-adjusted="true"');
+    expect(wideHtml).toContain('data-working-width="551"');
+    expect(wideHtml).toContain('data-panel-width="320"');
+
+    const narrowHtml = renderToStaticMarkup(
+      React.createElement(App, { controller: ctrl, initialViewportWidth: 1280 }),
+    );
+    expect(narrowHtml).toContain('data-narrow-adjusted="true"');
+    expect(narrowHtml).toContain('data-auto-collapsed="true"');
+    expect(narrowHtml).toContain('data-working-width="554"');
+
+    ctrl.dispose();
+  });
+
+  it('Decision 2: renders Working pane header as canonical 22x22px icon-only buttons with tooltips and zero Japanese button labels', async () => {
+    const host = createMemoryPsccHost();
+    const ctrl = new PsccController(host);
+    await ctrl.initialize();
+
+    const html = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    const headerStart = html.indexOf('class="pscc-pane-header');
+    const actionsStart = html.indexOf('class="pscc-pane-actions"', headerStart);
+    const editorMetaStart = html.indexOf('class="pscc-editor-meta"', actionsStart);
+    expect(headerStart).toBeGreaterThan(-1);
+    expect(actionsStart).toBeGreaterThan(headerStart);
+    expect(editorMetaStart).toBeGreaterThan(actionsStart);
+
+    const headerSlice = html.slice(headerStart, editorMetaStart);
+
+    // Content-type SVG icon in drag handle + canonical tooltip (no ⋮⋮ text)
+    expect(headerSlice).toContain('class="pscc-pane-drag-handle"');
+    expect(headerSlice).toContain('data-tip="ドラッグして移動"');
+    expect(headerSlice).not.toContain('⋮⋮');
+
+    // Canonical icon-only action buttons with data-tip & aria-label
+    for (const action of [
+      'mode-texteditor',
+      'mode-markdown',
+      'mode-html',
+      'history-back',
+      'history-forward',
+      'history-menu',
+      'save',
+      'pane-menu',
+      'close',
+    ]) {
+      expect(headerSlice).toContain(`data-pane-action="${action}"`);
+    }
+    expect(headerSlice).toContain('data-tip="テキストエディタ"');
+    expect(headerSlice).toContain('data-tip="Markdown"');
+    expect(headerSlice).toContain('data-tip="HTML表示"');
+    expect(headerSlice).toContain('data-tip="ファイル履歴 (Shift+Alt+Backspace)"');
+    expect(headerSlice).toContain('data-tip="保存 (Ctrl+S)"');
+    expect(headerSlice).toContain('data-tip="ペインメニュー (Shift+F10)"');
+
+    // No Japanese text labels inside pane header action buttons
+    const actionsSlice = html.slice(actionsStart, editorMetaStart);
+    expect(actionsSlice).not.toMatch(/>(編集|参照|HTML|履歴|保存)</);
+    // Every button inside pscc-pane-actions renders an inline <svg icon
+    const buttonMatches = actionsSlice.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? [];
+    expect(buttonMatches.length).toBeGreaterThanOrEqual(9);
+    for (const btn of buttonMatches) {
+      expect(btn).toContain('<svg ');
+      expect(btn).toContain('data-tip="');
+      expect(btn).toContain('aria-label="');
+    }
+
+    // Verify 22x22px button size in styles.css
+    const stylesCss = fs.readFileSync(path.resolve(process.cwd(), 'src', 'web', 'styles.css'), 'utf8');
+    expect(stylesCss).toMatch(/\.pscc-pane-btn\s*\{[^}]*width:\s*22px;[^}]*height:\s*22px;/s);
+
+    ctrl.dispose();
+  });
+
+  it('Decision 3: keeps panel backgrounds as plain 8% tint with no webp watermark overlays', () => {
+    const stylesCss = fs.readFileSync(path.resolve(process.cwd(), 'src', 'web', 'styles.css'), 'utf8');
+    expect(stylesCss).toContain('--thinktank-area-bg: color-mix(in srgb, var(--thinktank-base)  8%, var(--thinktank-content-bg));');
+    expect(stylesCss).toContain('--seeds-area-bg:     color-mix(in srgb, var(--seeds-base)      8%, var(--seeds-content-bg));');
+    expect(stylesCss).toContain('--harvest-area-bg:   color-mix(in srgb, var(--harvest-base)    8%, var(--harvest-content-bg));');
+    expect(stylesCss.toLowerCase()).not.toContain('.webp');
+    expect(stylesCss).not.toMatch(/background-image\s*:/i);
   });
 });
