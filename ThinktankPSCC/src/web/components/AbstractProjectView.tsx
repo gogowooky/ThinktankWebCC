@@ -57,7 +57,7 @@ export function AbstractProjectView({
         {panel === 'Thinktank' && (
           <button
             type="button"
-            className="pscc-btn mini"
+            className="pscc-ribbon-btn"
             title="ルートproject（Thinktank）を開く／無ければ作成"
             onClick={() => void controller.openRootProject('Thinktank')}
           >
@@ -66,7 +66,7 @@ export function AbstractProjectView({
         )}
         <button
           type="button"
-          className="pscc-btn mini primary"
+          className="pscc-ribbon-btn"
           disabled={!snap.vault || snap.vault.isReadOnly}
           title="新規projectを作成してロード"
           onClick={() => void controller.createProject(panel)}
@@ -75,7 +75,7 @@ export function AbstractProjectView({
         </button>
         <button
           type="button"
-          className="pscc-btn mini"
+          className="pscc-ribbon-btn"
           disabled={!projectDoc && (!listState.projectId || listState.projectId === 'none')}
           title="ロード中のprojectを解除"
           onClick={() => void controller.loadProject(panel, null)}
@@ -84,7 +84,7 @@ export function AbstractProjectView({
         </button>
 
         <select
-          className="pscc-select pscc-project-select"
+          className="pscc-ribbon-select"
           aria-label={`${panel} プロジェクト選択`}
           value={listState.projectId === 'none' ? '' : listState.projectId}
           onChange={(e) => void controller.loadProject(panel, e.target.value || null)}
@@ -98,15 +98,18 @@ export function AbstractProjectView({
         </select>
 
         {projectDoc && (
-          <button
-            type="button"
-            className="pscc-btn mini primary"
-            disabled={snap.isRemoteCopy}
-            title="プロジェクトを保存 (Ctrl+S)"
-            onClick={() => void controller.saveProjectDoc(panel)}
-          >
-            保存{projectDoc.dirty ? '*' : ''}
-          </button>
+          <>
+            <span className="pscc-ribbon-spacer" />
+            <button
+              type="button"
+              className={`pscc-ribbon-btn${projectDoc.dirty ? ' active' : ''}`}
+              disabled={snap.isRemoteCopy}
+              title="プロジェクトを保存 (Ctrl+S)"
+              onClick={() => void controller.saveProjectDoc(panel)}
+            >
+              保存{projectDoc.dirty ? '*' : ''}
+            </button>
+          </>
         )}
       </div>
 

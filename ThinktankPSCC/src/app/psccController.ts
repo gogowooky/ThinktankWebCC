@@ -303,6 +303,8 @@ export interface PsccSnapshot {
   readonly historyMenuOpenForId: string | null;
   readonly activeSubComponentIndex: number;
   readonly focusVersion: number;
+  /** Incremented ONLY on programmatic/keyboard focus changes so mouse clicks never lose focus mid-click. */
+  readonly domFocusVersion: number;
   readonly lastCopiedTag: string | null;
   readonly focus: KeyFocusState;
   readonly exMode: string;
@@ -350,6 +352,8 @@ export interface PsccSnapshot {
   readonly bindingErrors: readonly KeyBindingError[];
   readonly implementedBindingsCount: number;
   readonly lastNotice: OperationNotice | null;
+  /** Actionable/feedback toast notice (excludes routine silent '実行: ...' logs). */
+  readonly toastNotice: OperationNotice | null;
   readonly statusSnapshot: Readonly<Record<string, StatusValue>>;
 }
 
@@ -482,6 +486,8 @@ export class PsccController {
   private pendingExternalDrop: PendingExternalDropPayload | null = null;
   private activeSubComponentIndex = 0;
   private focusVersion = 0;
+  private domFocusVersion = 0;
+  private suppressDomFocusBump = false;
   private lastCopiedTag: string | null = null;
   private exModeModKey = '';
   private exModeEntryKey: string | null = null;
@@ -505,7 +511,39 @@ export class PsccController {
   private configSectionOpen: Record<string, boolean> = {};
   private styleVersion = 0;
 
+  // Performance batching, debounce, and derived-snapshot caches
+  private batchDepth = 0;
+  private pendingEmit = false;
+  private persistTimers = new Map<StatusScope, ReturnType<typeof setTimeout>>();
+  private dirtyPersistScopes = new Set<StatusScope>();
+  private bodySearchTimers: Record<ThinkListPanelId, ReturnType<typeof setTimeout> | null> = {
+    Thinktank: null,
+    Seeds: null,
+  };
+  private bodySearchSeqByPanel: Record<ThinkListPanelId, number> = {
+    Thinktank: 0,
+    Seeds: 0,
+  };
+  private projectMtimeCache = new Map<string, number>();
+  private thinksVersion = 0;
+  private projectCacheVersion = 0;
+  private collapsedVersion = 0;
+  private bodySearchVersion = 0;
+  private bindingsVersion = 0;
+  private cachedStyleVersion = -1;
+  private cachedDynamicThemeCss = '';
+  private cachedBindingsVersion = -1;
+  private cachedImplementedBindingsCount = 0;
+  private cachedBundleKey = '';
+  private cachedBundleMap = new Map<string, string>();
+  private cachedBundleNamesObj: Record<string, string> = {};
+  private cachedPanelList: Record<ThinkListPanelId, { key: string; state: PanelListState } | null> = {
+    Thinktank: null,
+    Seeds: null,
+  };
+
   private lastNotice: OperationNotice | null = null;
+  private toastNotice: OperationNotice | null = null;
   private isRestoringPersistence = false;
   private isSyncingPaneStatuses = false;
   private persistenceLoaded = false;
@@ -645,7 +683,7 @@ export class PsccController {
       this.loadKeyBindingsTable(defaultKeyBindingsText);
     }
 
-    // Persist any `persist: true` Status automatically when changed (only after initial scopes load)
+    // Persist any `persist: true` Status automatically when changed (debounced to avoid host IPC stalls)
     this.disposeStoreSub = this.store.subscribe((event) => {
       const def = this.registry.getStatus(event.statusId);
       if (
@@ -655,7 +693,7 @@ export class PsccController {
         event.source !== 'internal' &&
         event.source !== 'restore'
       ) {
-        void this.savePersistedScope(def.scope);
+        this.schedulePersistedScope(def.scope);
       }
 
       if (def?.type === 'style') {
@@ -694,6 +732,7 @@ export class PsccController {
           const restored = this.focusMemory.focusPanel(toggledPanel);
           this.activeSubComponentIndex = 0;
           this.focusVersion += 1;
+          if (!this.suppressDomFocusBump) this.domFocusVersion += 1;
           if (restored.panel === 'Working' && this.panes.has(restored.subPanel)) {
             this.focusedPaneId = restored.subPanel;
             this.syncFocusedPaneStatuses();
@@ -716,12 +755,12 @@ export class PsccController {
         void this.syncLoadedProjectDoc('Seeds', String(event.nextValue));
       }
 
-      // Sync body search hits when ContentText Status changes
+      // Sync body search hits when ContentText Status changes (debounced to prevent host search storm)
       if (event.statusId === 'ThinktankPanel.Filter.ContentText') {
         this.filterQuery = String(event.nextValue);
-        void this.runPanelBodySearch('Thinktank', String(event.nextValue));
+        this.schedulePanelBodySearch('Thinktank', String(event.nextValue));
       } else if (event.statusId === 'SeedsPanel.Filter.ContentText') {
-        void this.runPanelBodySearch('Seeds', String(event.nextValue));
+        this.schedulePanelBodySearch('Seeds', String(event.nextValue));
       }
 
       // Sync ToolBar subPanel when ToolBar.Mode.Name changes
@@ -736,6 +775,7 @@ export class PsccController {
             uiComponent: 'None',
           });
           this.focusVersion += 1;
+          if (!this.suppressDomFocusBump) this.domFocusVersion += 1;
         }
       }
 
@@ -752,6 +792,7 @@ export class PsccController {
           });
           this.activeSubComponentIndex = 0;
           this.focusVersion += 1;
+          if (!this.suppressDomFocusBump) this.domFocusVersion += 1;
         }
       }
 
@@ -763,6 +804,7 @@ export class PsccController {
         }
         this.activeSubComponentIndex = 0;
         this.focusVersion += 1;
+        if (!this.suppressDomFocusBump) this.domFocusVersion += 1;
         if (panel === 'Working' && this.panes.has(sub) && sub !== this.focusedPaneId) {
           this.focusedPaneId = sub;
           this.syncFocusedPaneStatuses();
@@ -778,11 +820,22 @@ export class PsccController {
           const idx = (event.nextValue as number) - 1;
           const targetId = pane.fileHistory[idx];
           pane.fileHistoryPos = event.nextValue as number;
+          this.historyMenuOpenForId = null;
           if (targetId && targetId !== pane.doc?.thinkid) {
             void this.openThinkInPane(pane.id, targetId, { pushHistory: false });
           }
         }
       }
+
+      // High-frequency internal cursor position updates don't need full UI re-render unless Status mode is active
+      if (
+        event.statusId === 'TextEditor.CurrentEditor.CursorPos' &&
+        event.source === 'internal' &&
+        this.store.getString('ToolBar.Mode.Name') !== 'Status'
+      ) {
+        return;
+      }
+
       this.emit();
     });
 
@@ -790,12 +843,24 @@ export class PsccController {
       void this.handleBeforeClose();
     });
 
-    this.store.setInternal('WorkingPanel.Panes.Count', this.panes.size);
-    this.syncFocusedPaneStatuses();
-    this.focusMemory.setFocus({ panel: 'Thinktank', subPanel: 'Filer', uiComponent: 'ThinkFiler' });
+    this.runBatched(() => {
+      this.store.setInternal('WorkingPanel.Panes.Count', this.panes.size);
+      this.syncFocusedPaneStatuses();
+      this.focusMemory.setFocus({ panel: 'Thinktank', subPanel: 'Filer', uiComponent: 'ThinkFiler' });
+    });
   }
 
   dispose(): void {
+    for (const timer of this.persistTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.persistTimers.clear();
+    for (const panel of ['Thinktank', 'Seeds'] as const) {
+      if (this.bodySearchTimers[panel]) {
+        clearTimeout(this.bodySearchTimers[panel]!);
+        this.bodySearchTimers[panel] = null;
+      }
+    }
     this.disposeStoreSub();
     this.disposeBeforeClose();
     this.disposeHooks();
@@ -811,16 +876,59 @@ export class PsccController {
     };
   }
 
+  private runBatched<T>(fn: () => T): T {
+    this.batchDepth += 1;
+    try {
+      return fn();
+    } finally {
+      this.batchDepth -= 1;
+      if (this.batchDepth === 0 && this.pendingEmit) {
+        this.pendingEmit = false;
+        this.emit();
+      }
+    }
+  }
+
   private emit(): void {
+    if (this.batchDepth > 0) {
+      this.pendingEmit = true;
+      return;
+    }
+    if (this.listeners.size === 0) return;
     const snap = this.getSnapshot();
     for (const listener of this.listeners) {
       listener(snap);
     }
   }
 
-  private setNotice(notice: Omit<OperationNotice, 'timestamp'>): void {
-    this.lastNotice = { ...notice, timestamp: Date.now() };
+  private setNotice(notice: Omit<OperationNotice, 'timestamp'>, opts?: { silentToast?: boolean }): void {
+    const full: OperationNotice = { ...notice, timestamp: Date.now() };
+    this.lastNotice = full;
+    if (!opts?.silentToast) {
+      this.toastNotice = full;
+    }
     this.emit();
+  }
+
+  /** Clear the currently displayed overlay toast without disturbing `lastNotice` history. */
+  dismissToast(): void {
+    if (!this.toastNotice) return;
+    this.toastNotice = null;
+    this.emit();
+  }
+
+  /** Minimal immediate feedback for UI controls whose backend feature is not yet connected. */
+  notifyUnimplemented(label: string, detail?: string): void {
+    const message = detail ? `${label}: ${detail}` : `${label}は未実装です。`;
+    this.keyActionState = {
+      ...this.keyActionState,
+      lastActionDisplay: `[未実装] ${label}`,
+    };
+    this.setNotice({
+      kind: 'unimplemented',
+      message,
+      actionId: label,
+    });
   }
 
   private createEmptyInternalPane(kind: PaneKind, explicitId?: string): InternalPane {
@@ -885,65 +993,69 @@ export class PsccController {
   }
 
   private syncFocusedPaneStatuses(): void {
-    const order = this.getOrderedPaneIds();
-    const pane = this.getFocusedPaneInternal();
-    const prevSync = this.isSyncingPaneStatuses;
-    this.isSyncingPaneStatuses = true;
-    try {
-      if (!pane) {
-        this.store.setInternal('WorkingPanel.FocusedPane.ID', '');
-        this.store.setInternal('WorkingPanel.FocusedPane.Kind', 'editor');
-        this.store.setInternal('WorkingPanel.FocusedPane.Target', '');
-        this.store.setInternal('WorkingPanel.FocusedPane.Index', 0);
-        this.store.setInternal('WorkingPanel.FocusedPane.Mode', 'Working');
-        this.store.setInternal('WorkingPanel.FocusedPane.FileHistory', '');
-        this.store.setInternal('WorkingPanel.FocusedPane.FileHistoryMax', 0);
-        this.store.setInternal('WorkingPanel.FocusedPane.FileHistoryPos', 0);
-        this.store.setInternal('TextEditor.CurrentEditor.CursorPos', 0);
-        return;
+    this.runBatched(() => {
+      const order = this.getOrderedPaneIds();
+      const pane = this.getFocusedPaneInternal();
+      const prevSync = this.isSyncingPaneStatuses;
+      this.isSyncingPaneStatuses = true;
+      try {
+        if (!pane) {
+          this.store.setInternal('WorkingPanel.FocusedPane.ID', '');
+          this.store.setInternal('WorkingPanel.FocusedPane.Kind', 'editor');
+          this.store.setInternal('WorkingPanel.FocusedPane.Target', '');
+          this.store.setInternal('WorkingPanel.FocusedPane.Index', 0);
+          this.store.setInternal('WorkingPanel.FocusedPane.Mode', 'Working');
+          this.store.setInternal('WorkingPanel.FocusedPane.FileHistory', '');
+          this.store.setInternal('WorkingPanel.FocusedPane.FileHistoryMax', 0);
+          this.store.setInternal('WorkingPanel.FocusedPane.FileHistoryPos', 0);
+          this.store.setInternal('TextEditor.CurrentEditor.CursorPos', 0);
+          return;
+        }
+        const idx = order.indexOf(pane.id);
+        const target =
+          pane.kind === 'html' && pane.htmlSource === 'file'
+            ? (pane.htmlPath ?? '')
+            : (pane.doc?.thinkid ?? '');
+        this.store.setInternal('WorkingPanel.FocusedPane.ID', pane.id);
+        this.store.setInternal('WorkingPanel.FocusedPane.Kind', pane.kind);
+        this.store.setInternal('WorkingPanel.FocusedPane.Target', target);
+        this.store.setInternal('WorkingPanel.FocusedPane.Index', idx >= 0 ? idx + 1 : 0);
+        this.store.setInternal('WorkingPanel.FocusedPane.Mode', paneModeFromKind(pane.kind));
+        this.store.setInternal('WorkingPanel.FocusedPane.FileHistory', pane.fileHistory.join(','));
+        this.store.setInternal('WorkingPanel.FocusedPane.FileHistoryMax', pane.fileHistory.length);
+        this.store.setInternal('WorkingPanel.FocusedPane.FileHistoryPos', pane.fileHistoryPos);
+        this.store.setInternal('TextEditor.CurrentEditor.CursorPos', pane.caretPos);
+        this.store.setInternal(
+          'WorkingPanel.FocusedPane.IsRemoteCopy',
+          Boolean(this.vault?.isReadOnly),
+        );
+      } finally {
+        this.isSyncingPaneStatuses = prevSync;
       }
-      const idx = order.indexOf(pane.id);
-      const target =
-        pane.kind === 'html' && pane.htmlSource === 'file'
-          ? (pane.htmlPath ?? '')
-          : (pane.doc?.thinkid ?? '');
-      this.store.setInternal('WorkingPanel.FocusedPane.ID', pane.id);
-      this.store.setInternal('WorkingPanel.FocusedPane.Kind', pane.kind);
-      this.store.setInternal('WorkingPanel.FocusedPane.Target', target);
-      this.store.setInternal('WorkingPanel.FocusedPane.Index', idx >= 0 ? idx + 1 : 0);
-      this.store.setInternal('WorkingPanel.FocusedPane.Mode', paneModeFromKind(pane.kind));
-      this.store.setInternal('WorkingPanel.FocusedPane.FileHistory', pane.fileHistory.join(','));
-      this.store.setInternal('WorkingPanel.FocusedPane.FileHistoryMax', pane.fileHistory.length);
-      this.store.setInternal('WorkingPanel.FocusedPane.FileHistoryPos', pane.fileHistoryPos);
-      this.store.setInternal('TextEditor.CurrentEditor.CursorPos', pane.caretPos);
-      this.store.setInternal(
-        'WorkingPanel.FocusedPane.IsRemoteCopy',
-        Boolean(this.vault?.isReadOnly),
-      );
-    } finally {
-      this.isSyncingPaneStatuses = prevSync;
-    }
+    });
   }
 
   private syncAllPaneStatuses(opts: { persistToStore?: boolean } = {}): void {
-    const order = this.getOrderedPaneIds();
-    const prevSync = this.isSyncingPaneStatuses;
-    this.isSyncingPaneStatuses = true;
-    try {
-      this.store.setInternal('WorkingPanel.Panes.Count', order.length);
-      const layoutJson = serializePaneLayout(this.layout);
-      const displayJson = this.serializeDisplayEntries();
-      if (opts.persistToStore !== false && !this.isRestoringPersistence) {
-        this.store.set('WorkingPanel.Panes.Layout', layoutJson);
-        this.store.set('WorkingPanel.Panes.Display', displayJson);
-      } else {
-        this.store.setInternal('WorkingPanel.Panes.Layout', layoutJson);
-        this.store.setInternal('WorkingPanel.Panes.Display', displayJson);
+    this.runBatched(() => {
+      const order = this.getOrderedPaneIds();
+      const prevSync = this.isSyncingPaneStatuses;
+      this.isSyncingPaneStatuses = true;
+      try {
+        this.store.setInternal('WorkingPanel.Panes.Count', order.length);
+        const layoutJson = serializePaneLayout(this.layout);
+        const displayJson = this.serializeDisplayEntries();
+        if (opts.persistToStore !== false && !this.isRestoringPersistence) {
+          this.store.set('WorkingPanel.Panes.Layout', layoutJson);
+          this.store.set('WorkingPanel.Panes.Display', displayJson);
+        } else {
+          this.store.setInternal('WorkingPanel.Panes.Layout', layoutJson);
+          this.store.setInternal('WorkingPanel.Panes.Display', displayJson);
+        }
+      } finally {
+        this.isSyncingPaneStatuses = prevSync;
       }
-    } finally {
-      this.isSyncingPaneStatuses = prevSync;
-    }
-    this.syncFocusedPaneStatuses();
+      this.syncFocusedPaneStatuses();
+    });
   }
 
   private tryConvertPaneKind(pane: InternalPane, targetKind: PaneKind): { ok: true } | { ok: false; reason: string } {
@@ -1001,6 +1113,7 @@ export class PsccController {
     const parsed = parseKeyBindingsTable(tableText, this.registry);
     this.bindings = [...parsed.bindings];
     this.bindingErrors = [...parsed.errors];
+    this.bindingsVersion += 1;
     this.emit();
     return parsed;
   }
@@ -1046,13 +1159,16 @@ export class PsccController {
   }
 
   private redirectFocusToWorking(): void {
-    const restored = this.focusMemory.focusPanel('Working');
-    if (this.panes.has(restored.subPanel)) {
-      this.focusedPaneId = restored.subPanel;
-      this.syncFocusedPaneStatuses();
-    }
-    this.activeSubComponentIndex = 0;
-    this.focusVersion += 1;
+    this.runBatched(() => {
+      const restored = this.focusMemory.focusPanel('Working');
+      if (this.panes.has(restored.subPanel)) {
+        this.focusedPaneId = restored.subPanel;
+        this.syncFocusedPaneStatuses();
+      }
+      this.activeSubComponentIndex = 0;
+      this.focusVersion += 1;
+      if (!this.suppressDomFocusBump) this.domFocusVersion += 1;
+    });
   }
 
   private demoteOtherForEditPanels(except: CollapsiblePanelId): void {
@@ -1179,6 +1295,7 @@ export class PsccController {
       const cur = this.focusMemory.getCurrentFocus();
       this.activeSubComponentIndex = 0;
       this.focusVersion += 1;
+      this.domFocusVersion += 1;
       if (cur.panel === 'Working') {
         const pane = this.getFocusedPaneInternal();
         if (!pane) return cur;
@@ -1217,6 +1334,7 @@ export class PsccController {
       const count = cur.panel === 'Working' ? 3 : 4;
       this.activeSubComponentIndex = (this.activeSubComponentIndex + delta + count) % count;
       this.focusVersion += 1;
+      this.domFocusVersion += 1;
       this.emit();
       return { panel: cur.panel, subPanel: cur.subPanel, componentIndex: this.activeSubComponentIndex };
     });
@@ -1494,12 +1612,16 @@ export class PsccController {
           : pane.doc
             ? `[${pane.doc.thinkid}]`
             : '';
-      if (!tag) return null;
+      this.paneMenuOpenForId = null;
+      if (!tag) {
+        this.setNotice({ kind: 'info', message: 'コピー対象のThinkがありません。' });
+        return null;
+      }
       this.lastCopiedTag = tag;
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         void navigator.clipboard.writeText(tag).catch(() => {});
       }
-      this.emit();
+      this.setNotice({ kind: 'ok', message: `参照タグをコピーしました: ${tag}` });
       return tag;
     });
 
@@ -2153,18 +2275,46 @@ export class PsccController {
     this.setNotice({ kind: 'info', message: `ペイン ${id} を閉じる操作をキャンセルしました。` });
   }
 
-  /** Focus a specific Working pane by ID (e.g. mouse click), updating FocusMemory and Statuses. */
-  focusPaneById(paneId: string): void {
+  /** Close any open pane/history/search popovers immediately. */
+  closeOpenMenus(): void {
+    if (!this.paneMenuOpenForId && !this.historyMenuOpenForId && !this.searchMenuOpen) return;
+    this.paneMenuOpenForId = null;
+    this.historyMenuOpenForId = null;
+    this.searchMenuOpen = false;
+    this.emit();
+  }
+
+  /** Focus a specific Working pane by ID, updating FocusMemory and Statuses. */
+  focusPaneById(paneId: string, opts?: { syncDomFocus?: boolean }): void {
     const pane = this.panes.get(paneId);
     if (!pane) return;
-    this.focusedPaneId = pane.id;
-    this.focusMemory.setFocus({
-      panel: 'Working',
-      subPanel: pane.id,
-      uiComponent: paneUiComponent(pane.kind),
+    const syncDom = opts?.syncDomFocus !== false;
+    const cur = this.focusMemory.getCurrentFocus();
+    if (
+      !syncDom &&
+      this.focusedPaneId === pane.id &&
+      cur.panel === 'Working' &&
+      cur.subPanel === pane.id &&
+      cur.uiComponent === paneUiComponent(pane.kind)
+    ) {
+      return;
+    }
+    this.runBatched(() => {
+      const prevSuppress = this.suppressDomFocusBump;
+      if (!syncDom) this.suppressDomFocusBump = true;
+      try {
+        this.focusedPaneId = pane.id;
+        this.focusMemory.setFocus({
+          panel: 'Working',
+          subPanel: pane.id,
+          uiComponent: paneUiComponent(pane.kind),
+        });
+        this.syncFocusedPaneStatuses();
+      } finally {
+        this.suppressDomFocusBump = prevSuppress;
+      }
+      this.emit();
     });
-    this.syncFocusedPaneStatuses();
-    this.emit();
   }
 
   /** Adjust adjacent pane ratios via `set WorkingPanel.Panes.Layout <json>` (persisted to pc scope). */
@@ -2174,12 +2324,15 @@ export class PsccController {
     this.executeExpression(`set WorkingPanel.Panes.Layout ${JSON.stringify(json)}`);
   }
 
-  /** Sync caret/selection from DOM textarea into the pane state. */
+  /** Sync caret/selection from Monaco editor into the pane state without triggering full UI re-render. */
   setPaneSelection(paneId: string, caretPos: number, selectionEnd = caretPos): void {
     const pane = this.panes.get(paneId);
     if (!pane || !pane.doc) return;
-    pane.caretPos = clampPos(pane.doc.body, caretPos);
-    pane.selectionEnd = clampPos(pane.doc.body, selectionEnd);
+    const nextCaret = clampPos(pane.doc.body, caretPos);
+    const nextSelEnd = clampPos(pane.doc.body, selectionEnd);
+    if (pane.caretPos === nextCaret && pane.selectionEnd === nextSelEnd) return;
+    pane.caretPos = nextCaret;
+    pane.selectionEnd = nextSelEnd;
     if (pane.id === this.focusedPaneId) {
       this.store.setInternal('TextEditor.CurrentEditor.CursorPos', pane.caretPos);
     }
@@ -2190,54 +2343,60 @@ export class PsccController {
     rawExpression: string,
     meta?: { key?: string },
   ): { ok: true; result: ExecutionResult } | { ok: false; unimplemented: boolean; error: string } {
-    try {
-      const parsed = parseOperationExpression(rawExpression, this.registry);
-      const noticeBefore = this.lastNotice;
-      const result = this.dispatcher.execute(parsed);
-      this.keyActionState = {
-        ...this.keyActionState,
-        lastActionDisplay: parsed.raw,
-      };
-      if (this.lastNotice === noticeBefore) {
-        this.setNotice({
-          kind: 'ok',
-          message: `実行: ${parsed.raw}`,
-          expression: parsed.raw,
-          key: meta?.key,
-        });
-      } else {
-        this.emit();
-      }
-      return { ok: true, result };
-    } catch (err) {
-      if (err instanceof NotImplementedActionError) {
-        const msg = `未実装: ${err.actionId}（式: ${rawExpression}）`;
+    return this.runBatched(() => {
+      try {
+        const parsed = parseOperationExpression(rawExpression, this.registry);
+        const noticeBefore = this.lastNotice;
+        const result = this.dispatcher.execute(parsed);
         this.keyActionState = {
           ...this.keyActionState,
-          lastActionDisplay: `[未実装] ${err.actionId}`,
+          lastActionDisplay: parsed.raw,
+        };
+        if (this.lastNotice === noticeBefore) {
+          // Record in lastNotice for tests & KeyAction telemetry without showing a noisy toast banner
+          this.setNotice(
+            {
+              kind: 'ok',
+              message: `実行: ${parsed.raw}`,
+              expression: parsed.raw,
+              key: meta?.key,
+            },
+            { silentToast: true },
+          );
+        } else {
+          this.emit();
+        }
+        return { ok: true as const, result };
+      } catch (err) {
+        if (err instanceof NotImplementedActionError) {
+          const msg = `未実装: ${err.actionId}（式: ${rawExpression}）`;
+          this.keyActionState = {
+            ...this.keyActionState,
+            lastActionDisplay: `[未実装] ${err.actionId}`,
+          };
+          this.setNotice({
+            kind: 'unimplemented',
+            message: msg,
+            expression: rawExpression,
+            actionId: err.actionId,
+            key: meta?.key,
+          });
+          return { ok: false as const, unimplemented: true, error: msg };
+        }
+        const msg = err instanceof Error ? err.message : String(err);
+        this.keyActionState = {
+          ...this.keyActionState,
+          lastActionDisplay: `[エラー] ${rawExpression}`,
         };
         this.setNotice({
-          kind: 'unimplemented',
-          message: msg,
+          kind: 'error',
+          message: `エラー: ${msg}`,
           expression: rawExpression,
-          actionId: err.actionId,
           key: meta?.key,
         });
-        return { ok: false, unimplemented: true, error: msg };
+        return { ok: false as const, unimplemented: false, error: msg };
       }
-      const msg = err instanceof Error ? err.message : String(err);
-      this.keyActionState = {
-        ...this.keyActionState,
-        lastActionDisplay: `[エラー] ${rawExpression}`,
-      };
-      this.setNotice({
-        kind: 'error',
-        message: `エラー: ${msg}`,
-        expression: rawExpression,
-        key: meta?.key,
-      });
-      return { ok: false, unimplemented: false, error: msg };
-    }
+    });
   }
 
   /**
@@ -2255,110 +2414,112 @@ export class PsccController {
     binding?: KeyBinding;
     unimplemented?: boolean;
   } {
-    const modsStr =
-      [
-        input.ctrlKey && 'Ctrl',
-        input.altKey && 'Alt',
-        input.shiftKey && 'Shift',
-        input.metaKey && 'Meta',
-      ]
-        .filter(Boolean)
-        .join('+') || '-';
-    const normalized = normalizeKeyInput(input);
-    this.keyActionState = {
-      ...this.keyActionState,
-      modifiers: modsStr,
-      key: normalized || input.key || '-',
-    };
-    if (!normalized) return { handled: false, passThrough: false };
-
-    const focus = this.focusMemory.getCurrentFocus();
-    const exMode = this.store.getString('Application.Status.ExMode');
-
-    // Suppress OS key-repeat of the entry key right after entering ExMode (e.g. holding Alt+A)
-    if (exMode !== 'None' && input.repeat && normalized === this.exModeEntryKey) {
-      return { handled: true, passThrough: false };
-    }
-
-    // Escape exits any active ExMode, or closes open pane/toolbar menus
-    if (normalized === 'escape') {
-      if (exMode !== 'None') {
-        this.executeExpression('set Application.Status.ExMode None', { key: 'Escape' });
-        return { handled: true, passThrough: false };
-      }
-      if (this.paneMenuOpenForId || this.historyMenuOpenForId || this.searchMenuOpen) {
-        this.paneMenuOpenForId = null;
-        this.historyMenuOpenForId = null;
-        this.searchMenuOpen = false;
-        this.emit();
-        return { handled: true, passThrough: false };
-      }
-    }
-
-    const matched = matchKeyBinding(this.bindings, focus, exMode, normalized);
-    if (!matched) {
-      // While in ExMode, consume unbound keys so they don't leak accidentally into the textarea
-      if (exMode !== 'None' && !input.ctrlKey && !input.metaKey) {
-        this.setNotice({
-          kind: 'info',
-          message: `[${exMode}] 未割当キー: ${normalized}（修飾キーを離すか Esc で解除）`,
-          key: normalized,
-        });
-        return { handled: true, passThrough: false };
-      }
-      if (this.store.getString('ToolBar.Mode.Name') === 'KeyAction') {
-        this.emit();
-      }
-      return { handled: false, passThrough: false };
-    }
-
-    const outcome = this.executeExpression(matched.expression.raw, { key: matched.keySpec.raw });
-
-    const isExModeSetter =
-      matched.expression.kind === 'status' &&
-      matched.expression.statusId === 'Application.Status.ExMode';
-
-    if (isExModeSetter && outcome.ok) {
-      const nextMode = this.store.getString('Application.Status.ExMode');
-      if (nextMode !== 'None') {
-        const mods = [
-          input.ctrlKey && 'ctrl',
-          input.altKey && 'alt',
-          input.shiftKey && 'shift',
-          input.metaKey && 'meta',
+    return this.runBatched(() => {
+      const modsStr =
+        [
+          input.ctrlKey && 'Ctrl',
+          input.altKey && 'Alt',
+          input.shiftKey && 'Shift',
+          input.metaKey && 'Meta',
         ]
           .filter(Boolean)
-          .join('+');
-        this.exModeModKey = mods;
-        this.exModeEntryKey = normalized;
-        this.emit();
+          .join('+') || '-';
+      const normalized = normalizeKeyInput(input);
+      this.keyActionState = {
+        ...this.keyActionState,
+        modifiers: modsStr,
+        key: normalized || input.key || '-',
+      };
+      if (!normalized) return { handled: false, passThrough: false };
+
+      const focus = this.focusMemory.getCurrentFocus();
+      const exMode = this.store.getString('Application.Status.ExMode');
+
+      // Suppress OS key-repeat of the entry key right after entering ExMode (e.g. holding Alt+A)
+      if (exMode !== 'None' && input.repeat && normalized === this.exModeEntryKey) {
+        return { handled: true, passThrough: false };
       }
-    } else if (exMode !== 'None') {
-      // Once another key is pressed in ExMode, stop suppressing repeats of the entry key
-      this.exModeEntryKey = null;
 
-      // In ExOpt: keep active while modifier is held (original behavior); if invoked without modifiers
-      // (e.g. single-shot or status-bar click), auto-exit back to None after executing the toggle.
-      const modHeld = Boolean(input.ctrlKey || input.altKey || input.metaKey);
-      if (exMode === 'ExOpt' && !modHeld) {
-        this.store.set('Application.Status.ExMode', 'None');
+      // Escape exits any active ExMode, or closes open pane/toolbar menus
+      if (normalized === 'escape') {
+        if (exMode !== 'None') {
+          this.executeExpression('set Application.Status.ExMode None', { key: 'Escape' });
+          return { handled: true, passThrough: false };
+        }
+        if (this.paneMenuOpenForId || this.historyMenuOpenForId || this.searchMenuOpen) {
+          this.paneMenuOpenForId = null;
+          this.historyMenuOpenForId = null;
+          this.searchMenuOpen = false;
+          this.emit();
+          return { handled: true, passThrough: false };
+        }
       }
-    }
 
-    if (
-      outcome.ok &&
-      outcome.result.kind === 'action' &&
-      outcome.result.actionId === 'TextEditor.CurrentEditor.ActDefault'
-    ) {
-      return { handled: false, passThrough: true, binding: matched };
-    }
+      const matched = matchKeyBinding(this.bindings, focus, exMode, normalized);
+      if (!matched) {
+        // While in ExMode, consume unbound keys so they don't leak accidentally into the textarea
+        if (exMode !== 'None' && !input.ctrlKey && !input.metaKey) {
+          this.setNotice({
+            kind: 'info',
+            message: `[${exMode}] 未割当キー: ${normalized}（修飾キーを離すか Esc で解除）`,
+            key: normalized,
+          });
+          return { handled: true, passThrough: false };
+        }
+        if (this.store.getString('ToolBar.Mode.Name') === 'KeyAction') {
+          this.emit();
+        }
+        return { handled: false, passThrough: false };
+      }
 
-    return {
-      handled: true,
-      passThrough: false,
-      binding: matched,
-      unimplemented: !outcome.ok && outcome.unimplemented,
-    };
+      const outcome = this.executeExpression(matched.expression.raw, { key: matched.keySpec.raw });
+
+      const isExModeSetter =
+        matched.expression.kind === 'status' &&
+        matched.expression.statusId === 'Application.Status.ExMode';
+
+      if (isExModeSetter && outcome.ok) {
+        const nextMode = this.store.getString('Application.Status.ExMode');
+        if (nextMode !== 'None') {
+          const mods = [
+            input.ctrlKey && 'ctrl',
+            input.altKey && 'alt',
+            input.shiftKey && 'shift',
+            input.metaKey && 'meta',
+          ]
+            .filter(Boolean)
+            .join('+');
+          this.exModeModKey = mods;
+          this.exModeEntryKey = normalized;
+          this.emit();
+        }
+      } else if (exMode !== 'None') {
+        // Once another key is pressed in ExMode, stop suppressing repeats of the entry key
+        this.exModeEntryKey = null;
+
+        // In ExOpt: keep active while modifier is held (original behavior); if invoked without modifiers
+        // (e.g. single-shot or status-bar click), auto-exit back to None after executing the toggle.
+        const modHeld = Boolean(input.ctrlKey || input.altKey || input.metaKey);
+        if (exMode === 'ExOpt' && !modHeld) {
+          this.store.set('Application.Status.ExMode', 'None');
+        }
+      }
+
+      if (
+        outcome.ok &&
+        outcome.result.kind === 'action' &&
+        outcome.result.actionId === 'TextEditor.CurrentEditor.ActDefault'
+      ) {
+        return { handled: false, passThrough: true, binding: matched };
+      }
+
+      return {
+        handled: true,
+        passThrough: false,
+        binding: matched,
+        unimplemented: !outcome.ok && outcome.unimplemented,
+      };
+    });
   }
 
   /**
@@ -2403,87 +2564,146 @@ export class PsccController {
   }
 
   /** Focus a panel/subPanel/uiComponent cleanly through FocusMemoryManager. */
-  setFocus(target: KeyFocusState): void {
+  setFocus(target: KeyFocusState, opts?: { syncDomFocus?: boolean }): void {
+    const syncDom = opts?.syncDomFocus !== false;
     if (isCollapsiblePanel(target.panel) && !this.isPanelOpen(target.panel)) {
       this.redirectFocusToWorking();
       this.emit();
       return;
     }
-    this.focusMemory.setFocus(target);
-    this.activeSubComponentIndex = 0;
-    this.focusVersion += 1;
-    if (target.panel === 'Working' && this.panes.has(target.subPanel)) {
-      this.focusedPaneId = target.subPanel;
-      this.syncFocusedPaneStatuses();
+    const cur = this.focusMemory.getCurrentFocus();
+    if (
+      !syncDom &&
+      cur.panel === target.panel &&
+      cur.subPanel === target.subPanel &&
+      cur.uiComponent === target.uiComponent
+    ) {
+      return;
     }
-    this.emit();
+    this.runBatched(() => {
+      const prevSuppress = this.suppressDomFocusBump;
+      if (!syncDom) this.suppressDomFocusBump = true;
+      try {
+        this.focusMemory.setFocus(target);
+        this.activeSubComponentIndex = 0;
+        this.focusVersion += 1;
+        if (syncDom) this.domFocusVersion += 1;
+        if (target.panel === 'Working' && this.panes.has(target.subPanel)) {
+          this.focusedPaneId = target.subPanel;
+          this.syncFocusedPaneStatuses();
+        }
+      } finally {
+        this.suppressDomFocusBump = prevSuppress;
+      }
+      this.emit();
+    });
   }
 
   /** Focus a panel by name, restoring its FocusMemory (refuses closed/hidden panels). */
   focusPanelByName(panel: string): KeyFocusState {
-    if (isCollapsiblePanel(panel) && !this.isPanelOpen(panel)) {
-      this.redirectFocusToWorking();
+    return this.runBatched(() => {
+      if (isCollapsiblePanel(panel) && !this.isPanelOpen(panel)) {
+        this.redirectFocusToWorking();
+        this.emit();
+        return this.focusMemory.getCurrentFocus();
+      }
+      const restored = this.focusMemory.focusPanel(panel);
+      this.activeSubComponentIndex = 0;
+      this.focusVersion += 1;
+      this.domFocusVersion += 1;
+      if (restored.panel === 'Working' && this.panes.has(restored.subPanel)) {
+        this.focusedPaneId = restored.subPanel;
+        this.syncFocusedPaneStatuses();
+      }
       this.emit();
-      return this.focusMemory.getCurrentFocus();
-    }
-    const restored = this.focusMemory.focusPanel(panel);
-    this.activeSubComponentIndex = 0;
-    this.focusVersion += 1;
-    if (restored.panel === 'Working' && this.panes.has(restored.subPanel)) {
-      this.focusedPaneId = restored.subPanel;
-      this.syncFocusedPaneStatuses();
-    }
-    this.emit();
-    return restored;
+      return restored;
+    });
   }
 
   /** Toggle a collapsible panel's Area open/close; restores FocusMemory when opening, redirects to Working when closing. */
   togglePanelArea(panel: CollapsiblePanelId): void {
     if (!this.isPanelVisibleInCurrentMode(panel)) return;
-    const keys = PANEL_STATUS_KEYS[panel];
-    const wasOpen = this.store.getBoolean(keys.isOpen);
-    this.executeExpression(`toggle ${keys.isOpen}`);
-    if (!wasOpen && this.store.getBoolean(keys.isOpen)) {
-      this.focusPanelByName(panel);
-    }
+    this.runBatched(() => {
+      const keys = PANEL_STATUS_KEYS[panel];
+      const wasOpen = this.store.getBoolean(keys.isOpen);
+      this.executeExpression(`toggle ${keys.isOpen}`);
+      if (!wasOpen && this.store.getBoolean(keys.isOpen)) {
+        this.focusPanelByName(panel);
+      }
+    });
+  }
+
+  /** Shift+Click chevron on a specific collapsible panel: step-open or step-close THAT panel cleanly. */
+  stepTogglePanelArea(panel: CollapsiblePanelId): void {
+    if (!this.isPanelVisibleInCurrentMode(panel)) return;
+    this.runBatched(() => {
+      const keys = PANEL_STATUS_KEYS[panel];
+      const isOpen = this.store.getBoolean(keys.isOpen);
+      if (!isOpen) {
+        this.executeExpression(`set ${keys.isOpen} true`);
+        this.focusPanelByName(panel);
+        return;
+      }
+      const target = panelModeToFocusTarget(panel, this.store.getString(keys.modeName));
+      this.setFocus({ panel, subPanel: target.subPanel, uiComponent: target.uiComponent }, { syncDomFocus: false });
+      this.executeExpression('FocusedPanel.Area.StepClose');
+    });
   }
 
   /** VerticalTabBar tab rule: closed -> open in mode; open & same mode -> close; open & other mode -> switch mode. */
   selectPanelMode(panel: CollapsiblePanelId, mode: string): void {
     if (!this.isPanelVisibleInCurrentMode(panel)) return;
-    const keys = PANEL_STATUS_KEYS[panel];
-    const isOpen = this.store.getBoolean(keys.isOpen);
-    const curMode = this.store.getString(keys.modeName);
+    this.runBatched(() => {
+      const keys = PANEL_STATUS_KEYS[panel];
+      const isOpen = this.store.getBoolean(keys.isOpen);
+      const curMode = this.store.getString(keys.modeName);
 
-    if (!isOpen) {
+      if (!isOpen) {
+        this.executeExpression(`set ${keys.modeName} ${mode}`);
+        this.executeExpression(`set ${keys.isOpen} true`);
+        const target = panelModeToFocusTarget(panel, mode);
+        this.setFocus({ panel, subPanel: target.subPanel, uiComponent: target.uiComponent });
+        return;
+      }
+
+      if (curMode === mode) {
+        this.executeExpression(`set ${keys.isOpen} false`);
+        return;
+      }
+
       this.executeExpression(`set ${keys.modeName} ${mode}`);
-      this.executeExpression(`set ${keys.isOpen} true`);
       const target = panelModeToFocusTarget(panel, mode);
       this.setFocus({ panel, subPanel: target.subPanel, uiComponent: target.uiComponent });
-      return;
-    }
-
-    if (curMode === mode) {
-      this.executeExpression(`set ${keys.isOpen} false`);
-      return;
-    }
-
-    this.executeExpression(`set ${keys.modeName} ${mode}`);
-    const target = panelModeToFocusTarget(panel, mode);
-    this.setFocus({ panel, subPanel: target.subPanel, uiComponent: target.uiComponent });
+    });
   }
 
   /** Resize a collapsible panel's Area via Splitter drag (persisted to pc scope via Status expressions). */
   resizePanelArea(panel: CollapsiblePanelId, widthPx: number): void {
-    const clamped = clampAreaWidth(widthPx);
-    const keys = PANEL_STATUS_KEYS[panel];
-    this.store.set(keys.userWidth, clamped);
-    if (this.store.getString(keys.openWidth) !== 'user') {
-      this.store.set(keys.openWidth, 'user');
-    }
+    this.runBatched(() => {
+      const clamped = clampAreaWidth(widthPx);
+      const keys = PANEL_STATUS_KEYS[panel];
+      this.store.set(keys.userWidth, clamped);
+      if (this.store.getString(keys.openWidth) !== 'user') {
+        this.store.set(keys.openWidth, 'user');
+      }
+    });
   }
 
   // ── Persistence (`persist: true` separated by scope: app / pc / vault) ──
+
+  private schedulePersistedScope(scope: StatusScope): void {
+    if (scope === 'vault' && (!this.vault || this.vault.isReadOnly)) return;
+    this.dirtyPersistScopes.add(scope);
+    const existing = this.persistTimers.get(scope);
+    if (existing) clearTimeout(existing);
+    const timer = setTimeout(() => {
+      this.persistTimers.delete(scope);
+      if (this.dirtyPersistScopes.delete(scope)) {
+        void this.savePersistedScope(scope);
+      }
+    }, 250);
+    this.persistTimers.set(scope, timer);
+  }
 
   async loadPersistedScope(scope: StatusScope): Promise<{ restored: string[]; skipped: { id: string; reason: string }[] }> {
     const raw = await this.host.loadPersistedStatus(scope);
@@ -2491,8 +2711,11 @@ export class PsccController {
     try {
       const data = JSON.parse(raw) as Record<string, unknown>;
       this.isRestoringPersistence = true;
-      const summary = this.store.importPersisted(data, scope);
-      this.emit();
+      const summary = this.runBatched(() => {
+        const res = this.store.importPersisted(data, scope);
+        this.emit();
+        return res;
+      });
       return summary;
     } catch {
       return { restored: [], skipped: [{ id: '*', reason: 'invalid JSON' }] };
@@ -2502,6 +2725,12 @@ export class PsccController {
   }
 
   async savePersistedScope(scope: StatusScope): Promise<void> {
+    const pending = this.persistTimers.get(scope);
+    if (pending) {
+      clearTimeout(pending);
+      this.persistTimers.delete(scope);
+    }
+    this.dirtyPersistScopes.delete(scope);
     if (scope === 'vault' && (!this.vault || this.vault.isReadOnly)) return;
     const data = this.store.exportPersisted(scope);
     await this.host.savePersistedStatus(scope, JSON.stringify(data, null, 2) + '\n');
@@ -2738,6 +2967,37 @@ export class PsccController {
     };
   }
 
+  /** Incrementally update or insert a single Think in memory without full Vault rescanning. */
+  private upsertThinkInList(doc: OpenThinkDoc, sizeBytes?: number): void {
+    const size = sizeBytes ?? new TextEncoder().encode(doc.body).byteLength;
+    const item: ThinkListItem = {
+      thinkid: doc.thinkid,
+      title: doc.title || doc.thinkid,
+      category: doc.category,
+      keywords: doc.keywords,
+      relatedIds: doc.relatedIds,
+      createdAt: doc.createdAt,
+      updatedAt: doc.updatedAt,
+      mtimeMs: doc.mtimeMs,
+      size,
+    };
+    const next = this.thinks.filter((t) => t.thinkid !== doc.thinkid);
+    next.push(item);
+    next.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.thinkid.localeCompare(a.thinkid));
+    this.thinks = next;
+    this.thinksVersion += 1;
+
+    if (doc.category === 'project') {
+      this.projectCache.set(doc.thinkid, parseProjectBody(doc.body));
+      this.projectMtimeCache.set(doc.thinkid, doc.mtimeMs);
+      this.projectCacheVersion += 1;
+    } else if (this.projectCache.has(doc.thinkid)) {
+      this.projectCache.delete(doc.thinkid);
+      this.projectMtimeCache.delete(doc.thinkid);
+      this.projectCacheVersion += 1;
+    }
+  }
+
   async refreshThinkList(): Promise<ThinkListItem[]> {
     if (!this.vault) return [];
     const heads = await this.host.listThinks();
@@ -2760,17 +3020,40 @@ export class PsccController {
     }
     list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.thinkid.localeCompare(a.thinkid));
     this.thinks = list;
+    this.thinksVersion += 1;
 
-    // Cache parsed project contents for population switching, Bundle column, and project tree
+    // Cache parsed project contents in parallel, reusing unchanged projects by mtimeMs
+    const projectItems = list.filter((item) => item.category === 'project');
     const nextProjects = new Map<string, ParsedProjectContent>();
-    for (const item of list) {
-      if (item.category !== 'project') continue;
-      const raw = await this.host.readThink(item.thinkid);
-      if (!raw) continue;
-      const parsed = parseMdRecord(raw.md, item.thinkid);
-      nextProjects.set(item.thinkid, parseProjectBody(parsed.body));
+    const nextMtimes = new Map<string, number>();
+    const toRead: ThinkListItem[] = [];
+    for (const item of projectItems) {
+      const prevMtime = this.projectMtimeCache.get(item.thinkid);
+      const prevParsed = this.projectCache.get(item.thinkid);
+      if (prevParsed && prevMtime === item.mtimeMs) {
+        nextProjects.set(item.thinkid, prevParsed);
+        nextMtimes.set(item.thinkid, item.mtimeMs);
+      } else {
+        toRead.push(item);
+      }
+    }
+    if (toRead.length > 0) {
+      const loadedProjects = await Promise.all(
+        toRead.map(async (item) => {
+          const raw = await this.host.readThink(item.thinkid);
+          return raw ? { item, raw } : null;
+        }),
+      );
+      for (const entry of loadedProjects) {
+        if (!entry) continue;
+        const parsed = parseMdRecord(entry.raw.md, entry.item.thinkid);
+        nextProjects.set(entry.item.thinkid, parseProjectBody(parsed.body));
+        nextMtimes.set(entry.item.thinkid, entry.item.mtimeMs);
+      }
     }
     this.projectCache = nextProjects;
+    this.projectMtimeCache = nextMtimes;
+    this.projectCacheVersion += 1;
 
     // Refresh loaded project docs if they still exist and are not dirty
     for (const panel of ['Thinktank', 'Seeds'] as const) {
@@ -2787,12 +3070,14 @@ export class PsccController {
       }
     }
 
-    if (list.length > 0 && !this.store.getString('ThinktankPanel.Filter.CursorPosID')) {
-      this.store.setInternal('ThinktankPanel.Filter.CursorPos', 1);
-      this.store.setInternal('ThinktankPanel.Filter.CursorPosID', list[0].thinkid);
-      this.store.setInternal('ThinktankPanel.CurrentItem.ID', list[0].thinkid);
-    }
-    this.emit();
+    this.runBatched(() => {
+      if (list.length > 0 && !this.store.getString('ThinktankPanel.Filter.CursorPosID')) {
+        this.store.setInternal('ThinktankPanel.Filter.CursorPos', 1);
+        this.store.setInternal('ThinktankPanel.Filter.CursorPosID', list[0].thinkid);
+        this.store.setInternal('ThinktankPanel.CurrentItem.ID', list[0].thinkid);
+      }
+      this.emit();
+    });
     return list;
   }
 
@@ -2807,20 +3092,51 @@ export class PsccController {
     return this.htmlFiles;
   }
 
+  private schedulePanelBodySearch(panel: ThinkListPanelId, query: string): void {
+    const existing = this.bodySearchTimers[panel];
+    if (existing) {
+      clearTimeout(existing);
+      this.bodySearchTimers[panel] = null;
+    }
+    const trimmed = query.trim();
+    if (!trimmed || !this.vault) {
+      this.bodySearchSeqByPanel[panel] += 1;
+      if (this.bodySearchHitsByPanel[panel] !== null) {
+        this.bodySearchHitsByPanel[panel] = null;
+        this.bodySearchVersion += 1;
+        this.emit();
+      }
+      return;
+    }
+    this.bodySearchTimers[panel] = setTimeout(() => {
+      this.bodySearchTimers[panel] = null;
+      void this.runPanelBodySearch(panel, query);
+    }, 150);
+  }
+
   private async runPanelBodySearch(panel: ThinkListPanelId, query: string): Promise<void> {
+    const existing = this.bodySearchTimers[panel];
+    if (existing) {
+      clearTimeout(existing);
+      this.bodySearchTimers[panel] = null;
+    }
+    const seq = ++this.bodySearchSeqByPanel[panel];
     const trimmed = query.trim();
     if (!trimmed || !this.vault) {
       this.bodySearchHitsByPanel[panel] = null;
+      this.bodySearchVersion += 1;
       this.emit();
       return;
     }
     const terms = trimmed.split(/\s+/).filter(Boolean);
     const hits = await this.host.searchBodies(terms);
+    if (seq !== this.bodySearchSeqByPanel[panel]) return;
     const allMatch = new Set<string>();
     for (const [id, idxs] of Object.entries(hits)) {
       if (idxs.length >= terms.length) allMatch.add(id);
     }
     this.bodySearchHitsByPanel[panel] = allMatch;
+    this.bodySearchVersion += 1;
     this.emit();
   }
 
@@ -2832,6 +3148,10 @@ export class PsccController {
   }
 
   private buildBundleNameMap(): Map<string, string> {
+    const key = `${this.thinksVersion}:${this.projectCacheVersion}`;
+    if (key === this.cachedBundleKey) {
+      return this.cachedBundleMap;
+    }
     const map = new Map<string, string>();
     const titleById = new Map(this.thinks.map((t) => [t.thinkid, t.title]));
     for (const [projId, parsed] of this.projectCache.entries()) {
@@ -2841,6 +3161,11 @@ export class PsccController {
         if (!map.has(memberId)) map.set(memberId, projTitle);
       }
     }
+    const obj: Record<string, string> = {};
+    for (const [k, v] of map.entries()) obj[k] = v;
+    this.cachedBundleKey = key;
+    this.cachedBundleMap = map;
+    this.cachedBundleNamesObj = obj;
     return map;
   }
 
@@ -2966,10 +3291,12 @@ export class PsccController {
   }
 
   setPanelCursor(panel: ThinkListPanelId, thinkid: string, rowIndex: number): void {
-    const prefix = listStatusPrefix(panel);
-    this.store.setInternal(`${prefix}.Filter.CursorPos`, rowIndex + 1);
-    this.store.setInternal(`${prefix}.Filter.CursorPosID`, thinkid);
-    this.store.setInternal(`${prefix}.CurrentItem.ID`, thinkid);
+    this.runBatched(() => {
+      const prefix = listStatusPrefix(panel);
+      this.store.setInternal(`${prefix}.Filter.CursorPos`, rowIndex + 1);
+      this.store.setInternal(`${prefix}.Filter.CursorPosID`, thinkid);
+      this.store.setInternal(`${prefix}.CurrentItem.ID`, thinkid);
+    });
   }
 
   toggleTreeNodeCollapsed(panel: ThinkListPanelId, key: string): void {
@@ -2977,6 +3304,7 @@ export class PsccController {
     if (set.has(key)) set.delete(key);
     else set.add(key);
     this.collapsedTreeKeysByPanel[panel] = set;
+    this.collapsedVersion += 1;
     this.emit();
   }
 
@@ -2994,13 +3322,15 @@ export class PsccController {
   commitTitleHistory(panel: ThinkListPanelId, query: string): void {
     const trimmed = query.trim();
     if (!trimmed) return;
-    const statusId = `${listStatusPrefix(panel)}.Filter.TitleHistory`;
-    const cur = parseTitleHistory(this.store.getString(statusId));
-    const next = appendTitleHistory(cur, trimmed);
-    this.store.set(statusId, JSON.stringify(next));
-    if (this.store.getBoolean('ToolBar.HighlighterMode.Text.AddTitleSearchKeywordFlag')) {
-      this.appendKeywordToHighlighter(trimmed);
-    }
+    this.runBatched(() => {
+      const statusId = `${listStatusPrefix(panel)}.Filter.TitleHistory`;
+      const cur = parseTitleHistory(this.store.getString(statusId));
+      const next = appendTitleHistory(cur, trimmed);
+      this.store.set(statusId, JSON.stringify(next));
+      if (this.store.getBoolean('ToolBar.HighlighterMode.Text.AddTitleSearchKeywordFlag')) {
+        this.appendKeywordToHighlighter(trimmed);
+      }
+    });
   }
 
   commitContentSearchKeyword(query: string): void {
@@ -3044,9 +3374,11 @@ export class PsccController {
   }
 
   setListSort(panel: ThinkListPanelId, field: SortField, dir: SortDir): void {
-    const prefix = listStatusPrefix(panel);
-    this.executeExpression(`set ${prefix}.Filter.SortField ${field}`);
-    this.executeExpression(`set ${prefix}.Filter.SortOrder ${dir}`);
+    this.runBatched(() => {
+      const prefix = listStatusPrefix(panel);
+      this.executeExpression(`set ${prefix}.Filter.SortField ${field}`);
+      this.executeExpression(`set ${prefix}.Filter.SortOrder ${dir}`);
+    });
   }
 
   setListFilterVisibility(panel: ThinkListPanelId, vis: FilterFieldVisibility): void {
@@ -3081,6 +3413,8 @@ export class PsccController {
     const loaded = await this.readParsedThink(projectId);
     if (loaded && loaded.category === 'project') {
       this.projectCache.set(projectId, parseProjectBody(loaded.body));
+      this.projectMtimeCache.set(projectId, loaded.mtimeMs);
+      this.projectCacheVersion += 1;
     }
     this.projectDocs[panel] = loaded;
     this.projectEditorState[panel] = {
@@ -3160,8 +3494,22 @@ export class PsccController {
       updatedAt: nowIso,
       body,
     });
-    await this.host.writeThink(thinkid, md, false);
-    await this.refreshThinkList();
+    const saved = await this.host.writeThink(thinkid, md, false);
+    this.upsertThinkInList(
+      {
+        thinkid,
+        title,
+        category: 'project',
+        keywords: '',
+        relatedIds: '',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        body,
+        mtimeMs: saved.mtimeMs,
+        dirty: false,
+      },
+      new TextEncoder().encode(md).byteLength,
+    );
     const doc = await this.loadProject(panel, thinkid);
     this.setNotice({ kind: 'ok', message: `プロジェクトを作成しました: ${title} (${thinkid})` });
     return doc;
@@ -3182,6 +3530,7 @@ export class PsccController {
     };
     this.projectDocs[panel] = nextDoc;
     this.projectCache.set(nextDoc.thinkid, parseProjectBody(nextDoc.body));
+    this.projectCacheVersion += 1;
     this.emit();
   }
 
@@ -3223,7 +3572,12 @@ export class PsccController {
       dirty: false,
     };
     this.projectDocs[panel] = cleanDoc;
-    this.projectCache.set(cleanDoc.thinkid, parseProjectBody(cleanDoc.body));
+    // Keep the other panel's projectDoc synced if showing the same project
+    const otherPanel: ThinkListPanelId = panel === 'Thinktank' ? 'Seeds' : 'Thinktank';
+    if (this.projectDocs[otherPanel]?.thinkid === cleanDoc.thinkid) {
+      this.projectDocs[otherPanel] = { ...cleanDoc };
+    }
+    this.upsertThinkInList(cleanDoc, new TextEncoder().encode(md).byteLength);
 
     // Sync any open Working panes showing this project
     for (const pane of this.panes.values()) {
@@ -3232,7 +3586,6 @@ export class PsccController {
       }
     }
 
-    await this.refreshThinkList();
     this.setNotice({ kind: 'ok', message: `プロジェクトを保存しました: ${title}` });
     return true;
   }
@@ -3585,8 +3938,22 @@ export class PsccController {
         updatedAt: nowIso,
         body,
       });
-      await this.host.writeThink(existing.thinkid, md, true);
-      await this.refreshThinkList();
+      const saved = await this.host.writeThink(existing.thinkid, md, true);
+      this.upsertThinkInList(
+        {
+          thinkid: existing.thinkid,
+          category: prev?.category || 'memo',
+          title: prev?.title || title,
+          keywords: prev?.keywords || '',
+          relatedIds: prev?.relatedIds || '',
+          createdAt: prev?.createdAt || existing.createdAt || nowIso,
+          updatedAt: nowIso,
+          body,
+          mtimeMs: saved.mtimeMs,
+          dirty: false,
+        },
+        new TextEncoder().encode(md).byteLength,
+      );
       return { thinkid: existing.thinkid, created: false };
     }
 
@@ -3606,34 +3973,51 @@ export class PsccController {
       updatedAt: nowIso,
       body,
     });
-    await this.host.writeThink(thinkid, md, false);
-    await this.refreshThinkList();
+    const saved = await this.host.writeThink(thinkid, md, false);
+    this.upsertThinkInList(
+      {
+        thinkid,
+        category: 'memo',
+        title,
+        keywords: 'config',
+        relatedIds: '',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        body,
+        mtimeMs: saved.mtimeMs,
+        dirty: false,
+      },
+      new TextEncoder().encode(md).byteLength,
+    );
     return { thinkid, created: true };
   }
 
   resetConfigTarget(target: ConfigTarget): { ok: true; target: ConfigTarget } {
     const label = this.configTargetLabel(target);
-    if (target === 'keyBinding') {
-      if (this.defaultKeyBindingsText) {
-        this.loadKeyBindingsTable(this.defaultKeyBindingsText);
-      } else {
-        this.bindings = [];
-        this.bindingErrors = [];
+    this.runBatched(() => {
+      if (target === 'keyBinding') {
+        if (this.defaultKeyBindingsText) {
+          this.loadKeyBindingsTable(this.defaultKeyBindingsText);
+        } else {
+          this.bindings = [];
+          this.bindingErrors = [];
+          this.bindingsVersion += 1;
+        }
+      } else if (target === 'colorBinding') {
+        const styleDefs = [...COLOR_STYLE_STATUS_DEFINITIONS, ...BORDER_SCROLLBAR_STATUS_DEFINITIONS];
+        for (const def of styleDefs) {
+          this.store.set(def.id, def.default);
+        }
+      } else if (target === 'searchTag') {
+        this.searchTags = [...DEFAULT_SEARCH_TAGS];
+      } else if (target === 'dictionary') {
+        this.dictionaryEntries = [];
       }
-    } else if (target === 'colorBinding') {
-      const styleDefs = [...COLOR_STYLE_STATUS_DEFINITIONS, ...BORDER_SCROLLBAR_STATUS_DEFINITIONS];
-      for (const def of styleDefs) {
-        this.store.set(def.id, def.default);
-      }
-    } else if (target === 'searchTag') {
-      this.searchTags = [...DEFAULT_SEARCH_TAGS];
-    } else if (target === 'dictionary') {
-      this.dictionaryEntries = [];
-    }
-    this.setNotice({
-      kind: 'ok',
-      message: `${label}を既定値に戻しました。`,
-      expression: `TextEditor.Config.Reset target=${target}`,
+      this.setNotice({
+        kind: 'ok',
+        message: `${label}を既定値に戻しました。`,
+        expression: `TextEditor.Config.Reset target=${target}`,
+      });
     });
     return { ok: true, target };
   }
@@ -3667,6 +4051,7 @@ export class PsccController {
       for (const b of custom.bindings) mergedMap.set(keyOf(b), b);
       this.bindings = [...mergedMap.values()];
       this.bindingErrors = [...custom.errors];
+      this.bindingsVersion += 1;
       const msg =
         custom.errors.length > 0
           ? `${label}を「${memoTitle}」から読み込みました（${custom.bindings.length}件適用 / ${custom.errors.length}件エラー）`
@@ -4024,57 +4409,61 @@ export class PsccController {
     const loaded = await this.readParsedThink(thinkid);
     if (!loaded) return null;
 
-    // Conflict guard: if this pane is an editor and another editor pane already has this Think open,
-    // demote this pane to reference (read-only) so the canonical .md cannot be corrupted.
-    if (pane.kind === 'editor') {
-      const conflict = this.findOtherEditorPaneForThink(thinkid, pane.id);
-      if (conflict) {
-        pane.kind = 'reference';
-        this.setNotice({
-          kind: 'info',
-          message: `Think「${thinkid}」は別ペイン(${conflict.id})で編集中のため、競合防止のため参照（読み取り専用）として開きました。`,
+    this.runBatched(() => {
+      // Conflict guard: if this pane is an editor and another editor pane already has this Think open,
+      // demote this pane to reference (read-only) so the canonical .md cannot be corrupted.
+      if (pane.kind === 'editor') {
+        const conflict = this.findOtherEditorPaneForThink(thinkid, pane.id);
+        if (conflict) {
+          pane.kind = 'reference';
+          this.setNotice({
+            kind: 'info',
+            message: `Think「${thinkid}」は別ペイン(${conflict.id})で編集中のため、競合防止のため参照（読み取り専用）として開きました。`,
+          });
+        }
+      }
+
+      pane.doc = loaded;
+      pane.caretPos = 0;
+      pane.selectionEnd = 0;
+      pane.undoState = createEmptyUndoState();
+      this.paneMenuOpenForId = null;
+      this.historyMenuOpenForId = null;
+
+      if (pane.kind === 'html') {
+        pane.htmlSource = 'think';
+        const extracted = extractHtmlFromThinkBody(loaded.body);
+        pane.htmlRaw = extracted.html;
+        pane.htmlPrepared = prepareSafeHtmlDocument(extracted.html, { title: loaded.title });
+      }
+
+      if (opts.pushHistory !== false) {
+        const existingIdx = pane.fileHistory.indexOf(thinkid);
+        if (existingIdx >= 0) pane.fileHistory.splice(existingIdx, 1);
+        pane.fileHistory.push(thinkid);
+        if (pane.fileHistory.length > 30) pane.fileHistory.shift();
+        pane.fileHistoryPos = pane.fileHistory.length;
+      }
+
+      const idxInList = this.getFilteredThinks().findIndex((t) => t.thinkid === thinkid);
+      if (idxInList >= 0) {
+        this.store.setInternal('ThinktankPanel.Filter.CursorPos', idxInList + 1);
+        this.store.setInternal('ThinktankPanel.Filter.CursorPosID', thinkid);
+        this.store.setInternal('ThinktankPanel.CurrentItem.ID', thinkid);
+      }
+
+      if (opts.focusPane !== false) {
+        this.focusedPaneId = pane.id;
+        this.focusMemory.setFocus({
+          panel: 'Working',
+          subPanel: pane.id,
+          uiComponent: paneUiComponent(pane.kind),
         });
       }
-    }
 
-    pane.doc = loaded;
-    pane.caretPos = 0;
-    pane.selectionEnd = 0;
-    pane.undoState = createEmptyUndoState();
-
-    if (pane.kind === 'html') {
-      pane.htmlSource = 'think';
-      const extracted = extractHtmlFromThinkBody(loaded.body);
-      pane.htmlRaw = extracted.html;
-      pane.htmlPrepared = prepareSafeHtmlDocument(extracted.html, { title: loaded.title });
-    }
-
-    if (opts.pushHistory !== false) {
-      const existingIdx = pane.fileHistory.indexOf(thinkid);
-      if (existingIdx >= 0) pane.fileHistory.splice(existingIdx, 1);
-      pane.fileHistory.push(thinkid);
-      if (pane.fileHistory.length > 30) pane.fileHistory.shift();
-      pane.fileHistoryPos = pane.fileHistory.length;
-    }
-
-    const idxInList = this.getFilteredThinks().findIndex((t) => t.thinkid === thinkid);
-    if (idxInList >= 0) {
-      this.store.setInternal('ThinktankPanel.Filter.CursorPos', idxInList + 1);
-      this.store.setInternal('ThinktankPanel.Filter.CursorPosID', thinkid);
-      this.store.setInternal('ThinktankPanel.CurrentItem.ID', thinkid);
-    }
-
-    if (opts.focusPane !== false) {
-      this.focusedPaneId = pane.id;
-      this.focusMemory.setFocus({
-        panel: 'Working',
-        subPanel: pane.id,
-        uiComponent: paneUiComponent(pane.kind),
-      });
-    }
-
-    this.syncAllPaneStatuses({ persistToStore: true });
-    this.emit();
+      this.syncAllPaneStatuses({ persistToStore: true });
+      this.emit();
+    });
     return pane.doc;
   }
 
@@ -4113,25 +4502,29 @@ export class PsccController {
         this.setNotice({ kind: 'error', message: `HTMLファイルが見つかりません: ${relPath}` });
         return null;
       }
-      pane.kind = 'html';
-      pane.htmlSource = 'file';
-      pane.htmlPath = raw.path;
-      pane.htmlRaw = raw.html;
-      pane.htmlPrepared = prepareSafeHtmlDocument(raw.html, { title: raw.path });
+      this.runBatched(() => {
+        pane.kind = 'html';
+        pane.htmlSource = 'file';
+        pane.htmlPath = raw.path;
+        pane.htmlRaw = raw.html;
+        pane.htmlPrepared = prepareSafeHtmlDocument(raw.html, { title: raw.path });
+        this.paneMenuOpenForId = null;
+        this.historyMenuOpenForId = null;
 
-      if (this.focusMemory.getCurrentFocus().panel === 'Working' && this.focusedPaneId === pane.id) {
-        this.focusMemory.setFocus({ panel: 'Working', subPanel: pane.id, uiComponent: 'Html' });
-      }
-      this.syncAllPaneStatuses({ persistToStore: true });
+        if (this.focusMemory.getCurrentFocus().panel === 'Working' && this.focusedPaneId === pane.id) {
+          this.focusMemory.setFocus({ panel: 'Working', subPanel: pane.id, uiComponent: 'Html' });
+        }
+        this.syncAllPaneStatuses({ persistToStore: true });
 
-      if (pane.htmlPrepared.blockedExternalRefs.length > 0) {
-        this.setNotice({
-          kind: 'info',
-          message: `HTML表示 (${raw.path}): 外部リソース参照 ${pane.htmlPrepared.blockedExternalRefs.length}件を遮断しました（外部接続なし・スクリプト無効）`,
-        });
-      } else {
-        this.emit();
-      }
+        if (pane.htmlPrepared.blockedExternalRefs.length > 0) {
+          this.setNotice({
+            kind: 'info',
+            message: `HTML表示 (${raw.path}): 外部リソース参照 ${pane.htmlPrepared.blockedExternalRefs.length}件を遮断しました（外部接続なし・スクリプト無効）`,
+          });
+        } else {
+          this.emit();
+        }
+      });
       return pane.htmlPrepared;
     } catch (err) {
       this.setNotice({
@@ -4150,18 +4543,22 @@ export class PsccController {
     const loaded = await this.readParsedThink(thinkid);
     if (!loaded) return null;
 
-    pane.kind = 'html';
-    pane.htmlSource = 'think';
-    pane.doc = loaded;
-    const extracted = extractHtmlFromThinkBody(loaded.body);
-    pane.htmlRaw = extracted.html;
-    pane.htmlPrepared = prepareSafeHtmlDocument(extracted.html, { title: loaded.title });
+    this.runBatched(() => {
+      pane.kind = 'html';
+      pane.htmlSource = 'think';
+      pane.doc = loaded;
+      const extracted = extractHtmlFromThinkBody(loaded.body);
+      pane.htmlRaw = extracted.html;
+      pane.htmlPrepared = prepareSafeHtmlDocument(extracted.html, { title: loaded.title });
+      this.paneMenuOpenForId = null;
+      this.historyMenuOpenForId = null;
 
-    if (this.focusMemory.getCurrentFocus().panel === 'Working' && this.focusedPaneId === pane.id) {
-      this.focusMemory.setFocus({ panel: 'Working', subPanel: pane.id, uiComponent: 'Html' });
-    }
-    this.syncAllPaneStatuses({ persistToStore: true });
-    this.emit();
+      if (this.focusMemory.getCurrentFocus().panel === 'Working' && this.focusedPaneId === pane.id) {
+        this.focusMemory.setFocus({ panel: 'Working', subPanel: pane.id, uiComponent: 'Html' });
+      }
+      this.syncAllPaneStatuses({ persistToStore: true });
+      this.emit();
+    });
     return pane.htmlPrepared;
   }
 
@@ -4189,6 +4586,7 @@ export class PsccController {
       thinkid = `${generateThinkId(now)}-${seq++}`;
     }
 
+    const body = `# ${initialTitle}\n\n`;
     const md = serializeMdRecord({
       thinkid,
       category: 'memo',
@@ -4197,11 +4595,25 @@ export class PsccController {
       relatedIds: null,
       createdAt: nowIso,
       updatedAt: nowIso,
-      body: `# ${initialTitle}\n\n`,
+      body,
     });
 
-    await this.host.writeThink(thinkid, md, false);
-    await this.refreshThinkList();
+    const saved = await this.host.writeThink(thinkid, md, false);
+    this.upsertThinkInList(
+      {
+        thinkid,
+        category: 'memo',
+        title: initialTitle,
+        keywords: '',
+        relatedIds: '',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        body,
+        mtimeMs: saved.mtimeMs,
+        dirty: false,
+      },
+      new TextEncoder().encode(md).byteLength,
+    );
     const doc = await this.openThinkInEditor(thinkid);
     this.setNotice({ kind: 'ok', message: `新規Thinkを作成しました: ${thinkid}` });
     return doc;
@@ -4262,30 +4674,44 @@ export class PsccController {
     });
 
     const saved = await this.host.writeThink(pane.doc.thinkid, md, true);
-    pane.doc = {
-      ...pane.doc,
-      updatedAt: nowIso,
-      mtimeMs: saved.mtimeMs,
-      dirty: false,
-    };
+    this.runBatched(() => {
+      if (!pane.doc) return;
+      pane.doc = {
+        ...pane.doc,
+        updatedAt: nowIso,
+        mtimeMs: saved.mtimeMs,
+        dirty: false,
+      };
 
-    // Sync any reference or Think-HTML panes displaying the same Think
-    for (const other of this.panes.values()) {
-      if (other.id === pane.id) continue;
-      if (other.doc?.thinkid === pane.doc.thinkid) {
-        other.doc = { ...pane.doc, dirty: false };
-        if (other.kind === 'html' && other.htmlSource === 'think') {
-          const extracted = extractHtmlFromThinkBody(pane.doc.body);
-          other.htmlRaw = extracted.html;
-          other.htmlPrepared = prepareSafeHtmlDocument(extracted.html, { title: pane.doc.title });
+      // Sync any reference or Think-HTML panes displaying the same Think
+      for (const other of this.panes.values()) {
+        if (other.id === pane.id) continue;
+        if (other.doc?.thinkid === pane.doc.thinkid) {
+          other.doc = { ...pane.doc, dirty: false };
+          if (other.kind === 'html' && other.htmlSource === 'think') {
+            const extracted = extractHtmlFromThinkBody(pane.doc.body);
+            other.htmlRaw = extracted.html;
+            other.htmlPrepared = prepareSafeHtmlDocument(extracted.html, { title: pane.doc.title });
+          }
         }
       }
-    }
 
-    await this.refreshThinkList();
-    this.setNotice({
-      kind: 'ok',
-      message: `保存しました: ${pane.doc.thinkid}.md${saved.backupFile ? `（直前版を退避: ${saved.backupFile}）` : ''}`,
+      if (pane.doc.category === 'project') {
+        this.projectCache.set(pane.doc.thinkid, parseProjectBody(pane.doc.body));
+        this.projectMtimeCache.set(pane.doc.thinkid, saved.mtimeMs);
+        this.projectCacheVersion += 1;
+        for (const panelId of ['Thinktank', 'Seeds'] as const) {
+          if (this.projectDocs[panelId]?.thinkid === pane.doc.thinkid) {
+            this.projectDocs[panelId] = { ...pane.doc, dirty: false };
+          }
+        }
+      }
+
+      this.upsertThinkInList(pane.doc, new TextEncoder().encode(md).byteLength);
+      this.setNotice({
+        kind: 'ok',
+        message: `保存しました: ${pane.doc.thinkid}.md${saved.backupFile ? `（直前版を退避: ${saved.backupFile}）` : ''}`,
+      });
     });
     return true;
   }
@@ -4330,17 +4756,67 @@ export class PsccController {
 
   private buildPanelListState(panel: ThinkListPanelId): PanelListState {
     const prefix = listStatusPrefix(panel);
-    const display = this.getPanelDisplayRows(panel);
     const icon = this.activeIconByPanel[panel];
     const projectId = this.store.getString(`${prefix}.Project.ID`);
-    const projectDoc = this.projectDocs[panel] ? { ...this.projectDocs[panel]! } : null;
+    const rawProjectDoc = this.projectDocs[panel];
+    const columnsCsv = this.store.getString(`${prefix}.Filter.Columns`);
+    const sortField = this.store.getString(`${prefix}.Filter.SortField`) as SortField;
+    const sortOrder = this.store.getString(`${prefix}.Filter.SortOrder`) as SortDir;
+    const visibleFieldsCsv = this.store.getString(`${prefix}.Filter.VisibleFields`);
+    const contentTypesCsv = this.store.getString(`${prefix}.Filter.ContentTypes`);
+    const isCheckedOnly = this.store.getBoolean(`${prefix}.Filter.IsCheckedOnly`);
+    const titleText = this.store.getString(`${prefix}.Filter.TitleText`);
+    const contentText = this.store.getString(`${prefix}.Filter.ContentText`);
+    const createdDate = this.store.getString(`${prefix}.Filter.CreatedDate`);
+    const createdRange = this.store.getString(`${prefix}.Filter.CreatedRange`);
+    const updatedDate = this.store.getString(`${prefix}.Filter.UpdatedDate`);
+    const updatedRange = this.store.getString(`${prefix}.Filter.UpdatedRange`);
+    const titleHistoryRaw = this.store.getString(`${prefix}.Filter.TitleHistory`);
+    const cursorPos = this.store.getNumber(`${prefix}.Filter.CursorPos`);
+    const cursorPosId = this.store.getString(`${prefix}.Filter.CursorPosID`);
+    const checkedCsv = this.store.getString('Application.CheckedItem.IDs');
+
+    const cacheKey = [
+      this.thinksVersion,
+      this.projectCacheVersion,
+      this.collapsedVersion,
+      this.bodySearchVersion,
+      projectId,
+      rawProjectDoc ? `${rawProjectDoc.thinkid}:${rawProjectDoc.updatedAt}:${rawProjectDoc.dirty ? 1 : 0}:${rawProjectDoc.title.length}:${rawProjectDoc.body.length}` : '',
+      columnsCsv,
+      sortField,
+      sortOrder,
+      visibleFieldsCsv,
+      contentTypesCsv,
+      isCheckedOnly ? '1' : '0',
+      titleText,
+      contentText,
+      createdDate,
+      createdRange,
+      updatedDate,
+      updatedRange,
+      titleHistoryRaw,
+      cursorPos,
+      cursorPosId,
+      checkedCsv,
+      icon.group,
+      icon.index,
+    ].join('\u001f');
+
+    const cached = this.cachedPanelList[panel];
+    if (cached && cached.key === cacheKey) {
+      return cached.state;
+    }
+
+    const display = this.getPanelDisplayRows(panel);
+    const projectDoc = rawProjectDoc ? { ...rawProjectDoc } : null;
     const parsedProj =
       projectDoc
         ? parseProjectBody(projectDoc.body)
         : projectId && projectId !== 'none'
           ? this.projectCache.get(projectId)
           : undefined;
-    return {
+    const state: PanelListState = {
       panel,
       projectId,
       projectDoc,
@@ -4350,24 +4826,26 @@ export class PsccController {
       population: display.population,
       filteredThinks: display.items,
       treeRows: display.treeRows,
-      columns: parseListColumns(this.store.getString(`${prefix}.Filter.Columns`)),
-      sortField: this.store.getString(`${prefix}.Filter.SortField`) as SortField,
-      sortOrder: this.store.getString(`${prefix}.Filter.SortOrder`) as SortDir,
-      visibleFields: parseFilterVisibility(this.store.getString(`${prefix}.Filter.VisibleFields`)),
-      contentTypes: [...parseContentTypesCsv(this.store.getString(`${prefix}.Filter.ContentTypes`))],
-      isCheckedOnly: this.store.getBoolean(`${prefix}.Filter.IsCheckedOnly`),
-      titleText: this.store.getString(`${prefix}.Filter.TitleText`),
-      contentText: this.store.getString(`${prefix}.Filter.ContentText`),
-      createdDate: this.store.getString(`${prefix}.Filter.CreatedDate`),
-      createdRange: this.store.getString(`${prefix}.Filter.CreatedRange`),
-      updatedDate: this.store.getString(`${prefix}.Filter.UpdatedDate`),
-      updatedRange: this.store.getString(`${prefix}.Filter.UpdatedRange`),
-      titleHistory: parseTitleHistory(this.store.getString(`${prefix}.Filter.TitleHistory`)),
-      cursorPos: this.store.getNumber(`${prefix}.Filter.CursorPos`),
-      cursorPosId: this.store.getString(`${prefix}.Filter.CursorPosID`),
+      columns: parseListColumns(columnsCsv),
+      sortField,
+      sortOrder,
+      visibleFields: parseFilterVisibility(visibleFieldsCsv),
+      contentTypes: [...parseContentTypesCsv(contentTypesCsv)],
+      isCheckedOnly,
+      titleText,
+      contentText,
+      createdDate,
+      createdRange,
+      updatedDate,
+      updatedRange,
+      titleHistory: parseTitleHistory(titleHistoryRaw),
+      cursorPos,
+      cursorPosId,
       activeIconGroup: icon.group,
       activeIconIndex: icon.index,
     };
+    this.cachedPanelList[panel] = { key: cacheKey, state };
+    return state;
   }
 
   getSnapshot(): PsccSnapshot {
@@ -4404,9 +4882,19 @@ export class PsccController {
       (focusedPane?.kind === 'editor' ? focusedPane : paneInfos.find((p) => p.kind === 'editor')) ?? null;
     const firstReference = paneInfos.find((p) => p.kind === 'reference') ?? null;
 
-    const implementedBindingsCount = this.bindings.filter((b) =>
-      this.isExpressionImplemented(b.expression),
-    ).length;
+    if (this.cachedBindingsVersion !== this.bindingsVersion) {
+      this.cachedImplementedBindingsCount = this.bindings.filter((b) =>
+        this.isExpressionImplemented(b.expression),
+      ).length;
+      this.cachedBindingsVersion = this.bindingsVersion;
+    }
+    const implementedBindingsCount = this.cachedImplementedBindingsCount;
+
+    if (this.cachedStyleVersion !== this.styleVersion) {
+      this.cachedDynamicThemeCss = buildDynamicThemeCss(this.store);
+      this.cachedStyleVersion = this.styleVersion;
+    }
+    const dynamicThemeCss = this.cachedDynamicThemeCss;
 
     const panels: Record<CollapsiblePanelId, PanelAreaState> = {
       Thinktank: {
@@ -4444,9 +4932,8 @@ export class PsccController {
       Seeds: this.buildPanelListState('Seeds'),
     };
 
-    const bundleMap = this.buildBundleNameMap();
-    const bundleNames: Record<string, string> = {};
-    for (const [k, v] of bundleMap.entries()) bundleNames[k] = v;
+    this.buildBundleNameMap();
+    const bundleNames = this.cachedBundleNamesObj;
 
     const openThinkIds = [
       ...new Set(paneInfos.map((p) => p.thinkid).filter((id): id is string => Boolean(id))),
@@ -4495,6 +4982,8 @@ export class PsccController {
       'TextEditor.FullWidthSpace.IsVisible': this.store.get('TextEditor.FullWidthSpace.IsVisible'),
       'TextEditor.UnicodeHighlight.IsVisible': this.store.get('TextEditor.UnicodeHighlight.IsVisible'),
       'TextEditor.BracketPairColorization.IsVisible': this.store.get('TextEditor.BracketPairColorization.IsVisible'),
+      'Table.CellContent.Display': this.store.get('Table.CellContent.Display'),
+      'Table.CellContent.Position': this.store.get('Table.CellContent.Position'),
       'ToolBar.Mode.Name': this.store.get('ToolBar.Mode.Name'),
       'ToolBar.StatusMode.Text': this.store.get('ToolBar.StatusMode.Text'),
       'ToolBar.HighlighterMode.Text': this.store.get('ToolBar.HighlighterMode.Text'),
@@ -4536,6 +5025,7 @@ export class PsccController {
       historyMenuOpenForId: this.historyMenuOpenForId,
       activeSubComponentIndex: this.activeSubComponentIndex,
       focusVersion: this.focusVersion,
+      domFocusVersion: this.domFocusVersion,
       lastCopiedTag: this.lastCopiedTag,
       focus: this.focusMemory.getCurrentFocus(),
       exMode: this.store.getString('Application.Status.ExMode'),
@@ -4558,7 +5048,7 @@ export class PsccController {
       keyActionState: { ...this.keyActionState },
       configSectionFocus: { ...this.configSectionFocus },
       configSectionOpen: { ...this.configSectionOpen },
-      dynamicThemeCss: buildDynamicThemeCss(this.store),
+      dynamicThemeCss,
       styleVersion: this.styleVersion,
       lineNumbersVisible: this.store.getBoolean('TextEditor.LineNumbers.IsVisible'),
       wordWrapVisible: this.store.getBoolean('TextEditor.WordWrap.IsVisible'),
@@ -4579,6 +5069,7 @@ export class PsccController {
       bindingErrors: [...this.bindingErrors],
       implementedBindingsCount,
       lastNotice: this.lastNotice,
+      toastNotice: this.toastNotice,
       statusSnapshot,
     };
   }

@@ -881,3 +881,352 @@ export function WorkingTextEditorSettings({
     </div>
   );
 }
+
+/* ── 3. WorkingChatSettings (Working>Chat設定) ─────────────────────────────── */
+
+export function WorkingChatSettings({ controller }: { controller: PsccController }) {
+  return (
+    <div className="pscc-settings-body" data-working-settings="chatsetting" tabIndex={-1}>
+      <section className="pscc-settings-section">
+        <div className="pscc-section-header-btn">
+          <span>▾</span>
+          <span>Chat</span>
+        </div>
+        <div className="pscc-settings-subsections">
+          <div className="pscc-action-line">
+            <span className="pscc-action-tag">新規</span>
+            <div className="pscc-ws-icon-row">
+              <button
+                type="button"
+                data-focus-primary="true"
+                className="pscc-ws-icon-btn"
+                title="新規chatファイルを作成"
+                aria-label="新規chatファイルを作成"
+                onClick={() => controller.notifyUnimplemented('新規chatファイルを作成', 'AIChat作成')}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/* ── 4. WorkingSkillSettings (Working>Skill設定) ───────────────────────────── */
+
+export function WorkingSkillSettings({ controller }: { controller: PsccController }) {
+  return (
+    <div className="pscc-settings-body" data-working-settings="skillsetting" tabIndex={-1}>
+      <section className="pscc-settings-section">
+        <div className="pscc-section-header-btn">
+          <span>▾</span>
+          <span>Skill</span>
+        </div>
+        <div className="pscc-settings-subsections">
+          <div className="pscc-action-line">
+            <span className="pscc-action-tag">新規</span>
+            <div className="pscc-ws-icon-row">
+              <button
+                type="button"
+                data-focus-primary="true"
+                className="pscc-ws-icon-btn"
+                title="新規Skillファイルを作成"
+                aria-label="新規Skillファイルを作成"
+                onClick={() => controller.notifyUnimplemented('新規Skillファイルを作成', 'Skill管理')}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                  <path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v3h4" />
+                  <path d="M19 17V5a2 2 0 0 0-2-2H4" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="pscc-ws-icon-btn"
+                title="SKILL.mdを読み込む"
+                aria-label="SKILL.mdを読み込む"
+                onClick={() => controller.notifyUnimplemented('SKILL.mdを読み込む', 'Skill読込')}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                  <path d="M12 18v-6" />
+                  <path d="m9 15 3-3 3 3" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div className="pscc-action-line">
+            <span className="pscc-action-tag">保存</span>
+            <div className="pscc-ws-icon-row">
+              <button
+                type="button"
+                className="pscc-ws-icon-btn"
+                title="表示中のSkillをSKILL.mdで保存"
+                aria-label="表示中のSkillをSKILL.mdで保存"
+                onClick={() => controller.notifyUnimplemented('SKILL.mdで保存', 'Skill書出')}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                  <path d="M12 12v6" />
+                  <path d="m9 15 3 3 3-3" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/* ── 5. WorkingDataGridSettings (Working>DataGrid設定) ─────────────────────── */
+
+export function WorkingDataGridSettings({
+  snap,
+  controller,
+}: {
+  snap: PsccSnapshot;
+  controller: PsccController;
+}) {
+  const cellDisplay = String(snap.statusSnapshot['Table.CellContent.Display'] ?? 'OneLine');
+  const cellPosition = String(snap.statusSnapshot['Table.CellContent.Position'] ?? 'Left');
+
+  return (
+    <div className="pscc-settings-body" data-working-settings="datagrid" tabIndex={-1}>
+      <section className="pscc-settings-section">
+        <div className="pscc-section-header-btn">
+          <span>▾</span>
+          <span>テーブル</span>
+        </div>
+        <div className="pscc-settings-subsections">
+          <div className="pscc-action-line">
+            <span className="pscc-action-tag">新規</span>
+            <button
+              type="button"
+              data-focus-primary="true"
+              className="pscc-ws-icon-btn"
+              title="新規テーブルファイルを作成"
+              aria-label="新規テーブルファイルを作成"
+              onClick={() => controller.notifyUnimplemented('新規テーブルファイルを作成', 'DataGrid作成')}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="12" y1="18" x2="12" y2="12" />
+                <line x1="9" y1="15" x2="15" y2="15" />
+              </svg>
+            </button>
+          </div>
+          <div className="pscc-action-line">
+            <span className="pscc-action-tag">読取</span>
+            <button
+              type="button"
+              className="pscc-ws-icon-btn"
+              title="CSV / XLSX を読み取って新規テーブルを作成"
+              aria-label="CSV / XLSX を読み取って新規テーブルを作成"
+              onClick={() => controller.notifyUnimplemented('CSV / XLSX 読取', 'DataGridインポート')}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <line x1="3" y1="9" x2="21" y2="9" />
+                <line x1="3" y1="15" x2="21" y2="15" />
+                <line x1="9" y1="3" x2="9" y2="21" />
+              </svg>
+            </button>
+          </div>
+          <div className="pscc-action-line">
+            <span className="pscc-action-tag">保存</span>
+            <button
+              type="button"
+              className="pscc-ws-icon-btn"
+              title="表示中のテーブルデータを CSV で保存"
+              aria-label="表示中のテーブルデータを CSV で保存"
+              onClick={() => controller.notifyUnimplemented('CSV で保存', 'DataGridエクスポート')}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                <polyline points="17 21 17 13 7 13 7 21" />
+                <polyline points="7 3 7 8 15 8" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <div className="pscc-settings-divider" />
+
+      <section className="pscc-settings-section">
+        <div className="pscc-section-header-btn">
+          <span>▾</span>
+          <span>表示</span>
+        </div>
+        <div className="pscc-settings-subsections">
+          <div className="pscc-action-line">
+            <span className="pscc-action-tag wide">折返し</span>
+            <button
+              type="button"
+              className={`pscc-ws-icon-btn${cellDisplay === 'FitToColumn' ? ' active' : ''}`}
+              aria-pressed={cellDisplay === 'FitToColumn'}
+              title="Table.CellContent.Display を切替"
+              aria-label="折返し"
+              onClick={() => controller.executeExpression('cycle Table.CellContent.Display next')}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <path d="M3 12h15a3 3 0 1 1 0 6h-4" />
+                <polyline points="16 16 14 18 16 20" />
+                <line x1="3" y1="18" x2="10" y2="18" />
+              </svg>
+            </button>
+          </div>
+          <div className="pscc-action-line">
+            <span className="pscc-action-tag wide">左寄</span>
+            <button
+              type="button"
+              className={`pscc-ws-icon-btn${cellPosition === 'Left' ? ' active' : ''}`}
+              aria-pressed={cellPosition === 'Left'}
+              title="set Table.CellContent.Position Left"
+              aria-label="左寄"
+              onClick={() => controller.executeExpression('set Table.CellContent.Position Left')}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="15" y2="12" />
+                <line x1="3" y1="18" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+          <div className="pscc-action-line">
+            <span className="pscc-action-tag wide">中央寄</span>
+            <button
+              type="button"
+              className={`pscc-ws-icon-btn${cellPosition === 'Center' ? ' active' : ''}`}
+              aria-pressed={cellPosition === 'Center'}
+              title="set Table.CellContent.Position Center"
+              aria-label="中央寄"
+              onClick={() => controller.executeExpression('set Table.CellContent.Position Center')}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="6" y1="12" x2="18" y2="12" />
+                <line x1="4" y1="18" x2="20" y2="18" />
+              </svg>
+            </button>
+          </div>
+          <div className="pscc-action-line">
+            <span className="pscc-action-tag wide">右寄</span>
+            <button
+              type="button"
+              className={`pscc-ws-icon-btn${cellPosition === 'Right' ? ' active' : ''}`}
+              aria-pressed={cellPosition === 'Right'}
+              title="set Table.CellContent.Position Right"
+              aria-label="右寄"
+              onClick={() => controller.executeExpression('set Table.CellContent.Position Right')}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="9" y1="12" x2="21" y2="12" />
+                <line x1="6" y1="18" x2="21" y2="18" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/* ── 6. WorkingHtmlSettings (Working>Html設定) ─────────────────────────────── */
+
+export function WorkingHtmlSettings({ controller }: { controller: PsccController }) {
+  return (
+    <div className="pscc-settings-body" data-working-settings="html" tabIndex={-1}>
+      <section className="pscc-settings-section">
+        <div className="pscc-section-header-btn">
+          <span>▾</span>
+          <span>Html</span>
+        </div>
+        <div className="pscc-settings-subsections">
+          <div className="pscc-action-line">
+            <span className="pscc-action-tag">新規</span>
+            <button
+              type="button"
+              data-focus-primary="true"
+              className="pscc-ws-icon-btn"
+              title="HTML表示ペインを追加"
+              aria-label="Htmlファイルを新規作成"
+              onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=html dir=right')}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="12" y1="18" x2="12" y2="12" />
+                <line x1="9" y1="15" x2="15" y2="15" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/* ── 7. WorkingMarkdownSettings (Working>Markdown設定) ─────────────────────── */
+
+export function WorkingMarkdownSettings({
+  snap,
+  controller,
+}: {
+  snap: PsccSnapshot;
+  controller: PsccController;
+}) {
+  return (
+    <div className="pscc-settings-body" data-working-settings="markdown" tabIndex={-1}>
+      <section className="pscc-settings-section">
+        <div className="pscc-section-header-btn">
+          <span>▾</span>
+          <span>Markdown</span>
+        </div>
+        <div className="pscc-settings-subsections">
+          <div className="pscc-action-line">
+            <span className="pscc-action-tag">参照</span>
+            <button
+              type="button"
+              data-focus-primary="true"
+              className="pscc-btn mini"
+              title="右にMarkdown参照ペインを追加"
+              onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=reference dir=right')}
+            >
+              ＋参照ペイン
+            </button>
+          </div>
+          <div className="pscc-action-line">
+            <span className="pscc-action-tag">倍率</span>
+            <div className="pscc-action-btns">
+              <button
+                type="button"
+                className="pscc-btn mini"
+                onClick={() => controller.executeExpression('step Application.Display.Zoom -10')}
+              >
+                A-
+              </button>
+              <span className="pscc-zoom-val">{snap.zoom}%</span>
+              <button
+                type="button"
+                className="pscc-btn mini"
+                onClick={() => controller.executeExpression('step Application.Display.Zoom +10')}
+              >
+                A+
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { CollapsiblePanelId } from '../../app/panelLayout.ts';
 
 export type PanelSide = 'left' | 'right';
@@ -25,7 +25,7 @@ interface VerticalTabBarProps {
   isFocused?: boolean;
 }
 
-export function VerticalTabBar({
+export const VerticalTabBar = React.memo(function VerticalTabBar({
   panelId,
   side,
   isOpen,
@@ -61,6 +61,7 @@ export function VerticalTabBar({
         type="button"
         className="pscc-vtab-toggle"
         onClick={handleToggleClick}
+        data-tip={isOpen ? '閉じる (Shift: 段階)' : '開く (Shift: 段階)'}
         title={
           isOpen
             ? 'エリアを閉じる（Shift+クリック: 段階的に閉じる）'
@@ -70,11 +71,11 @@ export function VerticalTabBar({
         aria-expanded={isOpen}
       >
         {showChevronRight ? (
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
             <polyline points="9 18 15 12 9 6" />
           </svg>
         ) : (
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
             <polyline points="15 18 9 12 15 6" />
           </svg>
         )}
@@ -94,7 +95,8 @@ export function VerticalTabBar({
                 aria-label={tab.label}
                 disabled={tab.disabled}
                 className={`pscc-vtab-btn${isActive ? ' active' : ''}`}
-                title={tab.disabled ? `${tab.label}（未実装）` : tab.label}
+                data-tip={tab.label}
+                title={tab.label}
                 onClick={() => {
                   if (!tab.disabled) onSelectMode(tab.mode);
                 }}
@@ -115,7 +117,7 @@ export function VerticalTabBar({
       )}
     </div>
   );
-}
+});
 
 interface PanelAreaProps {
   panelId: 'thinktank' | 'seeds' | 'working' | 'harvest';
@@ -164,10 +166,13 @@ export function PanelSplitter({
   onDragStateChange,
   onResize,
 }: PanelSplitterProps) {
+  const [dragging, setDragging] = useState(false);
+
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     e.preventDefault();
     const startX = e.clientX;
     const startWidth = currentWidth;
+    setDragging(true);
     onDragStateChange(true);
 
     const onMove = (ev: MouseEvent) => {
@@ -178,6 +183,7 @@ export function PanelSplitter({
     };
 
     const onUp = () => {
+      setDragging(false);
       onDragStateChange(false);
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
@@ -189,7 +195,7 @@ export function PanelSplitter({
 
   return (
     <div
-      className={`pscc-panel-splitter pscc-panel-splitter--${panel.toLowerCase()}`}
+      className={`pscc-panel-splitter pscc-panel-splitter--${panel.toLowerCase()}${dragging ? ' dragging' : ''}`}
       role="separator"
       aria-orientation="vertical"
       aria-label={`${panel}パネルの幅を調整`}

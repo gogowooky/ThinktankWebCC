@@ -12,19 +12,88 @@ export type ToolBarModeName =
 
 interface ModeMeta {
   readonly id: ToolBarModeName;
-  readonly short: string;
   readonly label: string;
   readonly placeholder: string;
+  readonly icon: React.ReactNode;
 }
 
 const TOOLBAR_MODES: readonly ModeMeta[] = [
-  { id: 'Status', short: 'St', label: 'Status', placeholder: 'Status IDs (CSV)...' },
-  { id: 'Highlighter', short: 'HL', label: 'Highlighter', placeholder: '例: 語1 語2, グループ2...' },
-  { id: 'KeyAction', short: 'KA', label: 'KeyAction', placeholder: 'KeyAction' },
-  { id: 'Command', short: 'Cmd', label: 'Command', placeholder: 'Action ID / set|toggle|cycle|step 式...' },
-  { id: 'Search', short: 'Srch', label: 'Search', placeholder: '外部検索キーワード... (Enterで検索 / Alt+Enterでサイト選択)' },
-  { id: 'Reminder', short: 'Rem', label: 'Reminder', placeholder: 'リマインダーメモ...' },
-  { id: 'Copyright', short: '©', label: 'Copyright', placeholder: 'Copyright' },
+  {
+    id: 'Status',
+    label: 'Status',
+    placeholder: 'Status IDs (CSV)...',
+    icon: (
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+      </svg>
+    ),
+  },
+  {
+    id: 'Highlighter',
+    label: 'Highlighter',
+    placeholder: '例: 語1 語2, グループ2...',
+    icon: (
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="m9 11-6 6v3h9l3-3" />
+        <path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" />
+      </svg>
+    ),
+  },
+  {
+    id: 'KeyAction',
+    label: 'KeyAction',
+    placeholder: 'KeyAction',
+    icon: (
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <rect x="2" y="4" width="20" height="16" rx="2" />
+        <path d="M6 8h.001M10 8h.001M14 8h.001M18 8h.001M8 12h.001M12 12h.001M16 12h.001M7 16h10" />
+      </svg>
+    ),
+  },
+  {
+    id: 'Command',
+    label: 'Command',
+    placeholder: 'Action ID / set|toggle|cycle|step 式...',
+    icon: (
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <polyline points="4 17 10 11 4 5" />
+        <line x1="12" y1="19" x2="20" y2="19" />
+      </svg>
+    ),
+  },
+  {
+    id: 'Search',
+    label: 'Search',
+    placeholder: '外部検索キーワード... (Enterで検索 / Alt+Enterでサイト選択)',
+    icon: (
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <circle cx="11" cy="11" r="8" />
+        <line x1="21" y1="21" x2="16.65" y2="16.65" />
+      </svg>
+    ),
+  },
+  {
+    id: 'Reminder',
+    label: 'Reminder',
+    placeholder: 'リマインダーメモ...',
+    icon: (
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+      </svg>
+    ),
+  },
+  {
+    id: 'Copyright',
+    label: 'Copyright',
+    placeholder: 'Copyright',
+    icon: (
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M14.83 14.83a4 4 0 1 1 0-5.66" />
+      </svg>
+    ),
+  },
 ];
 
 const COPYRIGHT_TEXT = 'ThinktankPSCC · Local-first Knowledge Workspace · © Thinktank';
@@ -48,7 +117,7 @@ export interface ToolBarProps {
  * Modes: Status / Highlighter / KeyAction / Command / Search / Reminder / Copyright.
  * Also keeps DisplayMode toggle, compact Vault chip, ExMode badge, and PSCC KeyBindings drawer button.
  */
-export function ToolBar({
+export const ToolBar = React.memo(function ToolBar({
   snap,
   controller,
   showBindingsDrawer,
@@ -72,14 +141,14 @@ export function ToolBar({
     setCmdSelectedIdx(0);
   }, [snap.toolBarCommandText, mode]);
 
-  // Focus text input automatically when ToolBar is focused via action (Alt+X / Alt+F / Command)
+  // Focus text input when ToolBar is programmatically focused via keyboard / mode switch
   useEffect(() => {
     if (snap.focus.panel === 'ToolBar') {
       if (mode === 'Highlighter' || mode === 'Command' || mode === 'Search' || mode === 'Reminder') {
         inputRef.current?.focus({ preventScroll: true });
       }
     }
-  }, [snap.focus.panel, snap.focus.subPanel, snap.focusVersion, mode]);
+  }, [snap.focus.panel, snap.focus.subPanel, snap.domFocusVersion, mode]);
 
   const commandCandidates = useMemo(
     () => (mode === 'Command' ? controller.listCommandCandidates(snap.toolBarCommandText) : []),
@@ -285,7 +354,7 @@ export function ToolBar({
           <div className="pscc-tb-hl-opts" role="group" aria-label="ハイライト検索オプション">
             <button
               type="button"
-              className={`pscc-btn mini${snap.highlighterOptions.isCaseSensitive ? ' active' : ''}`}
+              className={`pscc-hl-opt-btn${snap.highlighterOptions.isCaseSensitive ? ' active' : ''}`}
               aria-pressed={snap.highlighterOptions.isCaseSensitive}
               title="大文字・小文字を区別 (ToolBar.HighlighterMode.IsCaseSensitive)"
               onClick={() => controller.executeExpression('toggle ToolBar.HighlighterMode.IsCaseSensitive')}
@@ -294,7 +363,7 @@ export function ToolBar({
             </button>
             <button
               type="button"
-              className={`pscc-btn mini${snap.highlighterOptions.isRegex ? ' active' : ''}`}
+              className={`pscc-hl-opt-btn${snap.highlighterOptions.isRegex ? ' active' : ''}`}
               aria-pressed={snap.highlighterOptions.isRegex}
               title="正規表現 (ToolBar.HighlighterMode.IsRegex)"
               onClick={() => controller.executeExpression('toggle ToolBar.HighlighterMode.IsRegex')}
@@ -303,7 +372,7 @@ export function ToolBar({
             </button>
             <button
               type="button"
-              className={`pscc-btn mini${snap.highlighterOptions.isWidthSensitive ? ' active' : ''}`}
+              className={`pscc-hl-opt-btn${snap.highlighterOptions.isWidthSensitive ? ' active' : ''}`}
               aria-pressed={snap.highlighterOptions.isWidthSensitive}
               title="全角・半角を区別 (ToolBar.HighlighterMode.IsWidthSensitive)"
               onClick={() => controller.executeExpression('toggle ToolBar.HighlighterMode.IsWidthSensitive')}
@@ -338,7 +407,10 @@ export function ToolBar({
           onFocus={() => {
             if (mode === 'Command') setCmdFocused(true);
             if (snap.focus.panel !== 'ToolBar' || snap.focus.subPanel !== mode) {
-              controller.setFocus({ panel: 'ToolBar', subPanel: mode, uiComponent: 'None' });
+              controller.setFocus(
+                { panel: 'ToolBar', subPanel: mode, uiComponent: 'None' },
+                { syncDomFocus: false },
+              );
             }
           }}
           onBlur={() => {
@@ -365,7 +437,7 @@ export function ToolBar({
         {activeInputValue && (
           <button
             type="button"
-            className="pscc-btn mini"
+            className="pscc-tb-icon-btn"
             title="クリア (Alt+C)"
             aria-label="入力をクリア"
             onClick={() => controller.executeExpression('ToolBar.Text.Clear mode=current')}
@@ -454,38 +526,52 @@ export function ToolBar({
       data-toolbar-mode={mode}
       tabIndex={-1}
       onMouseDown={() =>
-        controller.setFocus({ panel: 'ToolBar', subPanel: mode, uiComponent: 'None' })
+        controller.setFocus(
+          { panel: 'ToolBar', subPanel: mode, uiComponent: 'None' },
+          { syncDomFocus: false },
+        )
       }
     >
-      {/* Left: Host / DisplayMode / Vault / ExMode */}
+      {/* Left: ExecutionMode indicator | DisplayMode toggle | Vault | ExMode */}
       <div className="pscc-statusbar-left">
-        <span className="pscc-tb-host-pill" title={`Host: ${snap.hostKind} · Sync: ${snap.syncState}`}>
-          {snap.hostKind === 'webview2' ? 'PC' : 'Mem'}
+        <span
+          className="pscc-tb-indicator"
+          title={`実行モード: ${snap.hostKind === 'webview2' ? 'PC (WebView2)' : 'Memory'} · Sync: ${snap.syncState}`}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+            <rect x="2" y="3" width="20" height="14" rx="2" />
+            <line x1="8" y1="21" x2="16" y2="21" />
+            <line x1="12" y1="17" x2="12" y2="21" />
+          </svg>
         </span>
-        <div className="pscc-mode-pills" role="group" aria-label="パネル表示モード切替">
-          <button
-            type="button"
-            className={`pscc-btn mini ${isThinkMode ? 'active' : ''}`}
-            title="Thinkモード（4パネル全表示）"
-            onClick={(e) => {
-              e.stopPropagation();
-              controller.executeExpression('set Application.PanelDisplay.Mode Think');
-            }}
-          >
-            Think
-          </button>
-          <button
-            type="button"
-            className={`pscc-btn mini ${!isThinkMode ? 'active' : ''}`}
-            title="Editモード（Seeds/Harvest非表示）"
-            onClick={(e) => {
-              e.stopPropagation();
-              controller.executeExpression('set Application.PanelDisplay.Mode Edit');
-            }}
-          >
-            Edit
-          </button>
-        </div>
+        <span className="pscc-tb-divider" />
+        <button
+          type="button"
+          className={`pscc-tb-icon-btn${isThinkMode ? ' active' : ''}`}
+          title={isThinkMode ? 'Thinkモード（クリックでEditモードへ切替）' : 'Editモード（クリックでThinkモードへ切替）'}
+          aria-label={isThinkMode ? 'Thinkモード（Editモードへ切替）' : 'Editモード（Thinkモードへ切替）'}
+          onClick={(e) => {
+            e.stopPropagation();
+            controller.executeExpression(
+              `set Application.PanelDisplay.Mode ${isThinkMode ? 'Edit' : 'Think'}`,
+            );
+          }}
+        >
+          {isThinkMode ? (
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <line x1="8" y1="3" x2="8" y2="21" />
+              <line x1="13" y1="3" x2="13" y2="21" />
+              <line x1="18" y1="3" x2="18" y2="21" />
+            </svg>
+          ) : (
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <line x1="9" y1="3" x2="9" y2="21" />
+            </svg>
+          )}
+        </button>
+        <span className="pscc-tb-divider" />
         <button
           type="button"
           className="pscc-vault-chip"
@@ -495,7 +581,7 @@ export function ToolBar({
             onOpenVaultClick();
           }}
         >
-          Vault: {vaultDisplayName(snap.vault?.root)}
+          {vaultDisplayName(snap.vault?.root)}
         </button>
         {snap.exMode !== 'None' && (
           <span className="pscc-badge exmode" title="拡張ショートカットモード">
@@ -508,7 +594,7 @@ export function ToolBar({
       {/* Center: Mode-specific ToolBar Content */}
       <div className="pscc-statusbar-center pscc-tb-center">{renderCenter()}</div>
 
-      {/* Right: 7 Mode Switch Buttons + KeyBindings Drawer Toggle */}
+      {/* Right: 7 Mode Switch Icons + KeyBindings Drawer Toggle */}
       <div className="pscc-statusbar-right">
         <div className="pscc-tb-modes" role="tablist" aria-label="ToolBarモード切替 (Alt+A → Z/Shift+Z)">
           {TOOLBAR_MODES.map((m) => (
@@ -517,6 +603,7 @@ export function ToolBar({
               type="button"
               role="tab"
               aria-selected={mode === m.id}
+              aria-label={m.label}
               className={`pscc-tb-mode-btn${mode === m.id ? ' active' : ''}`}
               title={`${m.label} モード (Alt+A → Z/Shift+Z)`}
               data-toolbar-mode-btn={m.id}
@@ -525,15 +612,17 @@ export function ToolBar({
                 handleModeSelect(m.id);
               }}
             >
-              {m.short}
+              {m.icon}
             </button>
           ))}
         </div>
 
+        <span className="pscc-tb-divider" />
+
         <button
           type="button"
           className={`pscc-btn mini ${showBindingsDrawer ? 'active' : ''}`}
-          title="キーバインディング一覧（PSCC独自ドロワー）"
+          title="キーバインディング一覧"
           onClick={(e) => {
             e.stopPropagation();
             onToggleBindingsDrawer();
@@ -544,4 +633,4 @@ export function ToolBar({
       </div>
     </footer>
   );
-}
+});

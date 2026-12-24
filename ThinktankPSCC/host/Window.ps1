@@ -15,13 +15,13 @@ function Start-PsccWindow([string]$webDir, [string]$dataDir, [string]$loaderDir,
   $ser.MaxJsonLength = [int]::MaxValue
 
   $form = [System.Windows.Forms.Form]::new()
-  $form.Text = 'ThinktankPSCC (Stage 2)'
+  $form.Text = 'ThinktankPSCC'
   $form.StartPosition = [System.Windows.Forms.FormStartPosition]::Manual
   $form.MinimumSize = [System.Drawing.Size]::new(760, 480)
 
   $web = [Microsoft.Web.WebView2.WinForms.WebView2]::new()
   $web.Dock = [System.Windows.Forms.DockStyle]::Fill
-  $web.DefaultBackgroundColor = [System.Drawing.ColorTranslator]::FromHtml('#181a24')
+  $web.DefaultBackgroundColor = [System.Drawing.ColorTranslator]::FromHtml('#1e2030')
   $cp = [Microsoft.Web.WebView2.WinForms.CoreWebView2CreationProperties]::new()
   $cp.UserDataFolder = [IO.Path]::Combine($dataDir, 'WebView2')
   $web.CreationProperties = $cp

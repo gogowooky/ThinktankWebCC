@@ -28,7 +28,15 @@ import {
 } from './PanelChrome.tsx';
 import { SeedsSettingsView } from './SeedsSettingsView.tsx';
 import { ThinkListPanel } from './ThinkListPanel.tsx';
-import { WorkingPaneSettings, WorkingTextEditorSettings } from './WorkingSettingsView.tsx';
+import {
+  WorkingChatSettings,
+  WorkingDataGridSettings,
+  WorkingHtmlSettings,
+  WorkingMarkdownSettings,
+  WorkingPaneSettings,
+  WorkingSkillSettings,
+  WorkingTextEditorSettings,
+} from './WorkingSettingsView.tsx';
 
 const THINKTANK_TABS: readonly VerticalTabItem[] = [
   { mode: 'Filter', label: 'Think一覧', id: 'ThinktankThinkList', icon: <IconList /> },
@@ -68,19 +76,15 @@ const WORKING_SETTING_TABS: readonly VerticalTabItem[] = [
 const HARVEST_TABS: readonly VerticalTabItem[] = [
   { mode: 'Aiview', label: 'AIView', id: 'HarvestAIView', icon: <IconAiView /> },
   { mode: 'Aichat', label: 'AIChat', id: 'HarvestAIChat', icon: <IconAiChat /> },
-  { mode: 'Settings', label: '設定', id: 'HarvestSetting', icon: <IconSettings />, disabled: true },
+  { mode: 'Settings', label: '設定', id: 'HarvestSetting', icon: <IconSettings /> },
 ];
+
+const AI_PROVIDERS = ['Claude', 'OpenAI', 'Gemini', 'GNB'] as const;
 
 function vaultBaseName(root?: string | null): string {
   if (!root) return 'Thinktank';
   const parts = root.replace(/\\/g, '/').split('/').filter(Boolean);
   return parts[parts.length - 1] || root;
-}
-
-function widthBadgeLabel(mode: 'init' | 'user' | 'foredit'): string {
-  if (mode === 'foredit') return '30%';
-  if (mode === 'user') return '手動';
-  return '初期';
 }
 
 interface CommonPanelProps {
@@ -109,17 +113,17 @@ export function ThinktankPanelView({
 
   const handleFocusArea = () => {
     if (!state.isOpen) return;
-    controller.setFocus({
-      panel: 'Thinktank',
-      subPanel: focusTarget.subPanel,
-      uiComponent: focusTarget.uiComponent,
-    });
+    controller.setFocus(
+      {
+        panel: 'Thinktank',
+        subPanel: focusTarget.subPanel,
+        uiComponent: focusTarget.uiComponent,
+      },
+      { syncDomFocus: false },
+    );
   };
 
-  const handleStepToggle = (isOpen: boolean) => {
-    if (state.isOpen) handleFocusArea();
-    controller.executeExpression(isOpen ? 'FocusedPanel.Area.StepClose' : 'FocusedPanel.Area.StepOpen');
-  };
+  const tabLabel = THINKTANK_TABS.find((t) => t.mode === state.mode)?.label ?? state.mode;
 
   return (
     <div
@@ -134,7 +138,7 @@ export function ThinktankPanelView({
         activeMode={state.mode}
         tabs={THINKTANK_TABS}
         onToggle={() => controller.togglePanelArea('Thinktank')}
-        onStepToggle={handleStepToggle}
+        onStepToggle={() => controller.stepTogglePanelArea('Thinktank')}
         onSelectMode={(mode) => controller.selectPanelMode('Thinktank', mode)}
         bottomLabel={vaultBaseName(snap.vault?.root)}
         isFocused={isFocused}
@@ -142,12 +146,7 @@ export function ThinktankPanelView({
       <PanelArea panelId="thinktank" isOpen={state.isOpen} width={width} isDragging={isDraggingPanel}>
         <aside className={`pscc-panel-body${isFocused ? ' focused' : ''}`} onMouseDown={handleFocusArea}>
           <div className="pscc-panel-titlebar">
-            <span className="pscc-panel-title">
-              Thinktank · {THINKTANK_TABS.find((t) => t.mode === state.mode)?.label ?? state.mode}
-            </span>
-            <span className="pscc-panel-width-tag" title="幅モード（Alt+A → Shift+Q で切替）">
-              {widthBadgeLabel(state.openWidth)} {width}px
-            </span>
+            <span className="pscc-panel-title">Thinktank&gt;{tabLabel}</span>
           </div>
 
           {state.mode === 'Filter' && (
@@ -160,38 +159,37 @@ export function ThinktankPanelView({
                 onOpenVaultClick={onOpenVaultClick}
               />
 
-              <div className="pscc-panel-header pscc-sub-header">
-                <span>Vault内 HTML ({snap.htmlFiles.length})</span>
-              </div>
-              <ul className="pscc-html-list">
-                {snap.htmlFiles.map((f) => (
-                  <li
-                    key={f.path}
-                    className="pscc-list-item"
-                    onClick={() => {
-                      const focused = snap.focusedPane;
-                      if (focused?.kind === 'html') {
-                        void controller.loadHtmlFileIntoPane(focused.id, f.path);
-                      } else {
-                        const res = controller.executeExpression('WorkingPanel.Pane.Add kind=html dir=right');
-                        if (res.ok) {
-                          void controller.loadHtmlFileIntoPane(controller.getSnapshot().focusedPaneId, f.path);
-                        }
-                      }
-                    }}
-                  >
-                    <div className="pscc-list-item-main">
-                      <div className="pscc-list-title">{f.name}</div>
-                      <div className="pscc-list-meta">{f.path}</div>
-                    </div>
-                  </li>
-                ))}
-                {snap.htmlFiles.length === 0 && (
-                  <li className="pscc-empty pscc-empty-compact">
-                    Vault内に `.html` ファイルがありません
-                  </li>
-                )}
-              </ul>
+              {snap.htmlFiles.length > 0 && (
+                <>
+                  <div className="pscc-sub-header">
+                    <span>Vault内 HTML ({snap.htmlFiles.length})</span>
+                  </div>
+                  <ul className="pscc-html-list">
+                    {snap.htmlFiles.map((f) => (
+                      <li
+                        key={f.path}
+                        className="pscc-list-item"
+                        onClick={() => {
+                          const focused = snap.focusedPane;
+                          if (focused?.kind === 'html') {
+                            void controller.loadHtmlFileIntoPane(focused.id, f.path);
+                          } else {
+                            const res = controller.executeExpression('WorkingPanel.Pane.Add kind=html dir=right');
+                            if (res.ok) {
+                              void controller.loadHtmlFileIntoPane(controller.getSnapshot().focusedPaneId, f.path);
+                            }
+                          }
+                        }}
+                      >
+                        <div className="pscc-list-item-main">
+                          <div className="pscc-list-title">{f.name}</div>
+                          <div className="pscc-list-meta">{f.path}</div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
             </>
           )}
 
@@ -207,7 +205,7 @@ export function ThinktankPanelView({
           {state.mode === 'Settings' && (
             <div className="pscc-settings-body" tabIndex={-1}>
               <section className="pscc-settings-section">
-                <div className="pscc-settings-heading">Vault 設定</div>
+                <div className="pscc-settings-heading">Vault</div>
                 <div className="pscc-settings-kv">
                   <span className="pscc-settings-label">現在のVault</span>
                   <code className="pscc-settings-value" title={snap.vault?.root ?? '未選択'}>
@@ -237,27 +235,29 @@ export function ThinktankPanelView({
               </section>
 
               <section className="pscc-settings-section">
-                <div className="pscc-settings-heading">表示モード・倍率</div>
+                <div className="pscc-settings-heading">表示</div>
                 <div className="pscc-settings-row">
                   <button
                     type="button"
                     className={`pscc-btn ${snap.panelDisplayMode === 'Think' ? 'active' : ''}`}
                     onClick={() => controller.executeExpression('set Application.PanelDisplay.Mode Think')}
                   >
-                    Think (4パネル)
+                    Think
                   </button>
                   <button
                     type="button"
                     className={`pscc-btn ${snap.panelDisplayMode === 'Edit' ? 'active' : ''}`}
                     onClick={() => controller.executeExpression('set Application.PanelDisplay.Mode Edit')}
                   >
-                    Edit (2パネル)
+                    Edit
                   </button>
                 </div>
                 <div className="pscc-settings-row">
+                  <span className="pscc-settings-label">サイズ</span>
                   <button
                     type="button"
-                    className="pscc-btn"
+                    className="pscc-btn mini"
+                    title="縮小"
                     onClick={() => controller.executeExpression('step Application.Display.Zoom -10')}
                   >
                     A-
@@ -265,19 +265,53 @@ export function ThinktankPanelView({
                   <span className="pscc-zoom-val">{snap.zoom}%</span>
                   <button
                     type="button"
-                    className="pscc-btn"
+                    className="pscc-btn mini"
+                    title="拡大"
                     onClick={() => controller.executeExpression('step Application.Display.Zoom +10')}
                   >
                     A+
+                  </button>
+                  <button
+                    type="button"
+                    className="pscc-btn mini"
+                    title="100%へ戻す"
+                    onClick={() => controller.executeExpression('set Application.Display.Zoom 100')}
+                  >
+                    100%
                   </button>
                 </div>
               </section>
 
               <section className="pscc-settings-section">
-                <div className="pscc-settings-heading">外部リンク方針</div>
-                <div className="pscc-stage-note">
-                  リンク先はアプリ内プレビューを持たず、外部ブラウザで表示します。詳細設定は段階Eで移植予定です。
-                </div>
+                <div className="pscc-settings-heading">パネルAI</div>
+                {(
+                  [
+                    ['Thinktank', 'ThinktankPanel.AIChat.ModelName'],
+                    ['Seeds', 'SeedsPanel.AIChat.ModelName'],
+                    ['Working', 'WorkingSettingPanel.AIChat.ModelName'],
+                    ['Harvest', 'HarvestPanel.AIChat.ModelName'],
+                  ] as const
+                ).map(([label, statusId]) => (
+                  <div
+                    key={statusId}
+                    className="pscc-settings-row"
+                    style={{ justifyContent: 'space-between' }}
+                  >
+                    <span className="pscc-settings-label">{label}</span>
+                    <select
+                      className="pscc-select"
+                      aria-label={`${label} AIプロバイダ`}
+                      value={controller.store.getString(statusId)}
+                      onChange={(e) => controller.executeExpression(`set ${statusId} ${e.target.value}`)}
+                    >
+                      {AI_PROVIDERS.map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
               </section>
             </div>
           )}
@@ -322,16 +356,14 @@ export function SeedsPanelView({
 
   const handleFocusArea = () => {
     if (!state.isOpen) return;
-    controller.setFocus({
-      panel: 'Seeds',
-      subPanel: focusTarget.subPanel,
-      uiComponent: focusTarget.uiComponent,
-    });
-  };
-
-  const handleStepToggle = (isOpen: boolean) => {
-    if (state.isOpen) handleFocusArea();
-    controller.executeExpression(isOpen ? 'FocusedPanel.Area.StepClose' : 'FocusedPanel.Area.StepOpen');
+    controller.setFocus(
+      {
+        panel: 'Seeds',
+        subPanel: focusTarget.subPanel,
+        uiComponent: focusTarget.uiComponent,
+      },
+      { syncDomFocus: false },
+    );
   };
 
   const handleSeedsDragOverCapture = (e: React.DragEvent) => {
@@ -364,6 +396,7 @@ export function SeedsPanelView({
   };
 
   const bundleBottomLabel = snap.panelLists.Seeds.projectDoc?.title || 'Seeds';
+  const tabLabel = SEEDS_TABS.find((t) => t.mode === state.mode)?.label ?? state.mode;
 
   return (
     <div
@@ -382,7 +415,7 @@ export function SeedsPanelView({
         activeMode={state.mode}
         tabs={SEEDS_TABS}
         onToggle={() => controller.togglePanelArea('Seeds')}
-        onStepToggle={handleStepToggle}
+        onStepToggle={() => controller.stepTogglePanelArea('Seeds')}
         onSelectMode={(mode) => controller.selectPanelMode('Seeds', mode)}
         bottomLabel={bundleBottomLabel}
         isFocused={isFocused}
@@ -390,12 +423,7 @@ export function SeedsPanelView({
       <PanelArea panelId="seeds" isOpen={state.isOpen} width={width} isDragging={isDraggingPanel}>
         <aside className={`pscc-panel-body${isFocused ? ' focused' : ''}`} onMouseDown={handleFocusArea}>
           <div className="pscc-panel-titlebar">
-            <span className="pscc-panel-title">
-              Seeds · {SEEDS_TABS.find((t) => t.mode === state.mode)?.label ?? state.mode}
-            </span>
-            <span className="pscc-panel-width-tag">
-              {widthBadgeLabel(state.openWidth)} {width}px
-            </span>
+            <span className="pscc-panel-title">Seeds&gt;{tabLabel}</span>
           </div>
 
           {state.mode === 'Filter' && (
@@ -459,19 +487,18 @@ export function WorkingSettingPanelView({
 
   const handleFocusArea = () => {
     if (!state.isOpen) return;
-    controller.setFocus({
-      panel: 'WorkingSetting',
-      subPanel: focusTarget.subPanel,
-      uiComponent: focusTarget.uiComponent,
-    });
-  };
-
-  const handleStepToggle = (isOpen: boolean) => {
-    if (state.isOpen) handleFocusArea();
-    controller.executeExpression(isOpen ? 'FocusedPanel.Area.StepClose' : 'FocusedPanel.Area.StepOpen');
+    controller.setFocus(
+      {
+        panel: 'WorkingSetting',
+        subPanel: focusTarget.subPanel,
+        uiComponent: focusTarget.uiComponent,
+      },
+      { syncDomFocus: false },
+    );
   };
 
   const focusedThinkLabel = snap.focusedPane?.doc?.title ?? snap.focusedPane?.title ?? 'Working';
+  const tabLabel = WORKING_SETTING_TABS.find((t) => t.mode === state.mode)?.label ?? state.mode;
 
   return (
     <div
@@ -486,7 +513,7 @@ export function WorkingSettingPanelView({
         activeMode={state.mode}
         tabs={WORKING_SETTING_TABS}
         onToggle={() => controller.togglePanelArea('WorkingSetting')}
-        onStepToggle={handleStepToggle}
+        onStepToggle={() => controller.stepTogglePanelArea('WorkingSetting')}
         onSelectMode={(mode) => controller.selectPanelMode('WorkingSetting', mode)}
         bottomLabel={focusedThinkLabel}
         isFocused={isFocused}
@@ -494,12 +521,7 @@ export function WorkingSettingPanelView({
       <PanelArea panelId="working" isOpen={state.isOpen} width={width} isDragging={isDraggingPanel}>
         <aside className={`pscc-panel-body${isFocused ? ' focused' : ''}`} onMouseDown={handleFocusArea}>
           <div className="pscc-panel-titlebar">
-            <span className="pscc-panel-title">
-              Working · {WORKING_SETTING_TABS.find((t) => t.mode === state.mode)?.label ?? state.mode}
-            </span>
-            <span className="pscc-panel-width-tag">
-              {widthBadgeLabel(state.openWidth)} {width}px
-            </span>
+            <span className="pscc-panel-title">Working&gt;{tabLabel}</span>
           </div>
 
           {state.mode === 'Panes' && (
@@ -510,6 +532,20 @@ export function WorkingSettingPanelView({
             <WorkingTextEditorSettings snap={snap} controller={controller} />
           )}
 
+          {state.mode === 'Chatsetting' && <WorkingChatSettings controller={controller} />}
+
+          {state.mode === 'Skillsetting' && <WorkingSkillSettings controller={controller} />}
+
+          {state.mode === 'Datagrid' && (
+            <WorkingDataGridSettings snap={snap} controller={controller} />
+          )}
+
+          {state.mode === 'Html' && <WorkingHtmlSettings controller={controller} />}
+
+          {state.mode === 'Markdown' && (
+            <WorkingMarkdownSettings snap={snap} controller={controller} />
+          )}
+
           {(state.mode === 'Aiview' || state.mode === 'Aichat') && (
             <AiPanelShell
               panel="WorkingSetting"
@@ -518,22 +554,6 @@ export function WorkingSettingPanelView({
               controller={controller}
             />
           )}
-
-          {state.mode !== 'Panes' &&
-            state.mode !== 'Texteditor' &&
-            state.mode !== 'Aiview' &&
-            state.mode !== 'Aichat' && (
-              <div className="pscc-stage-shell" tabIndex={-1} data-focus-primary="true">
-                <div className="pscc-stage-shell-title">
-                  {WORKING_SETTING_TABS.find((t) => t.mode === state.mode)?.label ?? state.mode}
-                </div>
-                <p className="pscc-stage-note">
-                  {state.mode === 'Datagrid' || state.mode === 'Chatsetting' || state.mode === 'Skillsetting'
-                    ? '段階Dで DataGrid / AIChat / Skill 機能とあわせて接続予定です。'
-                    : '詳細設定は段階D〜Eで順次接続します。'}
-                </p>
-              </div>
-            )}
         </aside>
       </PanelArea>
       {state.isOpen && (
@@ -565,17 +585,19 @@ export function HarvestPanelView({
 
   const handleFocusArea = () => {
     if (!state.isOpen) return;
-    controller.setFocus({
-      panel: 'Harvest',
-      subPanel: focusTarget.subPanel,
-      uiComponent: focusTarget.uiComponent,
-    });
+    controller.setFocus(
+      {
+        panel: 'Harvest',
+        subPanel: focusTarget.subPanel,
+        uiComponent: focusTarget.uiComponent,
+      },
+      { syncDomFocus: false },
+    );
   };
 
-  const handleStepToggle = (isOpen: boolean) => {
-    if (state.isOpen) handleFocusArea();
-    controller.executeExpression(isOpen ? 'FocusedPanel.Area.StepClose' : 'FocusedPanel.Area.StepOpen');
-  };
+  const tabLabel = HARVEST_TABS.find((t) => t.mode === state.mode)?.label ?? state.mode;
+  const harvestProvider = controller.store.getString('HarvestPanel.AIChat.ModelName');
+  const linkedProject = snap.panelLists.Seeds.projectDoc;
 
   // Mirrored layout: [Splitter] [PanelArea] [VerticalTabBar side="right"]
   return (
@@ -597,20 +619,47 @@ export function HarvestPanelView({
       <PanelArea panelId="harvest" isOpen={state.isOpen} width={width} isDragging={isDraggingPanel}>
         <aside className={`pscc-panel-body${isFocused ? ' focused' : ''}`} onMouseDown={handleFocusArea}>
           <div className="pscc-panel-titlebar">
-            <span className="pscc-panel-title">
-              Harvest · {HARVEST_TABS.find((t) => t.mode === state.mode)?.label ?? state.mode}
-            </span>
-            <span className="pscc-panel-width-tag">
-              {widthBadgeLabel(state.openWidth)} {width}px
-            </span>
+            <span className="pscc-panel-title">Harvest&gt;{tabLabel}</span>
           </div>
 
-          <AiPanelShell
-            panel="Harvest"
-            mode={state.mode === 'Aichat' ? 'Aichat' : 'Aiview'}
-            snap={snap}
-            controller={controller}
-          />
+          {state.mode === 'Settings' ? (
+            <div className="pscc-settings-body" data-harvest-settings="true" tabIndex={-1}>
+              <section className="pscc-settings-section">
+                <div className="pscc-settings-heading">Harvest 設定</div>
+                <div className="pscc-settings-row" style={{ justifyContent: 'space-between' }}>
+                  <span className="pscc-settings-label">AIプロバイダ</span>
+                  <select
+                    className="pscc-select"
+                    data-focus-primary="true"
+                    aria-label="Harvest AIプロバイダ"
+                    value={harvestProvider}
+                    onChange={(e) =>
+                      controller.executeExpression(`set HarvestPanel.AIChat.ModelName ${e.target.value}`)
+                    }
+                  >
+                    {AI_PROVIDERS.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="pscc-settings-kv">
+                  <span className="pscc-settings-label">連動Bundle</span>
+                  <code className="pscc-settings-value">
+                    {linkedProject ? linkedProject.title : '未選択'}
+                  </code>
+                </div>
+              </section>
+            </div>
+          ) : (
+            <AiPanelShell
+              panel="Harvest"
+              mode={state.mode === 'Aichat' ? 'Aichat' : 'Aiview'}
+              snap={snap}
+              controller={controller}
+            />
+          )}
         </aside>
       </PanelArea>
       <VerticalTabBar
@@ -620,7 +669,7 @@ export function HarvestPanelView({
         activeMode={state.mode}
         tabs={HARVEST_TABS}
         onToggle={() => controller.togglePanelArea('Harvest')}
-        onStepToggle={handleStepToggle}
+        onStepToggle={() => controller.stepTogglePanelArea('Harvest')}
         onSelectMode={(mode) => controller.selectPanelMode('Harvest', mode)}
         bottomLabel="Harvest"
         isFocused={isFocused}

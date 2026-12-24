@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { findHighlighterMatchesInText } from '../../app/editorTextOps.ts';
 import type { PsccController, PsccSnapshot, ThinkListItem } from '../../app/psccController.ts';
 import {
@@ -13,6 +13,10 @@ import {
   type ThinkListPanelId,
 } from '../../app/thinkListUtils.ts';
 import { HighlightedText } from './HighlightedText.tsx';
+
+const ROW_HEIGHT = 36;
+const VIRTUAL_THRESHOLD = 80;
+const VIRTUAL_OVERSCAN = 8;
 
 const TYPE_META: Readonly<Record<string, { short: string; label: string }>> = {
   memo: { short: 'M', label: 'メモ' },
@@ -41,7 +45,7 @@ export interface ThinkListPanelProps {
   readonly onOpenVaultClick?: () => void;
 }
 
-export function ThinkListPanel({
+export const ThinkListPanel = React.memo(function ThinkListPanel({
   panel,
   snap,
   controller,
@@ -56,12 +60,29 @@ export function ThinkListPanel({
   const [dragFieldOver, setDragFieldOver] = useState<ThinkDropField | null>(null);
   const [colDragIdx, setColDragIdx] = useState<number | null>(null);
   const [colDropIdx, setColDropIdx] = useState<number | null>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const listRef = useRef<HTMLUListElement | null>(null);
   const lastCheckIdxRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    setViewportHeight(el.clientHeight);
+    const ro = new ResizeObserver((entries) => {
+      const h = entries[0]?.contentRect.height ?? 0;
+      setViewportHeight(h);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const checkedSet = useMemo(() => new Set(snap.checkedIds), [snap.checkedIds]);
   const openSet = useMemo(() => new Set(snap.openThinkIds), [snap.openThinkIds]);
   const seedsIncludedSet = useMemo(() => new Set(snap.seedsIncludedIds), [snap.seedsIncludedIds]);
   const enabledTypes = useMemo(() => new Set(listState.contentTypes), [listState.contentTypes]);
+  const seedsTargetSet = useMemo(() => new Set(listState.projectTargetIds), [listState.projectTargetIds]);
+  const seedsRefSet = useMemo(() => new Set(listState.projectReferenceIds), [listState.projectReferenceIds]);
 
   const visibleIds = useMemo(
     () => listState.filteredThinks.map((t) => t.thinkid),
@@ -162,112 +183,169 @@ export function ThinkListPanel({
   const showTitleCol = visibleColumns.some((c) => c.field === 'Name');
   const loadedProjectTitle = listState.projectDoc?.title ?? null;
 
+  const totalItems = listState.filteredThinks.length;
+  const useVirtual = totalItems > VIRTUAL_THRESHOLD && viewportHeight > 0;
+  const startIdx = useVirtual ? Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - VIRTUAL_OVERSCAN) : 0;
+  const endIdx = useVirtual
+    ? Math.min(totalItems, Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT) + VIRTUAL_OVERSCAN)
+    : totalItems;
+  const topSpacerPx = useVirtual ? startIdx * ROW_HEIGHT : 0;
+  const bottomSpacerPx = useVirtual ? Math.max(0, (totalItems - endIdx) * ROW_HEIGHT) : 0;
+  const visibleSlice = useVirtual
+    ? listState.filteredThinks.slice(startIdx, endIdx)
+    : listState.filteredThinks;
+
   return (
     <div className="pscc-thinklist-root" data-thinklist-panel={panel}>
-      {/* ── Menu Ribbon ── */}
+      {/* ── Menu Ribbon (canonical borderless icon toolbar) ── */}
       <div className="pscc-menu-ribbon" role="toolbar" aria-label={`${panel} Think一覧リボン`}>
         {panel === 'Thinktank' && (
           <button
             type="button"
-            className="pscc-btn mini primary"
+            className="pscc-ribbon-btn"
             disabled={!snap.vault || snap.vault.isReadOnly}
             title="新規Thinkを作成"
+            aria-label="新規Thinkを作成"
             onClick={() => controller.executeExpression('WorkingPanel.Pane.HistoryAct action=addNew')}
           >
-            ＋
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
           </button>
         )}
         <button
           type="button"
-          className={`pscc-btn mini${listState.activeIconGroup === 'menu' && listState.activeIconIndex === 0 ? ' icon-focused' : ''}`}
+          className={`pscc-ribbon-btn${listState.activeIconGroup === 'menu' && listState.activeIconIndex === 0 ? ' icon-focused' : ''}`}
           title="表示更新"
+          aria-label="表示更新"
           onClick={() => {
             void controller.refreshThinkList();
             void controller.refreshHtmlFileList();
           }}
         >
-          ↻
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <polyline points="23 4 23 10 17 10" />
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+          </svg>
         </button>
         <button
           type="button"
-          className={`pscc-btn mini${allVisibleChecked ? ' active' : ''}${listState.activeIconGroup === 'menu' && listState.activeIconIndex === 1 ? ' icon-focused' : ''}`}
+          className={`pscc-ribbon-btn${allVisibleChecked ? ' active' : ''}${listState.activeIconGroup === 'menu' && listState.activeIconIndex === 1 ? ' icon-focused' : ''}`}
           disabled={visibleIds.length === 0}
           title={allVisibleChecked ? '全チェックをクリア' : '表示中を全てチェック'}
+          aria-label={allVisibleChecked ? '全チェックをクリア' : '表示中を全てチェック'}
           onClick={() => {
             if (allVisibleChecked) controller.clearAllChecks();
             else controller.checkAllVisible(panel);
           }}
         >
-          {allVisibleChecked ? '☑' : '☐'}
+          {allVisibleChecked ? (
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <polyline points="9 12 11 14 15 10" />
+            </svg>
+          ) : (
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+            </svg>
+          )}
         </button>
         <button
           type="button"
-          className={`pscc-btn mini${listState.isCheckedOnly ? ' active' : ''}${listState.activeIconGroup === 'menu' && listState.activeIconIndex === 2 ? ' icon-focused' : ''}`}
+          className={`pscc-ribbon-btn${listState.isCheckedOnly ? ' active' : ''}${listState.activeIconGroup === 'menu' && listState.activeIconIndex === 2 ? ' icon-focused' : ''}`}
           disabled={!hasChecked && !listState.isCheckedOnly}
           title="チェック済みアイテムのみ表示"
+          aria-label="チェック済みアイテムのみ表示"
           onClick={() => controller.toggleListCheckedOnly(panel)}
         >
-          ✓絞
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <polyline points="9 11 12 14 22 4" />
+            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+          </svg>
         </button>
         <button
           type="button"
-          className={`pscc-btn mini${showColDialog ? ' active' : ''}`}
+          className={`pscc-ribbon-btn${showColDialog ? ' active' : ''}`}
           title="表示項目とソート"
+          aria-label="表示項目とソート"
           onClick={() => {
             setShowColDialog((v) => !v);
             setShowFilterDialog(false);
           }}
         >
-          列⇅
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="m3 16 4 4 4-4" />
+            <path d="M7 20V4" />
+            <path d="M11 4h10" />
+            <path d="M11 8h7" />
+            <path d="M11 12h4" />
+          </svg>
         </button>
         <button
           type="button"
-          className={`pscc-btn mini${showFilterDialog ? ' active' : ''}`}
+          className={`pscc-ribbon-btn${showFilterDialog ? ' active' : ''}`}
           title="フィルター選択"
+          aria-label="フィルター選択"
           onClick={() => {
             setShowFilterDialog((v) => !v);
             setShowColDialog(false);
           }}
         >
-          絞選
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+          </svg>
         </button>
         {panel === 'Thinktank' ? (
           <>
             <button
               type="button"
-              className="pscc-btn mini"
+              className="pscc-ribbon-btn"
               disabled={!hasChecked || !snap.vault || snap.vault.isReadOnly}
               title="チェックアイテムからprojectを作成"
+              aria-label="チェックアイテムからprojectを作成"
               onClick={() => void controller.createProject('Thinktank', { fromChecked: true })}
             >
-              P化
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
+                <line x1="12" y1="10" x2="12" y2="16" />
+                <line x1="9" y1="13" x2="15" y2="13" />
+              </svg>
             </button>
             <button
               type="button"
-              className="pscc-btn mini danger"
+              className="pscc-ribbon-btn danger"
               disabled={!hasChecked || !snap.vault || snap.vault.isReadOnly}
               title="チェック中のアイテムを削除（trash/へ退避）"
+              aria-label="チェック中のアイテムを削除"
               onClick={() => void controller.deleteCheckedThinks()}
             >
-              削除
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              </svg>
             </button>
             {onOpenVaultClick && (
               <button
                 type="button"
-                className="pscc-btn mini"
+                className="pscc-ribbon-btn"
                 title="Vaultフォルダを開く"
+                aria-label="Vaultフォルダを開く"
                 onClick={onOpenVaultClick}
               >
-                Vault
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                </svg>
               </button>
             )}
           </>
         ) : (
           <button
             type="button"
-            className="pscc-btn mini danger"
+            className="pscc-ribbon-btn danger"
             disabled={!hasChecked || !listState.projectDoc || snap.vault?.isReadOnly}
             title="チェック中のアイテムをBundle(project)から除外"
+            aria-label="チェック中のアイテムをBundleから除外"
             onClick={() => void controller.excludeCheckedFromProject('Seeds')}
           >
             除外
@@ -275,8 +353,9 @@ export function ThinkListPanel({
         )}
         <button
           type="button"
-          className={`pscc-btn mini${panelState.openWidth === 'foredit' ? ' active' : ''}`}
+          className={`pscc-ribbon-btn${panelState.openWidth === 'foredit' ? ' active' : ''}`}
           title="パネル幅プリセット切替 (Shift+Q)"
+          aria-label="パネル幅プリセット切替"
           onClick={() => {
             onFocusArea();
             controller.executeExpression('FocusedPanel.Area.Toggle position=forEdit');
@@ -304,11 +383,11 @@ export function ThinkListPanel({
             title="プロジェクトタブで編集"
             onClick={() => controller.selectPanelMode(panel, 'Project')}
           >
-            🎯 {loadedProjectTitle ?? listState.projectId}
+            {loadedProjectTitle ?? listState.projectId}
           </button>
           <button
             type="button"
-            className="pscc-btn mini"
+            className="pscc-filter-mini-btn"
             title="プロジェクトのロードを解除"
             onClick={() => void controller.loadProject(panel, null)}
           >
@@ -317,12 +396,23 @@ export function ThinkListPanel({
         </div>
       )}
 
+      {/* ── Click-outside backdrop for Column/Filter dialogs ── */}
+      {(showColDialog || showFilterDialog) && (
+        <div
+          className="pscc-dialog-backdrop"
+          onClick={() => {
+            setShowColDialog(false);
+            setShowFilterDialog(false);
+          }}
+        />
+      )}
+
       {/* ── Column / Sort Dialog ── */}
       {showColDialog && (
         <div className="pscc-inline-dialog" role="dialog" aria-label="表示項目とソート設定">
           <div className="pscc-inline-dialog-header">
             <span>表示項目とソート（ドラッグで順序変更）</span>
-            <button type="button" className="pscc-btn mini" onClick={() => setShowColDialog(false)}>
+            <button type="button" className="pscc-filter-mini-btn" onClick={() => setShowColDialog(false)}>
               ×
             </button>
           </div>
@@ -396,7 +486,7 @@ export function ThinkListPanel({
         <div className="pscc-inline-dialog" role="dialog" aria-label="フィルター項目選択">
           <div className="pscc-inline-dialog-header">
             <span>フィルター欄の表示項目</span>
-            <button type="button" className="pscc-btn mini" onClick={() => setShowFilterDialog(false)}>
+            <button type="button" className="pscc-filter-mini-btn" onClick={() => setShowFilterDialog(false)}>
               ×
             </button>
           </div>
@@ -420,7 +510,7 @@ export function ThinkListPanel({
         </div>
       )}
 
-      {/* ── Filter Panel (Title + History, Created Date/Range, Updated Date/Range) ── */}
+      {/* ── Filter Panel (Title + History, Created Date/Range, Updated Date/Range, Content, Types) ── */}
       <div className="pscc-filter-box">
         {listState.visibleFields.title && (
           <div
@@ -564,7 +654,10 @@ export function ThinkListPanel({
             {...makeFilterDropProps('content')}
           >
             <span className="pscc-filter-label" title="本文全文検索">
-              🔍
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
             </span>
             <input
               className="pscc-filter-input"
@@ -621,9 +714,18 @@ export function ThinkListPanel({
         )}
       </div>
 
-      {/* ── ThoughtsList (Checks, Type badges, Color coding, Highlighter, Project Tree, Drag source) ── */}
-      <ul className="pscc-list" role="listbox" aria-label={`${panel} Think一覧`} tabIndex={-1}>
-        {listState.filteredThinks.map((item, idx) => {
+      {/* ── ThoughtsList (Virtualized when large, SSR-safe) ── */}
+      <ul
+        ref={listRef}
+        className="pscc-list"
+        role="listbox"
+        aria-label={`${panel} Think一覧`}
+        tabIndex={-1}
+        onScroll={useVirtual ? (e) => setScrollTop(e.currentTarget.scrollTop) : undefined}
+      >
+        {topSpacerPx > 0 && <li aria-hidden="true" style={{ height: topSpacerPx, listStyle: 'none' }} />}
+        {visibleSlice.map((item, localIdx) => {
+          const idx = startIdx + localIdx;
           const treeRow = listState.treeRows?.[idx] ?? null;
           const isOpenInFocused = snap.focusedPane?.thinkid === item.thinkid;
           const isInWorking = openSet.has(item.thinkid);
@@ -632,8 +734,8 @@ export function ThinkListPanel({
           const isSeedsIncluded = seedsIncludedSet.has(item.thinkid);
           const isSeedsRefOnly =
             panel === 'Seeds' &&
-            listState.projectReferenceIds.includes(item.thinkid) &&
-            !listState.projectTargetIds.includes(item.thinkid);
+            seedsRefSet.has(item.thinkid) &&
+            !seedsTargetSet.has(item.thinkid);
           const isLoadedProject =
             snap.panelLists.Seeds.projectId === item.thinkid ||
             snap.panelLists.Thinktank.projectId === item.thinkid;
@@ -775,6 +877,7 @@ export function ThinkListPanel({
             </li>
           );
         })}
+        {bottomSpacerPx > 0 && <li aria-hidden="true" style={{ height: bottomSpacerPx, listStyle: 'none' }} />}
         {listState.filteredThinks.length === 0 && (
           <li className="pscc-empty">
             {panel === 'Seeds' && (!listState.projectId || listState.projectId === 'none')
@@ -785,4 +888,4 @@ export function ThinkListPanel({
       </ul>
     </div>
   );
-}
+});

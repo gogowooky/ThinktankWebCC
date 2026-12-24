@@ -36,33 +36,44 @@ interface PaneCardProps {
   isDraggingSplitter: boolean;
 }
 
-function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps) {
+const PaneCard = React.memo(function PaneCard({
+  pane,
+  snap,
+  controller,
+  isDraggingSplitter,
+}: PaneCardProps) {
   const paneRef = useRef<HTMLDivElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [dropZone, setDropZone] = useState<{ kind: 'pane' | 'think'; zone: PaneDropPlacement; alt: boolean } | null>(
     null,
   );
   const isFocused = snap.focus.panel === 'Working' && snap.focus.subPanel === pane.id;
-  const fontSize = Math.round((14 * snap.zoom) / 100);
+  const fontSize = Math.round((13 * snap.zoom) / 100);
 
   // Detect mouse clicks inside sandboxed HTML iframe via window blur + document.activeElement
   useEffect(() => {
     if (pane.kind !== 'html') return;
     const onWindowBlur = () => {
       if (iframeRef.current && document.activeElement === iframeRef.current) {
-        controller.focusPaneById(pane.id);
+        controller.focusPaneById(pane.id, { syncDomFocus: false });
       }
     };
     window.addEventListener('blur', onWindowBlur);
     return () => window.removeEventListener('blur', onWindowBlur);
   }, [pane.kind, pane.id, controller]);
 
-  const kindLabel = pane.kind === 'editor' ? '編集' : pane.kind === 'reference' ? '参照' : 'HTML';
   const showMenu = snap.paneMenuOpenForId === pane.id;
   const showHistory = snap.historyMenuOpenForId === pane.id;
 
+  const seedsProjectId = snap.panelLists.Seeds.projectId;
+  const isOutsideBundle =
+    Boolean(seedsProjectId && seedsProjectId !== 'none') &&
+    Boolean(pane.doc) &&
+    pane.doc!.thinkid !== seedsProjectId &&
+    !snap.seedsIncludedIds.includes(pane.doc!.thinkid);
+
   const switchMode = (mode: 'Texteditor' | 'Markdown' | 'Html') => {
-    controller.focusPaneById(pane.id);
+    controller.focusPaneById(pane.id, { syncDomFocus: false });
     controller.executeExpression(`set WorkingPanel.FocusedPane.Mode ${mode}`);
   };
 
@@ -112,6 +123,12 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
     }
   };
 
+  const displayTitle = pane.doc
+    ? pane.doc.title
+    : pane.kind === 'html' && pane.htmlPath
+      ? pane.htmlPath
+      : pane.title;
+
   return (
     <div
       ref={paneRef}
@@ -120,7 +137,7 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
       data-key-subpanel={pane.id}
       data-pane-id={pane.id}
       data-pane-kind={pane.kind}
-      onMouseDown={() => controller.focusPaneById(pane.id)}
+      onMouseDown={() => controller.focusPaneById(pane.id, { syncDomFocus: false })}
       onDragOver={(e) => handlePaneDragOver(e, false)}
       onDragLeave={handlePaneDragLeave}
       onDrop={(e) => handlePaneDrop(e, false)}
@@ -145,71 +162,74 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
       )}
 
       <div
-        className="pscc-panel-header pscc-pane-header"
+        className={`pscc-pane-header${isOutsideBundle ? ' outside-bundle' : ''}`}
         onDragOver={(e) => handlePaneDragOver(e, true)}
         onDrop={(e) => handlePaneDrop(e, true)}
       >
         <div className="pscc-pane-title-group">
           <span
-            className={`pscc-pane-badge ${pane.kind} pscc-pane-drag-handle`}
+            className="pscc-pane-drag-handle"
             draggable
-            title="ドラッグしてペインを移動・入替"
+            title={`Pane #${pane.index} · ドラッグしてペインを移動・入替`}
             onDragStart={(e) => {
               e.dataTransfer.effectAllowed = 'move';
               e.dataTransfer.setData(PANE_DRAG_MIME, pane.id);
               e.dataTransfer.setData('text/plain', pane.id);
             }}
           >
-            ⋮⋮ #{pane.index} {kindLabel}
+            ⋮⋮
           </span>
-          <span className="pscc-pane-title" title={pane.title}>
-            {pane.doc
-              ? `${pane.doc.title} (${pane.doc.thinkid})`
-              : pane.kind === 'html' && pane.htmlPath
-                ? pane.htmlPath
-                : pane.title}
-            {pane.doc?.dirty ? ' *' : ''}
+          {pane.doc?.dirty && (
+            <span className="pscc-pane-dirty" title="未保存の変更があります">
+              ●
+            </span>
+          )}
+          <span
+            className="pscc-pane-title"
+            title={pane.doc ? `${pane.doc.title} (${pane.doc.thinkid})` : pane.title}
+          >
+            {displayTitle}
             {pane.kind === 'editor' && snap.isRemoteCopy ? ' [閲覧専用]' : ''}
           </span>
         </div>
 
         <div className="pscc-pane-actions" onMouseDown={(e) => e.stopPropagation()}>
-          <div className="pscc-mode-pills" role="group" aria-label="ペインモード切替">
-            <button
-              type="button"
-              className={`pscc-btn mini ${pane.kind === 'editor' ? 'active' : ''}`}
-              title="編集モードへ切替"
-              onClick={() => switchMode('Texteditor')}
-            >
-              編集
-            </button>
-            <button
-              type="button"
-              className={`pscc-btn mini ${pane.kind === 'reference' ? 'active' : ''}`}
-              title="参照モードへ切替"
-              onClick={() => switchMode('Markdown')}
-            >
-              参照
-            </button>
-            <button
-              type="button"
-              className={`pscc-btn mini ${pane.kind === 'html' ? 'active' : ''}`}
-              title="HTML表示モードへ切替"
-              onClick={() => switchMode('Html')}
-            >
-              HTML
-            </button>
-          </div>
+          <button
+            type="button"
+            className={`pscc-pane-btn${pane.kind === 'editor' ? ' active' : ''}`}
+            title="編集モードへ切替"
+            onClick={() => switchMode('Texteditor')}
+          >
+            編集
+          </button>
+          <button
+            type="button"
+            className={`pscc-pane-btn${pane.kind === 'reference' ? ' active' : ''}`}
+            title="参照モードへ切替"
+            onClick={() => switchMode('Markdown')}
+          >
+            参照
+          </button>
+          <button
+            type="button"
+            className={`pscc-pane-btn${pane.kind === 'html' ? ' active' : ''}`}
+            title="HTML表示モードへ切替"
+            onClick={() => switchMode('Html')}
+          >
+            HTML
+          </button>
 
           {pane.kind !== 'html' && (
             <>
+              <span className="pscc-pane-sep" />
               <button
                 type="button"
-                className="pscc-btn mini"
+                className="pscc-pane-btn"
                 disabled={pane.fileHistoryPos <= 1}
                 title="履歴を戻る (Alt+Backspace)"
+                aria-label="履歴を戻る"
                 onClick={() => {
-                  controller.focusPaneById(pane.id);
+                  controller.focusPaneById(pane.id, { syncDomFocus: false });
                   controller.executeExpression('step WorkingPanel.FocusedPane.FileHistoryPos -1');
                 }}
               >
@@ -217,11 +237,12 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
               </button>
               <button
                 type="button"
-                className="pscc-btn mini"
+                className="pscc-pane-btn"
                 disabled={pane.fileHistoryPos >= pane.fileHistory.length}
                 title="履歴を進む"
+                aria-label="履歴を進む"
                 onClick={() => {
-                  controller.focusPaneById(pane.id);
+                  controller.focusPaneById(pane.id, { syncDomFocus: false });
                   controller.executeExpression('step WorkingPanel.FocusedPane.FileHistoryPos +1');
                 }}
               >
@@ -229,10 +250,10 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
               </button>
               <button
                 type="button"
-                className={`pscc-btn mini ${showHistory ? 'active' : ''}`}
+                className={`pscc-pane-btn${showHistory ? ' active' : ''}`}
                 title="ファイル履歴メニュー (Shift+Alt+Backspace)"
                 onClick={() => {
-                  controller.focusPaneById(pane.id);
+                  controller.focusPaneById(pane.id, { syncDomFocus: false });
                   controller.executeExpression('WorkingPanel.Pane.HistoryAct action=menu');
                 }}
               >
@@ -244,7 +265,7 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
           {pane.kind === 'editor' && (
             <button
               type="button"
-              className="pscc-btn mini primary"
+              className={`pscc-pane-btn${pane.doc?.dirty ? ' save-dirty' : ''}`}
               disabled={!pane.doc || snap.isRemoteCopy}
               title="保存 (Ctrl+S)"
               onClick={() => void controller.savePane(pane.id)}
@@ -255,10 +276,11 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
 
           <button
             type="button"
-            className={`pscc-btn mini ${showMenu ? 'active' : ''}`}
+            className={`pscc-pane-btn${showMenu ? ' active' : ''}`}
             title="ペインメニュー (Shift+F10)"
+            aria-label="ペインメニュー"
             onClick={() => {
-              controller.focusPaneById(pane.id);
+              controller.focusPaneById(pane.id, { syncDomFocus: false });
               controller.executeExpression('WorkingPanel.FocusedPane.ShowMenu');
             }}
           >
@@ -267,49 +289,75 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
 
           <button
             type="button"
-            className="pscc-btn mini"
+            className="pscc-pane-btn close"
             disabled={snap.panes.length <= 1}
             title={snap.panes.length <= 1 ? '最後の1枚は閉じられません' : 'このペインを閉じる'}
+            aria-label="このペインを閉じる"
             onClick={() => controller.closePaneById(pane.id)}
           >
             ×
           </button>
         </div>
 
+        {(showMenu || showHistory) && (
+          <div
+            className="pscc-popover-backdrop"
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              controller.closeOpenMenus();
+            }}
+          />
+        )}
+
         {showMenu && (
           <div className="pscc-popover" onMouseDown={(e) => e.stopPropagation()}>
             <button
               type="button"
               className="pscc-menu-item"
-              onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=editor dir=right')}
+              onClick={() => {
+                controller.closeOpenMenus();
+                controller.executeExpression('WorkingPanel.Pane.Add kind=editor dir=right');
+              }}
             >
               右に編集ペインを追加
             </button>
             <button
               type="button"
               className="pscc-menu-item"
-              onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=editor dir=down')}
+              onClick={() => {
+                controller.closeOpenMenus();
+                controller.executeExpression('WorkingPanel.Pane.Add kind=editor dir=down');
+              }}
             >
               下に編集ペインを縦分割
             </button>
             <button
               type="button"
               className="pscc-menu-item"
-              onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=reference dir=right')}
+              onClick={() => {
+                controller.closeOpenMenus();
+                controller.executeExpression('WorkingPanel.Pane.Add kind=reference dir=right');
+              }}
             >
               右に参照ペインを追加
             </button>
             <button
               type="button"
               className="pscc-menu-item"
-              onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=html dir=right')}
+              onClick={() => {
+                controller.closeOpenMenus();
+                controller.executeExpression('WorkingPanel.Pane.Add kind=html dir=right');
+              }}
             >
               右にHTMLペインを追加
             </button>
             <button
               type="button"
               className="pscc-menu-item"
-              onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=html dir=down')}
+              onClick={() => {
+                controller.closeOpenMenus();
+                controller.executeExpression('WorkingPanel.Pane.Add kind=html dir=down');
+              }}
             >
               下にHTMLペインを縦分割
             </button>
@@ -325,7 +373,10 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
               type="button"
               className="pscc-menu-item danger"
               disabled={snap.panes.length <= 1}
-              onClick={() => controller.executeExpression('WorkingPanel.Pane.Close')}
+              onClick={() => {
+                controller.closeOpenMenus();
+                controller.executeExpression('WorkingPanel.Pane.Close');
+              }}
             >
               このペインを閉じる
             </button>
@@ -344,7 +395,7 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
                   key={`${id}-${idx}`}
                   className={`pscc-menu-item ${idx + 1 === pane.fileHistoryPos ? 'active' : ''}`}
                   onClick={() => {
-                    controller.focusPaneById(pane.id);
+                    controller.focusPaneById(pane.id, { syncDomFocus: false });
                     controller.executeExpression(`set WorkingPanel.FocusedPane.FileHistoryPos ${idx + 1}`);
                   }}
                 >
@@ -356,7 +407,7 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
         )}
       </div>
 
-      {/* ── Editor Pane (Stage B Monaco Editor) ── */}
+      {/* ── Editor Pane (Monaco Editor) ── */}
       {pane.kind === 'editor' && (
         pane.doc ? (
           <>
@@ -402,7 +453,7 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
                 selectionEnd={pane.selectionEnd}
                 onChange={(nextBody) => controller.editPaneThink(pane.id, { body: nextBody })}
                 onSelectionChange={(start, end) => controller.setPaneSelection(pane.id, start, end)}
-                onFocus={() => controller.focusPaneById(pane.id)}
+                onFocus={() => controller.focusPaneById(pane.id, { syncDomFocus: false })}
                 onThinkDrop={(thinkid, altKey, insertOffset) =>
                   controller.dropThinkOnPane(thinkid, pane.id, {
                     mode: altKey ? 'insert' : 'load',
@@ -552,7 +603,7 @@ function PaneCard({ pane, snap, controller, isDraggingSplitter }: PaneCardProps)
       )}
     </div>
   );
-}
+});
 
 interface PaneGroupViewProps {
   group: PaneGroupNode;
@@ -590,7 +641,7 @@ function PaneGroupView({
         <React.Fragment key={child.type === 'pane' ? child.paneId : child.id}>
           {idx > 0 && (
             <div
-              className={`pscc-splitter ${isVertical ? 'vertical' : 'horizontal'}`}
+              className={`pscc-splitter ${isVertical ? 'vertical' : 'horizontal'}${isDraggingSplitter ? ' dragging' : ''}`}
               role="separator"
               aria-orientation={isVertical ? 'horizontal' : 'vertical'}
               title="ドラッグしてペインサイズを調整"
@@ -688,6 +739,26 @@ export function App({ controller }: { controller: PsccController }) {
     return unsub;
   }, [controller]);
 
+  // Sync canonical body[data-focus-column] and --tt-font-scale
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.body.dataset.focusColumn = snap.focus.panel;
+  }, [snap.focus.panel]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.style.setProperty('--tt-font-scale', String(snap.zoom / 100));
+  }, [snap.zoom]);
+
+  // Auto-dismiss floating toast after 3.2s so UI remains uncluttered
+  useEffect(() => {
+    if (!snap.toastNotice) return;
+    const timer = setTimeout(() => {
+      controller.dismissToast();
+    }, 3200);
+    return () => clearTimeout(timer);
+  }, [snap.toastNotice, controller]);
+
   // Track viewport width for `foredit` (30%) panel width preset
   useEffect(() => {
     const onResize = () => setViewportWidth(window.innerWidth);
@@ -695,7 +766,8 @@ export function App({ controller }: { controller: PsccController }) {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // Sync real DOM focus whenever controller focus / FocusMemory / sub-component changes
+  // Sync real DOM focus ONLY on programmatic/keyboard focus transitions (`domFocusVersion`),
+  // never on passive mouse-down focus tracking (so clicks on buttons/selects/inputs always land cleanly).
   useEffect(() => {
     const root = shellRef.current;
     if (!root) return;
@@ -721,11 +793,15 @@ export function App({ controller }: { controller: PsccController }) {
       const barEl = root.querySelector<HTMLElement>('[data-key-panel="ToolBar"]');
       focusElementInContainer(barEl, snap.activeSubComponentIndex);
     }
-  }, [snap.focus, snap.focusVersion, snap.activeSubComponentIndex, snap.panelDisplayMode]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snap.domFocusVersion, snap.activeSubComponentIndex, snap.panelDisplayMode]);
 
   // Global keyboard handler routed through PSCC KeyBindings + OperationDispatcher + modifier-held ExMode
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      // Never intercept active IME composition (Japanese input)
+      if (e.isComposing || e.keyCode === 229) return;
+
       // Ctrl+S saves focused editor Think directly
       if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
@@ -978,13 +1054,22 @@ export function App({ controller }: { controller: PsccController }) {
         )}
       </main>
 
-      {snap.lastNotice && (
-        <div className={`pscc-notice ${snap.lastNotice.kind}`} role="status">
+      {/* ── Floating Toast Notification (zero layout shift) ── */}
+      {snap.toastNotice && (
+        <div className={`pscc-toast ${snap.toastNotice.kind}`} role="status">
           <span>
-            {snap.lastNotice.key ? `[${snap.lastNotice.key}] ` : ''}
-            {snap.lastNotice.message}
+            {snap.toastNotice.key ? `[${snap.toastNotice.key}] ` : ''}
+            {snap.toastNotice.message}
           </span>
-          {snap.lastNotice.expression && <code>{snap.lastNotice.expression}</code>}
+          {snap.toastNotice.expression && <code>{snap.toastNotice.expression}</code>}
+          <button
+            type="button"
+            className="pscc-toast-close"
+            aria-label="通知を閉じる"
+            onClick={() => controller.dismissToast()}
+          >
+            ×
+          </button>
         </div>
       )}
 

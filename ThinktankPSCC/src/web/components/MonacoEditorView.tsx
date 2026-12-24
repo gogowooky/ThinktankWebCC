@@ -9,6 +9,7 @@ import {
   type HighlighterOptions,
 } from '../../app/editorTextOps.ts';
 import type { MonacoEditorBridge, PsccController } from '../../app/psccController.ts';
+import { getEditorThemePalette, type EditorThemePalette } from '../../app/styleCss.ts';
 import { THINK_DRAG_MIME } from '../../app/thinkListUtils.ts';
 
 type MonacoNamespace = typeof import('monaco-editor');
@@ -16,9 +17,14 @@ type StandaloneEditor = import('monaco-editor').editor.IStandaloneCodeEditor;
 type DecorationsCollection = import('monaco-editor').editor.IEditorDecorationsCollection;
 type ModelDeltaDecoration = import('monaco-editor').editor.IModelDeltaDecoration;
 
-let monacoLoadPromise: Promise<MonacoNamespace> | null = null;
+interface MonacoClientBundle {
+  monaco: MonacoNamespace;
+  applyTheme: (palette: EditorThemePalette) => void;
+}
 
-async function loadMonacoOffline(): Promise<MonacoNamespace> {
+let monacoLoadPromise: Promise<MonacoClientBundle> | null = null;
+
+async function loadMonacoOffline(): Promise<MonacoClientBundle> {
   if (monacoLoadPromise) return monacoLoadPromise;
   monacoLoadPromise = import('./monacoClient.ts').then((mod) => mod.initMonacoOffline());
   return monacoLoadPromise;
@@ -238,7 +244,7 @@ export interface MonacoEditorViewProps {
   readonly onExternalUrlDrop?: (url: string, altKey: boolean) => void;
 }
 
-export function MonacoEditorView({
+export const MonacoEditorView = React.memo(function MonacoEditorView({
   bridgeId,
   controller,
   value,
@@ -265,8 +271,11 @@ export function MonacoEditorView({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<StandaloneEditor | null>(null);
   const monacoRef = useRef<MonacoNamespace | null>(null);
+  const applyThemeRef = useRef<((palette: EditorThemePalette) => void) | null>(null);
   const decorationsRef = useRef<DecorationsCollection | null>(null);
+  const decorationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suppressChangeRef = useRef(false);
+  const lastReportedSelectionRef = useRef<{ start: number; end: number }>({ start: -1, end: -1 });
 
   const callbacksRef = useRef({ onChange, onSelectionChange, onFocus });
   callbacksRef.current = { onChange, onSelectionChange, onFocus };
@@ -283,6 +292,10 @@ export function MonacoEditorView({
   };
 
   const refreshDecorations = useRef(() => {
+    if (decorationTimerRef.current !== null) {
+      clearTimeout(decorationTimerRef.current);
+      decorationTimerRef.current = null;
+    }
     const monaco = monacoRef.current;
     const editor = editorRef.current;
     const collection = decorationsRef.current;
@@ -300,29 +313,49 @@ export function MonacoEditorView({
     collection.set(decos);
   });
 
-  // Mount Monaco Editor once on the client
+  const scheduleDecorations = useRef(() => {
+    if (decorationTimerRef.current !== null) {
+      clearTimeout(decorationTimerRef.current);
+    }
+    decorationTimerRef.current = setTimeout(() => {
+      decorationTimerRef.current = null;
+      refreshDecorations.current();
+    }, 120);
+  });
+
+  // Mount Monaco Editor once per bridgeId on the client
   useEffect(() => {
     let disposed = false;
     const host = containerRef.current;
     if (!host) return;
 
-    void loadMonacoOffline().then((monaco) => {
+    const disposables: Array<{ dispose(): void }> = [];
+
+    void loadMonacoOffline().then(({ monaco, applyTheme }) => {
       if (disposed || !containerRef.current) return;
       monacoRef.current = monaco;
+      applyThemeRef.current = applyTheme;
+      applyTheme(getEditorThemePalette(controller.store));
 
+      const lineHeight = Math.max(16, Math.round(fontSize * (20 / 13)));
       const editor = monaco.editor.create(containerRef.current, {
         value,
         language,
-        theme: 'pscc-dark',
+        theme: 'pscc-editor-theme',
         readOnly,
         automaticLayout: true,
         fontSize,
+        lineHeight,
+        fontFamily: "'JetBrains Mono', 'Consolas', 'Courier New', monospace",
+        padding: { top: 10, bottom: 10 },
         lineNumbers: lineNumbersVisible ? 'on' : 'off',
         wordWrap: wordWrapVisible ? 'on' : 'off',
         minimap: { enabled: minimapVisible },
         folding: true,
         foldingStrategy: 'auto',
-        showFoldingControls: 'mouseover',
+        foldingHighlight: false,
+        showFoldingControls: 'always',
+        smoothScrolling: true,
         bracketPairColorization: { enabled: bracketPairColorizationVisible },
         unicodeHighlight: {
           ambiguousCharacters: unicodeHighlightVisible,
@@ -338,38 +371,41 @@ export function MonacoEditorView({
       decorationsRef.current = editor.createDecorationsCollection([]);
       refreshDecorations.current();
 
-      const contentSub = editor.onDidChangeModelContent(() => {
-        if (suppressChangeRef.current) return;
-        const model = editor.getModel();
-        if (!model) return;
-        const nextVal = model.getValue();
-        const sel = editor.getSelection();
-        if (sel) {
-          const startOff = model.getOffsetAt({ lineNumber: sel.startLineNumber, column: sel.startColumn });
-          const endOff = model.getOffsetAt({ lineNumber: sel.endLineNumber, column: sel.endColumn });
+      disposables.push(
+        editor.onDidChangeModelContent(() => {
+          if (suppressChangeRef.current) return;
+          const model = editor.getModel();
+          if (!model) return;
+          const nextVal = model.getValue();
+          callbacksRef.current.onChange(nextVal);
+          scheduleDecorations.current();
+        }),
+      );
+
+      disposables.push(
+        editor.onDidChangeCursorSelection((e) => {
+          const model = editor.getModel();
+          if (!model) return;
+          const startOff = model.getOffsetAt({
+            lineNumber: e.selection.startLineNumber,
+            column: e.selection.startColumn,
+          });
+          const endOff = model.getOffsetAt({
+            lineNumber: e.selection.endLineNumber,
+            column: e.selection.endColumn,
+          });
+          const last = lastReportedSelectionRef.current;
+          if (last.start === startOff && last.end === endOff) return;
+          lastReportedSelectionRef.current = { start: startOff, end: endOff };
           callbacksRef.current.onSelectionChange?.(startOff, endOff);
-        }
-        callbacksRef.current.onChange(nextVal);
-        refreshDecorations.current();
-      });
+        }),
+      );
 
-      const selSub = editor.onDidChangeCursorSelection((e) => {
-        const model = editor.getModel();
-        if (!model) return;
-        const startOff = model.getOffsetAt({
-          lineNumber: e.selection.startLineNumber,
-          column: e.selection.startColumn,
-        });
-        const endOff = model.getOffsetAt({
-          lineNumber: e.selection.endLineNumber,
-          column: e.selection.endColumn,
-        });
-        callbacksRef.current.onSelectionChange?.(startOff, endOff);
-      });
-
-      const focusSub = editor.onDidFocusEditorText(() => {
-        callbacksRef.current.onFocus?.();
-      });
+      disposables.push(
+        editor.onDidFocusEditorText(() => {
+          callbacksRef.current.onFocus?.();
+        }),
+      );
 
       const applyFindOptions = () => {
         const findCtrl = editor.getContribution('editor.contrib.findController') as unknown as FindControllerLike | null;
@@ -423,16 +459,15 @@ export function MonacoEditorView({
       };
 
       controller.registerEditorBridge(bridgeId, bridge);
-
-      return () => {
-        contentSub.dispose();
-        selSub.dispose();
-        focusSub.dispose();
-      };
     });
 
     return () => {
       disposed = true;
+      if (decorationTimerRef.current !== null) {
+        clearTimeout(decorationTimerRef.current);
+        decorationTimerRef.current = null;
+      }
+      for (const d of disposables) d.dispose();
       controller.registerEditorBridge(bridgeId, null);
       if (editorRef.current) {
         editorRef.current.dispose();
@@ -440,9 +475,25 @@ export function MonacoEditorView({
       }
       decorationsRef.current = null;
     };
-    // Mount once per bridgeId / language
+    // Mount once per bridgeId
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bridgeId, controller, language]);
+  }, [bridgeId, controller]);
+
+  // Switch model language in-place without recreating editor
+  useEffect(() => {
+    const monaco = monacoRef.current;
+    const model = editorRef.current?.getModel();
+    if (!monaco || !model) return;
+    if (model.getLanguageId() !== language) {
+      monaco.editor.setModelLanguage(model, language);
+    }
+  }, [language]);
+
+  // Sync dynamic Monaco light/dark theme when TextEditor.Text.Style / Selection / Occurrence change
+  useEffect(() => {
+    if (!applyThemeRef.current) return;
+    applyThemeRef.current(getEditorThemePalette(controller.store));
+  }, [controller, styleVersion]);
 
   // Sync external value changes (e.g. Action edits, Undo/Redo, opening another Think)
   useEffect(() => {
@@ -473,6 +524,7 @@ export function MonacoEditorView({
     if (curStart !== caretPos || curEnd !== selectionEnd) {
       const startLC = offsetToLineColumn(text, caretPos);
       const endLC = offsetToLineColumn(text, selectionEnd);
+      lastReportedSelectionRef.current = { start: caretPos, end: selectionEnd };
       editor.setSelection(new monaco.Range(startLC.line, startLC.column, endLC.line, endLC.column));
     }
   }, [caretPos, selectionEnd]);
@@ -484,6 +536,7 @@ export function MonacoEditorView({
     editor.updateOptions({
       readOnly,
       fontSize,
+      lineHeight: Math.max(16, Math.round(fontSize * (20 / 13))),
       lineNumbers: lineNumbersVisible ? 'on' : 'off',
       wordWrap: wordWrapVisible ? 'on' : 'off',
       minimap: { enabled: minimapVisible },
@@ -556,4 +609,4 @@ export function MonacoEditorView({
       onDrop={handleDrop}
     />
   );
-}
+});
