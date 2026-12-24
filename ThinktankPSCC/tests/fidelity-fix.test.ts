@@ -309,11 +309,10 @@ describe('Fidelity & Responsiveness Fix (2026-12-24)', () => {
     expect(headerSlice).toContain('data-tip="ドラッグして移動"');
     expect(headerSlice).not.toContain('⋮⋮');
 
-    // Canonical icon-only action buttons with data-tip & aria-label
+    // Canonical icon-only action buttons for default memo Think (Texteditor + Markdown only; no mode-html on memo)
     for (const action of [
       'mode-texteditor',
       'mode-markdown',
-      'mode-html',
       'history-back',
       'history-forward',
       'history-menu',
@@ -323,9 +322,9 @@ describe('Fidelity & Responsiveness Fix (2026-12-24)', () => {
     ]) {
       expect(headerSlice).toContain(`data-pane-action="${action}"`);
     }
+    expect(headerSlice).not.toContain('data-pane-action="mode-html"');
     expect(headerSlice).toContain('data-tip="テキストエディタ"');
     expect(headerSlice).toContain('data-tip="Markdown"');
-    expect(headerSlice).toContain('data-tip="HTML表示"');
     expect(headerSlice).toContain('data-tip="ファイル履歴 (Shift+Alt+Backspace)"');
     expect(headerSlice).toContain('data-tip="保存 (Ctrl+S)"');
     expect(headerSlice).toContain('data-tip="ペインメニュー (Shift+F10)"');
@@ -335,7 +334,7 @@ describe('Fidelity & Responsiveness Fix (2026-12-24)', () => {
     expect(actionsSlice).not.toMatch(/>(編集|参照|HTML|履歴|保存)</);
     // Every button inside pscc-pane-actions renders an inline <svg icon
     const buttonMatches = actionsSlice.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? [];
-    expect(buttonMatches.length).toBeGreaterThanOrEqual(9);
+    expect(buttonMatches.length).toBeGreaterThanOrEqual(8);
     for (const btn of buttonMatches) {
       expect(btn).toContain('<svg ');
       expect(btn).toContain('data-tip="');

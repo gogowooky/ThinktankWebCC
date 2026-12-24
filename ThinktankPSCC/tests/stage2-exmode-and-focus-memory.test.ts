@@ -28,10 +28,13 @@ describe('Stage 2 Editor-centric KeyBindings, ExMode (ExApp / ExOpt), and FocusM
     expect(enterExApp.handled).toBe(true);
     expect(ctrl.getSnapshot().exMode).toBe('ExApp');
 
-    // D cycles panel right: Thinktank -> Working (restores FocusMemory = Pane3 / Html)
+    // D cycles panel right: Thinktank -> WorkingSetting -> Working (restores FocusMemory = Pane3 / Html)
+    ctrl.handleKeyInput({ key: 'd' });
+    expect(ctrl.getSnapshot().focus.panel).toBe('WorkingSetting');
+    expect(ctrl.getSnapshot().exMode).toBe('ExApp'); // remains in ExApp for chained navigation
     ctrl.handleKeyInput({ key: 'd' });
     expect(ctrl.getSnapshot().focus.panel).toBe('Working');
-    expect(ctrl.getSnapshot().exMode).toBe('ExApp'); // remains in ExApp for chained navigation
+    expect(ctrl.getSnapshot().exMode).toBe('ExApp');
 
     // Shift+P jumps to first pane (Pane1 / editor)
     ctrl.handleKeyInput({ key: 'P', shiftKey: true });
@@ -56,9 +59,11 @@ describe('Stage 2 Editor-centric KeyBindings, ExMode (ExApp / ExOpt), and FocusM
     ctrl.handleKeyInput({ key: 'Escape' });
     expect(ctrl.getSnapshot().exMode).toBe('None');
 
-    // Re-entering ExApp: holding Alt + pressing A executes [ExApp] A (panel left), and releasing Alt exits ExApp
+    // Re-entering ExApp: holding Alt + pressing A executes [ExApp] A (panel left: Working -> WorkingSetting -> Thinktank), and releasing Alt exits ExApp
     ctrl.handleKeyInput({ key: 'a', altKey: true });
     expect(ctrl.getSnapshot().exMode).toBe('ExApp');
+    ctrl.handleKeyInput({ key: 'a', altKey: true });
+    expect(ctrl.getSnapshot().focus.panel).toBe('WorkingSetting');
     ctrl.handleKeyInput({ key: 'a', altKey: true });
     expect(ctrl.getSnapshot().focus.panel).toBe('Thinktank');
     expect(ctrl.getSnapshot().exMode).toBe('ExApp');
@@ -160,30 +165,35 @@ describe('Stage 2 Editor-centric KeyBindings, ExMode (ExApp / ExOpt), and FocusM
       uiComponent: 'Html',
     });
 
-    // Leave Working -> Thinktank (via ExApp A)
+    // Leave Working -> WorkingSetting -> Thinktank (via ExApp A)
     ctrl.handleKeyInput({ key: 'a', altKey: true });
-    ctrl.handleKeyInput({ key: 'a' }); // Working -> Thinktank
-    expect(ctrl.getSnapshot().focus.panel).toBe('Thinktank');
+    ctrl.handleKeyInput({ key: 'a' }); // Working -> WorkingSetting
+    expect(ctrl.getSnapshot().focus.panel).toBe('WorkingSetting');
     expect(ctrl.store.get('Working.FocusMemory.PaneTitle')).toBe(pane3Id);
     expect(ctrl.store.get('Working.FocusMemory.UIComponent')).toBe('Html');
+    ctrl.handleKeyInput({ key: 'a' }); // WorkingSetting -> Thinktank
+    expect(ctrl.getSnapshot().focus.panel).toBe('Thinktank');
 
-    // Return to Working (via ExApp D) -> restores Pane3 + Html
-    ctrl.handleKeyInput({ key: 'd' });
+    // Return to Working (via ExApp D x2) -> restores Pane3 + Html
+    ctrl.handleKeyInput({ key: 'd' }); // Thinktank -> WorkingSetting
+    expect(ctrl.store.get('Thinktank.FocusMemory.SubPanel')).toBe('Filer');
+    ctrl.handleKeyInput({ key: 'd' }); // WorkingSetting -> Working
     expect(ctrl.getSnapshot().focus).toEqual({
       panel: 'Working',
       subPanel: pane3Id,
       uiComponent: 'Html',
     });
-    expect(ctrl.store.get('Thinktank.FocusMemory.SubPanel')).toBe('Filer');
 
     // Leave Working again -> close remembered Pane3 while focused in Thinktank -> return to Working
-    ctrl.handleKeyInput({ key: 'a' }); // back to Thinktank
+    ctrl.handleKeyInput({ key: 'a' }); // Working -> WorkingSetting
+    ctrl.handleKeyInput({ key: 'a' }); // WorkingSetting -> Thinktank
     expect(ctrl.getSnapshot().focus.panel).toBe('Thinktank');
     ctrl.closePaneById(pane3Id);
     expect(ctrl.getSnapshot().panes).toHaveLength(2);
 
     // Return to Working -> safely falls back to Pane1 with exact UIComponent = 'TextEditor'
-    ctrl.handleKeyInput({ key: 'd' });
+    ctrl.handleKeyInput({ key: 'd' }); // Thinktank -> WorkingSetting
+    ctrl.handleKeyInput({ key: 'd' }); // WorkingSetting -> Working
     expect(ctrl.getSnapshot().focus).toEqual({
       panel: 'Working',
       subPanel: pane1Id,

@@ -83,6 +83,7 @@ export const PANEL_UI_MODES: Readonly<Record<CollapsiblePanelId, readonly string
   Thinktank: ['Filter', 'Project', 'Aiview', 'Aichat', 'Settings'],
   Seeds: ['Filter', 'Project', 'Aiview', 'Aichat', 'Settings'],
   WorkingSetting: [
+    'Filter',
     'Panes',
     'Aiview',
     'Aichat',
@@ -361,6 +362,8 @@ export function panelModeToFocusTarget(
 
   if (panel === 'WorkingSetting') {
     switch (mode) {
+      case 'Filter':
+        return { subPanel: 'Filer', uiComponent: 'ThinkFiler' };
       case 'Panes':
         return { subPanel: 'PanesConfig', uiComponent: 'None' };
       case 'Aiview':

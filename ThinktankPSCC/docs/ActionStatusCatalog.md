@@ -163,7 +163,7 @@
 | `WorkingSettingPanel.Area.OpenWidth` | Working設定パネル幅モード | Working設定パネルOpen時の幅プリセット | enum | init \| user \| foredit | `init` | true | true | pc | 無 |
 | `WorkingSettingPanel.Area.UserWidth` | Working設定パネルユーザー幅 | Splitterドラッグで設定したWorking設定パネルの幅（px） | number | 120..1200 | `280` | true | true | pc | 無 |
 | `WorkingSettingPanel.Area.IsOpen` | Working設定パネル表示 | Working設定パネルを開いているかどうか | boolean | true \| false | `false` | true | true | pc | 有 (Alt+3 (toggle)) |
-| `WorkingSettingPanel.Mode.Name` | Working設定パネルモード | Working設定パネルの表示モード（カード・グラフは除外） | enum | Panes \| Texteditor \| Chatsetting \| Skillsetting \| Markdown \| Datagrid \| Html \| Aiview \| Aichat \| Chat \| Project | `Panes` | true | true | app | 無 |
+| `WorkingSettingPanel.Mode.Name` | Working設定パネルモード | Working設定パネルの表示モード（Think一覧含む、カード・グラフは除外） | enum | Filter \| Panes \| Texteditor \| Chatsetting \| Skillsetting \| Markdown \| Datagrid \| Html \| Aiview \| Aichat \| Chat \| Project | `Panes` | true | true | app | 無 |
 | `WorkingPanel.FocusedPane.Mode` | フォーカスペイン表示モード | フォーカス中ペインの表示モード（カード・グラフは除外、html含む） | enum | Working \| Texteditor \| Markdown \| Datagrid \| Html \| Chat | `Working` | true | false | app | 有 ([ExApp] M (cycle), [ExApp] Shift+M (cycle)) |
 | `WorkingPanel.FocusedPane.FileHistory` | フォーカスペイン履歴一覧 | フォーカス中ペインの読み込みファイル履歴（古い順・最大30件CSV） | string | - | `""` | false | false | app | 無 |
 | `WorkingPanel.FocusedPane.FileHistoryPos` | フォーカスペイン履歴位置 | フォーカス中ペインのファイル履歴現在位置（1始まり・0=なし。派生値だがstepで進めるためwritable、上限はFileHistoryMaxで頭打ち・循環しない） | number | 0..30 | `0` | true | false | app | 有 (Alt+Backspace (step)) |

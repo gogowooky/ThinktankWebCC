@@ -37,6 +37,7 @@ import {
   WorkingSkillSettings,
   WorkingTextEditorSettings,
 } from './WorkingSettingsView.tsx';
+import { WorkingThinkTabsView } from './WorkingThinkTabsView.tsx';
 
 const THINKTANK_TABS: readonly VerticalTabItem[] = [
   { mode: 'Filter', label: 'Think一覧', id: 'ThinktankThinkList', icon: <IconList /> },
@@ -54,8 +55,9 @@ const SEEDS_TABS: readonly VerticalTabItem[] = [
   { mode: 'Settings', label: '設定', id: 'SeedsSetting', icon: <IconSettings /> },
 ];
 
-/** WorkingSetting tabs (Card / Graph excluded per Q2 decision). */
+/** WorkingSetting tabs (Filter/Think一覧 placed above Panes/Pane設定; Card / Graph excluded per Q2 decision). */
 const WORKING_SETTING_TABS: readonly VerticalTabItem[] = [
+  { mode: 'Filter', label: 'Think一覧', id: 'WorkingThinkList', icon: <IconList /> },
   { mode: 'Panes', label: 'Pane設定', id: 'WorkingPanes', icon: <IconPanes /> },
   { mode: 'Aiview', label: 'AIView', id: 'WorkingAIView', icon: <IconAiView /> },
   { mode: 'Aichat', label: 'AIChat', id: 'WorkingAIChat', icon: <IconAiChat /> },
@@ -548,6 +550,14 @@ export function WorkingSettingPanelView({
           <div className="pscc-panel-titlebar">
             <span className="pscc-panel-title">Working&gt;{tabLabel}</span>
           </div>
+
+          {state.mode === 'Filter' && (
+            <WorkingThinkTabsView
+              snap={snap}
+              controller={controller}
+              onFocusArea={handleFocusArea}
+            />
+          )}
 
           {state.mode === 'Panes' && (
             <WorkingPaneSettings snap={snap} controller={controller} />

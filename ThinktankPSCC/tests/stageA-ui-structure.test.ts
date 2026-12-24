@@ -113,7 +113,7 @@ describe('Stage A UI Structure (4-panel layout, Think/Edit switch, FocusMemory &
     ctrl.dispose();
   });
 
-  it('redirects focus to Working when Thinktank list closes, preserves FocusMemory, updates empty-pane text, and allows returning when reopened', async () => {
+  it('preserves focus column & FocusMemory when Thinktank list closes, updates empty-pane text, and allows immediate reopen via [ExApp] Q', async () => {
     const host = createMemoryPsccHost({ initialFiles: {} });
     const ctrl = new PsccController(host, defaultBindingsText);
     await ctrl.initialize();
@@ -124,16 +124,27 @@ describe('Stage A UI Structure (4-panel layout, Think/Edit switch, FocusMemory &
     ctrl.handleKeyInput({ key: 'q', altKey: true });
 
     expect(ctrl.getSnapshot().isThinktankPanelOpen).toBe(false);
-    // Focus MUST NOT stay on closed Thinktank; it moves to Working and records Thinktank.FocusMemory
-    expect(ctrl.getSnapshot().focus.panel).toBe('Working');
+    // Canonical behavior: closing a panel keeps focus on that panel's column with subPanel='None'
+    // and preserves FocusMemory so [ExApp] Q can immediately reopen it.
+    expect(ctrl.getSnapshot().focus).toEqual({
+      panel: 'Thinktank',
+      subPanel: 'None',
+      uiComponent: 'None',
+    });
     expect(ctrl.store.get('Thinktank.FocusMemory.SubPanel')).toBe('Filer');
     expect(ctrl.store.get('Thinktank.FocusMemory.UIComponent')).toBe('ThinkFiler');
 
-    // Cycling panels while Thinktank is closed skips Thinktank (never lands on closed panel)
-    ctrl.handleKeyInput({ key: 'd', altKey: true }); // Working -> ToolBar
-    expect(ctrl.getSnapshot().focus.panel).toBe('ToolBar');
-    ctrl.handleKeyInput({ key: 'd', altKey: true }); // ToolBar -> Working (skips closed Thinktank)
+    // Cycling panels in Edit mode follows canonical order: Thinktank -> WorkingSetting -> Working -> Thinktank
+    ctrl.handleKeyInput({ key: 'd', altKey: true }); // Thinktank -> WorkingSetting
+    expect(ctrl.getSnapshot().focus.panel).toBe('WorkingSetting');
+    ctrl.handleKeyInput({ key: 'd', altKey: true }); // WorkingSetting -> Working
     expect(ctrl.getSnapshot().focus.panel).toBe('Working');
+    ctrl.handleKeyInput({ key: 'd', altKey: true }); // Working -> Thinktank (closed, subPanel='None')
+    expect(ctrl.getSnapshot().focus).toEqual({
+      panel: 'Thinktank',
+      subPanel: 'None',
+      uiComponent: 'None',
+    });
     ctrl.handleKeyUp({ key: 'Alt', altKey: false });
     expect(ctrl.getSnapshot().exMode).toBe('None');
 
@@ -141,7 +152,7 @@ describe('Stage A UI Structure (4-panel layout, Think/Edit switch, FocusMemory &
     const closedEmptyHtml = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
     expect(closedEmptyHtml).toContain('一覧パネルを開くか、新規Thinkで作成');
 
-    // Reopen Thinktank -> can return to Thinktank with FocusMemory restored
+    // Reopen Thinktank -> FocusMemory restored
     ctrl.togglePanelArea('Thinktank');
     expect(ctrl.getSnapshot().isThinktankPanelOpen).toBe(true);
     expect(ctrl.getSnapshot().focus).toEqual({
@@ -183,10 +194,14 @@ describe('Stage A UI Structure (4-panel layout, Think/Edit switch, FocusMemory &
     expect(ctrl.getSnapshot().panels.Seeds.openWidth).toBe('foredit');
     expect(ctrl.getSnapshot().panels.Thinktank.openWidth).toBe('user');
 
-    // position=user closes Seeds (and redirects focus to Working)
+    // position=user closes Seeds (keeps focus on Seeds column with subPanel='None' so toggle can reopen)
     ctrl.executeExpression('FocusedPanel.Area.Toggle position=user');
     expect(ctrl.getSnapshot().panels.Seeds.isOpen).toBe(false);
-    expect(ctrl.getSnapshot().focus.panel).toBe('Working');
+    expect(ctrl.getSnapshot().focus).toEqual({
+      panel: 'Seeds',
+      subPanel: 'None',
+      uiComponent: 'None',
+    });
 
     // StepOpen / StepClose adjust userWidth
     ctrl.focusPanelByName('Thinktank');
@@ -216,9 +231,11 @@ describe('Stage A UI Structure (4-panel layout, Think/Edit switch, FocusMemory &
     ctrl.handleKeyInput({ key: 'a', altKey: true, repeat: true });
     expect(ctrl.getSnapshot().focus.panel).toBe('Thinktank');
 
-    // Holding Alt and pressing D moves right: Thinktank -> Seeds -> Working -> Harvest
+    // Holding Alt and pressing D moves right: Thinktank -> Seeds -> WorkingSetting -> Working -> Harvest
     ctrl.handleKeyInput({ key: 'd', altKey: true });
     expect(ctrl.getSnapshot().focus.panel).toBe('Seeds');
+    ctrl.handleKeyInput({ key: 'd', altKey: true });
+    expect(ctrl.getSnapshot().focus.panel).toBe('WorkingSetting');
     ctrl.handleKeyInput({ key: 'd', altKey: true });
     expect(ctrl.getSnapshot().focus.panel).toBe('Working');
     ctrl.handleKeyInput({ key: 'd', altKey: true });

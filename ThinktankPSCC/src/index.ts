@@ -19,6 +19,7 @@ export * from './vault/fsVault.ts';
 export * from './app/hostAdapter.ts';
 export * from './app/keyMatcher.ts';
 export * from './app/paneLayout.ts';
+export * from './app/paneModes.ts';
 export * from './app/panelLayout.ts';
 export * from './app/htmlSanitizer.ts';
 export * from './app/markdownRenderer.ts';

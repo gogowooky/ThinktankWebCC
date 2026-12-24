@@ -1,6 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PaneDropPlacement, PaneGroupNode, PaneLayoutNode } from '../app/paneLayout.ts';
 import {
+  extractLinkTargetFromBody,
+  getPaneModeButtonMeta,
+  parseChatBody,
+  parseTableBody,
+  type PaneDisplayMode,
+} from '../app/paneModes.ts';
+import {
   DEFAULT_DESKTOP_VIEWPORT_WIDTH,
   resolveResponsivePanelLayout,
   type CollapsiblePanelId,
@@ -17,8 +24,10 @@ import {
   IconEllipsis,
   IconGlobe,
   IconHistory,
+  IconMessagesSquare,
   IconNotebookPen,
   IconSave,
+  IconTableSmall,
   PaneContentTypeIcon,
 } from './components/PanelChrome.tsx';
 import {
@@ -46,6 +55,21 @@ function computePaneDropZone(
   return 'swap';
 }
 
+function renderPaneModeIcon(mode: PaneDisplayMode): React.ReactNode {
+  switch (mode) {
+    case 'Texteditor':
+      return <IconNotebookPen size={12} />;
+    case 'Markdown':
+      return <IconBookOpenText size={12} />;
+    case 'Html':
+      return <IconGlobe size={12} />;
+    case 'Datagrid':
+      return <IconTableSmall size={12} />;
+    case 'Chat':
+      return <IconMessagesSquare size={12} />;
+  }
+}
+
 interface PaneCardProps {
   pane: PsccPaneInfo;
   snap: PsccSnapshot;
@@ -66,10 +90,12 @@ const PaneCard = React.memo(function PaneCard({
   );
   const isFocused = snap.focus.panel === 'Working' && snap.focus.subPanel === pane.id;
   const fontSize = Math.round((13 * snap.zoom) / 100);
+  const isLinksHtmlView = pane.displayMode === 'Html' && pane.doc?.category === 'links';
+  const isEditorReadOnly = snap.isRemoteCopy || pane.doc?.category === 'aiview';
 
   // Detect mouse clicks inside sandboxed HTML iframe via window blur + document.activeElement
   useEffect(() => {
-    if (pane.kind !== 'html') return;
+    if (pane.displayMode !== 'Html' || isLinksHtmlView) return;
     const onWindowBlur = () => {
       if (iframeRef.current && document.activeElement === iframeRef.current) {
         controller.focusPaneById(pane.id, { syncDomFocus: false });
@@ -77,7 +103,7 @@ const PaneCard = React.memo(function PaneCard({
     };
     window.addEventListener('blur', onWindowBlur);
     return () => window.removeEventListener('blur', onWindowBlur);
-  }, [pane.kind, pane.id, controller]);
+  }, [pane.displayMode, isLinksHtmlView, pane.id, controller]);
 
   const showMenu = snap.paneMenuOpenForId === pane.id;
   const showHistory = snap.historyMenuOpenForId === pane.id;
@@ -89,7 +115,7 @@ const PaneCard = React.memo(function PaneCard({
     pane.doc!.thinkid !== seedsProjectId &&
     !snap.seedsIncludedIds.includes(pane.doc!.thinkid);
 
-  const switchMode = (mode: 'Texteditor' | 'Markdown' | 'Html') => {
+  const switchMode = (mode: PaneDisplayMode) => {
     controller.focusPaneById(pane.id, { syncDomFocus: false });
     controller.executeExpression(`set WorkingPanel.FocusedPane.Mode ${mode}`);
   };
@@ -131,7 +157,7 @@ const PaneCard = React.memo(function PaneCard({
     if (thinkId) {
       e.preventDefault();
       e.stopPropagation();
-      if (e.altKey && pane.kind === 'editor') {
+      if (e.altKey && pane.displayMode === 'Texteditor') {
         controller.dropThinkOnPane(thinkId, pane.id, { mode: 'insert' });
       } else {
         const placement = zone === 'swap' ? 'replace' : zone;
@@ -147,9 +173,28 @@ const PaneCard = React.memo(function PaneCard({
       : pane.title;
 
   const contentType = pane.doc?.category ?? (pane.kind === 'html' ? 'html' : 'memo');
-  const textEditorTip = contentType === 'html' ? 'HTMLソース編集' : 'テキストエディタ';
-  const htmlViewTip = contentType === 'links' ? 'リンク先表示' : 'HTML表示';
   const closeTip = snap.panes.length <= 1 ? '最後の1枚は閉じられません' : '閉じる';
+
+  const tableDisplayMode = String(snap.statusSnapshot['Table.CellContent.Display'] ?? 'Line');
+  const tableAlign = String(snap.statusSnapshot['Table.CellContent.Position'] ?? 'Left').toLowerCase() as
+    | 'left'
+    | 'center'
+    | 'right';
+
+  const parsedTable = useMemo(
+    () => (pane.displayMode === 'Datagrid' && pane.doc ? parseTableBody(pane.doc.body) : null),
+    [pane.displayMode, pane.doc],
+  );
+
+  const parsedChat = useMemo(
+    () => (pane.displayMode === 'Chat' && pane.doc ? parseChatBody(pane.doc.body) : null),
+    [pane.displayMode, pane.doc],
+  );
+
+  const linkTarget = useMemo(
+    () => (isLinksHtmlView && pane.doc ? extractLinkTargetFromBody(pane.doc.body) : null),
+    [isLinksHtmlView, pane.doc],
+  );
 
   return (
     <div
@@ -159,6 +204,7 @@ const PaneCard = React.memo(function PaneCard({
       data-key-subpanel={pane.id}
       data-pane-id={pane.id}
       data-pane-kind={pane.kind}
+      data-pane-mode={pane.displayMode}
       onMouseDown={() => controller.focusPaneById(pane.id, { syncDomFocus: false })}
       onDragOver={(e) => handlePaneDragOver(e, false)}
       onDragLeave={handlePaneDragLeave}
@@ -214,45 +260,29 @@ const PaneCard = React.memo(function PaneCard({
           )}
           <span className="pscc-pane-title-text">
             {displayTitle || '（無題）'}
-            {pane.kind === 'editor' && snap.isRemoteCopy ? ' [閲覧専用]' : ''}
+            {pane.displayMode === 'Texteditor' && isEditorReadOnly ? ' [閲覧専用]' : ''}
           </span>
         </span>
 
         <div className="pscc-pane-actions" onMouseDown={(e) => e.stopPropagation()}>
           <div className="pscc-pane-media">
-            <button
-              type="button"
-              className={`pscc-pane-btn${pane.kind === 'editor' ? ' active' : ''}`}
-              data-pane-action="mode-texteditor"
-              data-tip={textEditorTip}
-              data-tip-side="left"
-              aria-label={textEditorTip}
-              onClick={() => switchMode('Texteditor')}
-            >
-              <IconNotebookPen size={12} />
-            </button>
-            <button
-              type="button"
-              className={`pscc-pane-btn${pane.kind === 'reference' ? ' active' : ''}`}
-              data-pane-action="mode-markdown"
-              data-tip="Markdown"
-              data-tip-side="left"
-              aria-label="Markdown"
-              onClick={() => switchMode('Markdown')}
-            >
-              <IconBookOpenText size={12} />
-            </button>
-            <button
-              type="button"
-              className={`pscc-pane-btn${pane.kind === 'html' ? ' active' : ''}`}
-              data-pane-action="mode-html"
-              data-tip={htmlViewTip}
-              data-tip-side="left"
-              aria-label={htmlViewTip}
-              onClick={() => switchMode('Html')}
-            >
-              <IconGlobe size={12} />
-            </button>
+            {pane.allowedModes.map((mode) => {
+              const meta = getPaneModeButtonMeta(mode, contentType);
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  className={`pscc-pane-btn${pane.displayMode === mode ? ' active' : ''}`}
+                  data-pane-action={meta.actionId}
+                  data-tip={meta.tip}
+                  data-tip-side="left"
+                  aria-label={meta.title}
+                  onClick={() => switchMode(mode)}
+                >
+                  {renderPaneModeIcon(mode)}
+                </button>
+              );
+            })}
           </div>
 
           {pane.kind !== 'html' && (
@@ -305,12 +335,12 @@ const PaneCard = React.memo(function PaneCard({
             </>
           )}
 
-          {pane.kind === 'editor' && (
+          {pane.displayMode === 'Texteditor' && (
             <button
               type="button"
               className={`pscc-pane-btn${pane.doc?.dirty ? ' save-dirty' : ''}`}
               data-pane-action="save"
-              disabled={!pane.doc || snap.isRemoteCopy}
+              disabled={!pane.doc || isEditorReadOnly}
               data-tip="保存 (Ctrl+S)"
               data-tip-side="bottom-end"
               aria-label="保存"
@@ -457,22 +487,22 @@ const PaneCard = React.memo(function PaneCard({
         )}
       </div>
 
-      {/* ── Editor Pane (Monaco Editor) ── */}
-      {pane.kind === 'editor' && (
+      {/* ── Texteditor Mode (Monaco Editor) ── */}
+      {pane.displayMode === 'Texteditor' && (
         pane.doc ? (
           <>
             <div className="pscc-editor-meta">
               <input
                 className="pscc-input title"
                 value={pane.doc.title}
-                disabled={snap.isRemoteCopy}
+                disabled={isEditorReadOnly}
                 placeholder="タイトル"
                 onChange={(e) => controller.editPaneThink(pane.id, { title: e.target.value })}
               />
               <input
                 className="pscc-input keywords"
                 value={pane.doc.keywords}
-                disabled={snap.isRemoteCopy}
+                disabled={isEditorReadOnly}
                 placeholder="キーワード (CSV)"
                 onChange={(e) => controller.editPaneThink(pane.id, { keywords: e.target.value })}
               />
@@ -488,7 +518,7 @@ const PaneCard = React.memo(function PaneCard({
                 controller={controller}
                 value={pane.doc.body}
                 language={pane.doc.category === 'html' ? 'html' : 'markdown'}
-                readOnly={snap.isRemoteCopy}
+                readOnly={isEditorReadOnly}
                 fontSize={fontSize}
                 lineNumbersVisible={snap.lineNumbersVisible}
                 wordWrapVisible={snap.wordWrapVisible}
@@ -547,8 +577,8 @@ const PaneCard = React.memo(function PaneCard({
         )
       )}
 
-      {/* ── Reference Pane (Read-Only Marked + Collapsible Headings) ── */}
-      {pane.kind === 'reference' && (
+      {/* ── Markdown Mode (Read-Only Marked + Collapsible Headings) ── */}
+      {pane.displayMode === 'Markdown' && (
         pane.doc ? (
           <MarkdownViewer
             text={pane.doc.body}
@@ -586,70 +616,178 @@ const PaneCard = React.memo(function PaneCard({
         )
       )}
 
-      {/* ── HTML Pane (Offline Sandbox, Scripts Disabled) ── */}
-      {pane.kind === 'html' && (
-        <div className="pscc-html-pane" tabIndex={-1}>
-          <div className="pscc-html-toolbar" onMouseDown={(e) => e.stopPropagation()}>
-            <select
-              className="pscc-select"
-              data-focus-primary="true"
-              value={pane.htmlSource === 'file' ? `file:${pane.htmlPath ?? ''}` : `think:${pane.doc?.thinkid ?? ''}`}
-              onChange={(e) => {
-                const v = e.target.value;
-                if (v.startsWith('file:')) {
-                  const rel = v.slice(5);
-                  if (rel) void controller.loadHtmlFileIntoPane(pane.id, rel);
-                } else if (v.startsWith('think:')) {
-                  const tid = v.slice(6);
-                  if (tid) void controller.loadThinkHtmlIntoPane(pane.id, tid);
-                }
-              }}
-            >
-              <optgroup label="Vault内 HTMLファイル">
-                {snap.htmlFiles.length === 0 ? (
-                  <option value="file:" disabled>
-                    (Vault内に .html がありません)
-                  </option>
+      {/* ── DataGrid Mode (`table` Think) ── */}
+      {pane.displayMode === 'Datagrid' && (
+        <div
+          className={`pscc-datagrid-pane${tableDisplayMode === 'FitToColumn' ? ' wrap-cells' : ''}`}
+          data-pane-view="datagrid"
+          tabIndex={-1}
+          data-focus-primary="true"
+          style={{ fontSize }}
+        >
+          {parsedTable && parsedTable.columns.length > 0 ? (
+            <table className="pscc-datagrid-table" style={{ textAlign: tableAlign }}>
+              <thead>
+                <tr>
+                  <th className="pscc-datagrid-rownum">#</th>
+                  {parsedTable.columns.map((col, ci) => (
+                    <th key={`${col}-${ci}`}>{col}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {parsedTable.rows.length === 0 ? (
+                  <tr>
+                    <td colSpan={parsedTable.columns.length + 1} className="pscc-datagrid-empty">
+                      行データがありません（Texteditor モードでCSV行を追加できます）
+                    </td>
+                  </tr>
                 ) : (
-                  snap.htmlFiles.map((f) => (
-                    <option key={f.path} value={`file:${f.path}`}>
-                      {f.path}
-                    </option>
+                  parsedTable.rows.map((row, ri) => (
+                    <tr key={ri}>
+                      <td className="pscc-datagrid-rownum">{ri + 1}</td>
+                      {parsedTable.columns.map((_, ci) => (
+                        <td key={ci}>{row[ci] ?? ''}</td>
+                      ))}
+                    </tr>
                   ))
                 )}
-              </optgroup>
-              <optgroup label="Think本文内 HTMLブロック">
-                {snap.thinks.map((t) => (
-                  <option key={t.thinkid} value={`think:${t.thinkid}`}>
-                    {t.title} ({t.thinkid})
-                  </option>
-                ))}
-              </optgroup>
-            </select>
-
-            <span className="pscc-html-security" title="sandbox属性＋厳格CSPでスクリプト無効・外部通信ゼロ">
-              スクリプト無効 · 外部接続遮断
-            </span>
-            {pane.htmlPrepared && pane.htmlPrepared.blockedExternalRefs.length > 0 && (
-              <span
-                className="pscc-badge stub"
-                title={pane.htmlPrepared.blockedExternalRefs.join('\n')}
-              >
-                外部参照 {pane.htmlPrepared.blockedExternalRefs.length}件遮断
-              </span>
-            )}
-          </div>
-
-          <iframe
-            ref={iframeRef}
-            className="pscc-html-frame"
-            style={isDraggingSplitter ? { pointerEvents: 'none' } : undefined}
-            title={`HTML Pane ${pane.id}`}
-            sandbox=""
-            referrerPolicy="no-referrer"
-            srcDoc={pane.htmlPrepared?.safeHtml ?? ''}
-          />
+              </tbody>
+            </table>
+          ) : (
+            <div className="pscc-empty pscc-empty-pane">
+              <p>テーブルデータがありません（先頭行に &gt; 列1, 列2 の形式でヘッダを記述できます）</p>
+            </div>
+          )}
         </div>
+      )}
+
+      {/* ── Chat Mode (`chat` Think) ── */}
+      {pane.displayMode === 'Chat' && (
+        <div
+          className="pscc-chat-pane"
+          data-pane-view="chat"
+          tabIndex={-1}
+          data-focus-primary="true"
+          style={{ fontSize }}
+        >
+          {parsedChat && parsedChat.length > 0 ? (
+            <div className="pscc-chat-messages">
+              {parsedChat.map((msg) => (
+                <div key={msg.id} className={`pscc-chat-msg ${msg.role}`}>
+                  <div className="pscc-chat-msg-role">
+                    {msg.role === 'user' ? 'User' : 'Assistant'}
+                  </div>
+                  <div className="pscc-chat-msg-body">{msg.content}</div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="pscc-empty pscc-empty-pane">
+              <p>チャット履歴がありません（`## 質問` 形式で記述すると会話表示になります）</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Html / LinkTarget Mode (`html` / `links` Think or Vault HTML file) ── */}
+      {pane.displayMode === 'Html' && (
+        isLinksHtmlView ? (
+          <div
+            className="pscc-link-target-pane"
+            data-pane-view="link-target"
+            tabIndex={-1}
+            data-focus-primary="true"
+          >
+            <div className="pscc-link-target-card">
+              <div className="pscc-link-target-label">リンク先</div>
+              {linkTarget ? (
+                <>
+                  <code className="pscc-link-target-url">{linkTarget}</code>
+                  <div className="pscc-link-target-actions">
+                    <button
+                      type="button"
+                      className="pscc-btn primary"
+                      onClick={() => void controller.openExternalLink(linkTarget)}
+                    >
+                      外部ブラウザで開く
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <p className="pscc-link-target-empty">
+                  本文の <code># Link</code> セクションまたは URL が見つかりません。
+                </p>
+              )}
+              <p className="pscc-link-target-note">
+                ThinktankPSCC ではオフライン保護のため外部ページの直接埋め込みは行わず、外部ブラウザで安全に開きます。
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="pscc-html-pane" tabIndex={-1}>
+            <div className="pscc-html-toolbar" onMouseDown={(e) => e.stopPropagation()}>
+              <select
+                className="pscc-select"
+                data-focus-primary="true"
+                value={pane.htmlSource === 'file' ? `file:${pane.htmlPath ?? ''}` : `think:${pane.doc?.thinkid ?? ''}`}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v.startsWith('file:')) {
+                    const rel = v.slice(5);
+                    if (rel) void controller.loadHtmlFileIntoPane(pane.id, rel);
+                  } else if (v.startsWith('think:')) {
+                    const tid = v.slice(6);
+                    if (tid) void controller.loadThinkHtmlIntoPane(pane.id, tid);
+                  }
+                }}
+              >
+                <optgroup label="Vault内 HTMLファイル">
+                  {snap.htmlFiles.length === 0 ? (
+                    <option value="file:" disabled>
+                      (Vault内に .html がありません)
+                    </option>
+                  ) : (
+                    snap.htmlFiles.map((f) => (
+                      <option key={f.path} value={`file:${f.path}`}>
+                        {f.path}
+                      </option>
+                    ))
+                  )}
+                </optgroup>
+                <optgroup label="Think本文内 HTMLブロック">
+                  {snap.thinks.map((t) => (
+                    <option key={t.thinkid} value={`think:${t.thinkid}`}>
+                      {t.title} ({t.thinkid})
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+
+              <span className="pscc-html-security" title="sandbox属性＋厳格CSPでスクリプト無効・外部通信ゼロ">
+                スクリプト無効 · 外部接続遮断
+              </span>
+              {pane.htmlPrepared && pane.htmlPrepared.blockedExternalRefs.length > 0 && (
+                <span
+                  className="pscc-badge stub"
+                  title={pane.htmlPrepared.blockedExternalRefs.join('\n')}
+                >
+                  外部参照 {pane.htmlPrepared.blockedExternalRefs.length}件遮断
+                </span>
+              )}
+            </div>
+
+            <iframe
+              ref={iframeRef}
+              className="pscc-html-frame"
+              style={isDraggingSplitter ? { pointerEvents: 'none' } : undefined}
+              title={`HTML Pane ${pane.id}`}
+              sandbox=""
+              referrerPolicy="no-referrer"
+              srcDoc={pane.htmlPrepared?.safeHtml ?? ''}
+            />
+          </div>
+        )
       )}
     </div>
   );
@@ -831,6 +969,15 @@ export function App({
 
     const { panel, subPanel } = snap.focus;
     if (panel === 'Working') {
+      if (
+        snap.activeSubComponentIndex === 0 &&
+        snap.focusedPane?.id === subPanel &&
+        snap.focusedPane.displayMode === 'Texteditor' &&
+        snap.focusedPane.doc &&
+        controller.focusEditorBridge(subPanel)
+      ) {
+        return;
+      }
       const paneEl =
         root.querySelector<HTMLElement>(`[data-key-panel="Working"][data-pane-id="${subPanel}"]`) ??
         root.querySelector<HTMLElement>('[data-key-panel="Working"]');
@@ -842,7 +989,14 @@ export function App({
       const areaEl = root.querySelector<HTMLElement>(
         `[data-key-panel="${panel}"] .pscc-panel-area:not(.closed)`,
       );
-      focusElementInContainer(areaEl, snap.activeSubComponentIndex);
+      if (areaEl) {
+        focusElementInContainer(areaEl, snap.activeSubComponentIndex);
+      } else {
+        const toggleBtn = root.querySelector<HTMLElement>(
+          `[data-key-panel="${panel}"] .pscc-vtab-toggle`,
+        );
+        toggleBtn?.focus({ preventScroll: true });
+      }
       return;
     }
 
@@ -856,18 +1010,28 @@ export function App({
   // Global keyboard handler routed through PSCC KeyBindings + OperationDispatcher + modifier-held ExMode
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      // Never intercept active IME composition (Japanese input)
-      if (e.isComposing || e.keyCode === 229) return;
+      const target = e.target as HTMLElement | null;
+      const exMode = controller.store.getString('Application.Status.ExMode');
+
+      // Never intercept active IME composition for plain typing,
+      // but DO allow modifier-held shortcuts (e.g., Alt+A on Windows Japanese IME fires keyCode=229 / key='Process')
+      // and active ExMode chords to be resolved via `e.code`.
+      if (
+        exMode === 'None' &&
+        !e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        (e.isComposing || e.keyCode === 229)
+      ) {
+        return;
+      }
 
       // Ctrl+S saves focused editor Think directly
-      if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
+      if (e.ctrlKey && !e.altKey && !e.shiftKey && (e.key.toLowerCase() === 's' || e.code === 'KeyS')) {
         e.preventDefault();
         void controller.saveCurrentThink();
         return;
       }
-
-      const target = e.target as HTMLElement | null;
-      const exMode = controller.store.getString('Application.Status.ExMode');
 
       // Allow Monaco's built-in Find/Replace widget to handle typing and Escape when outside ExMode
       if (target?.closest('.find-widget') && exMode === 'None' && !(e.ctrlKey && e.shiftKey && ['f', 'h'].includes(e.key.toLowerCase()))) {
@@ -888,6 +1052,7 @@ export function App({
 
       const result = controller.handleKeyInput({
         key: e.key,
+        code: e.code,
         ctrlKey: e.ctrlKey,
         altKey: e.altKey,
         shiftKey: e.shiftKey,
@@ -902,13 +1067,18 @@ export function App({
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
-      controller.handleKeyUp({
+      const clearedExMode = controller.handleKeyUp({
         key: e.key,
+        code: e.code,
         ctrlKey: e.ctrlKey,
         altKey: e.altKey,
         shiftKey: e.shiftKey,
         metaKey: e.metaKey,
       });
+      if (clearedExMode) {
+        // Prevent Alt keyup from focusing the Windows/WebView2 menu bar after exiting ExMode
+        e.preventDefault();
+      }
     };
 
     const onWindowBlur = () => {

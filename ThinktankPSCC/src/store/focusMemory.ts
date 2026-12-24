@@ -57,6 +57,8 @@ export interface FocusEnvironment {
   getSubPanelsForPanel?: (panel: string) => readonly string[];
   /** Optional default (subPanel, uiComponent) for a panel that has not been visited yet. */
   getDefaultTargetForPanel?: (panel: string) => { subPanel: string; uiComponent: string } | null;
+  /** Optional check for whether a collapsible panel's area is currently open. */
+  isPanelOpen?: (panel: string) => boolean;
 }
 
 function isMemoryPanel(panel: string): panel is FocusMemoryPanel {
@@ -99,6 +101,8 @@ export class FocusMemoryManager {
 
   private recordDeparture(panel: string, subPanel: string, uiComponent: string): void {
     if (!isMemoryPanel(panel)) return;
+    // Do not overwrite remembered subPanel/uiComponent when departing a closed panel (None/None).
+    if (subPanel === 'None' && uiComponent === 'None') return;
     const keys = FOCUS_MEMORY_MAP[panel];
     this.store.setInternal(keys.subKey, subPanel);
     this.store.setInternal(keys.uiKey, uiComponent);
@@ -108,6 +112,9 @@ export class FocusMemoryManager {
     if (!isMemoryPanel(panel)) {
       const subPanels = this.env.getSubPanelsForPanel?.(panel) ?? [];
       return { subPanel: subPanels[0] ?? 'None', uiComponent: 'None' };
+    }
+    if (panel !== 'Working' && panel !== 'ToolBar' && this.env.isPanelOpen && !this.env.isPanelOpen(panel)) {
+      return { subPanel: 'None', uiComponent: 'None' };
     }
     const remembered = this.getRemembered(panel);
 

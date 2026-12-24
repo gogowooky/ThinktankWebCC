@@ -1021,9 +1021,9 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
   defineStatus({
     id: 'WorkingSettingPanel.Mode.Name',
     title: 'Working設定パネルモード',
-    description: 'Working設定パネルの表示モード（カード・グラフは除外）',
+    description: 'Working設定パネルの表示モード（Think一覧含む、カード・グラフは除外）',
     type: 'enum',
-    candidates: ['Panes', 'Texteditor', 'Chatsetting', 'Skillsetting', 'Markdown', 'Datagrid', 'Html', 'Aiview', 'Aichat', 'Chat', 'Project'],
+    candidates: ['Filter', 'Panes', 'Texteditor', 'Chatsetting', 'Skillsetting', 'Markdown', 'Datagrid', 'Html', 'Aiview', 'Aichat', 'Chat', 'Project'],
     default: 'Panes',
     writable: true,
     persist: true,
