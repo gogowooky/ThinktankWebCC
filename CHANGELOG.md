@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.71 fix(pscc): [ExApp]正本準拠化・Working>Think一覧縦タブ化・種別別表示モード・大規模Vault高速化
+
+- 日付: 2026-12-25
+
+- `[ExApp]` 正本準拠修正: Windows日本語IME（`Process`/229）やmacOS Option文字を `e.code` で解決し、`Alt+A` 起動・`Alt` 離上メニュー抑止・閉パネル含むパネル巡回・`[ExApp] Q` 開閉フォーカス維持・Working内 `[ExApp] W/S` 切替・セクション0件時の `N/P` フォールスルー・DOMフォーカス同期を復旧。
+- `Working>Think一覧` 縦並びタブ化: Working上部の横並びタブを置かず、`Working>Pane設定` の上に `Working>Think一覧`（`Filter`）を追加し、縦並びタブで切替・未保存 `●` 表示・`×` 閉じ確認・D&D・キーボード操作に対応。
+- 種別ごとの表示モード出し分け: `memo` / `aiview`（閲覧専用） / `skill` / `html` / `links`（リンク先表示） / `project` / `table`（DataGrid） / `chat` ごとに元アプリ準拠のモード切替とビュー表示を実装（`Card` / `Graph` 除外は維持）。
+- 6,000件規模 Vault 向け高速化: PowerShell ホストのバックグラウンド Runspace 非同期化＋`EnumerateFiles`＋ローカルメタデータキャッシュ＋バッチ `readThinks`＋HTML走査からの `thinks/` 除外、および Controller/UI の即時一覧表示・高速ソート・キャッシュ分離・初回仮想スクロール常時有効化を実装。
+
 ### v2.7.70 fix(pscc): 元UI(TTWebCC261207NoHarness)忠実化・ボタン接続・動作高速化
 
 - 日付: 2026-12-24
