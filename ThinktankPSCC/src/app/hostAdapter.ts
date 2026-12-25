@@ -47,6 +47,37 @@ export interface PsccHtmlRaw {
   readonly mtimeMs: number;
 }
 
+export interface PsccCliStatusItem {
+  readonly id: string;
+  readonly installed: boolean;
+  readonly runnable: boolean;
+}
+
+export interface PsccCliLoginResult {
+  readonly id: string;
+  readonly login: 'logged-in' | 'logged-out' | 'unknown';
+}
+
+export interface PsccCliRunResult {
+  readonly jobId: number;
+}
+
+export type PsccCliEvent =
+  | {
+      readonly event: 'cliOutput';
+      readonly jobId: number;
+      readonly stream: 'stdout' | 'stderr';
+      readonly text: string;
+    }
+  | {
+      readonly event: 'cliDone';
+      readonly jobId: number;
+      readonly exitCode: number | null;
+      readonly timedOut: boolean;
+      readonly canceled: boolean;
+      readonly error: string | null;
+    };
+
 export interface PsccHost {
   readonly kind: 'webview2' | 'memory';
   hello(): Promise<PsccHostHello>;
@@ -65,6 +96,11 @@ export interface PsccHost {
   loadPersistedStatus(scope: StatusScope): Promise<string | null>;
   savePersistedStatus(scope: StatusScope, text: string): Promise<void>;
   openExternal(target: string): Promise<void>;
+  getCliStatus?(): Promise<PsccCliStatusItem[]>;
+  cliLoginCheck?(cliId: string, force?: boolean): Promise<PsccCliLoginResult>;
+  cliRun?(cliId: string, prompt: string): Promise<PsccCliRunResult>;
+  cliCancel?(jobId: number): Promise<boolean>;
+  onCliEvent?(handler: (event: PsccCliEvent) => void): () => void;
   closeWindow(): Promise<void>;
   onBeforeClose(handler: () => void): () => void;
 }
@@ -98,10 +134,17 @@ export function getWebViewBridge(): WebViewBridge | null {
   return window.chrome?.webview ?? null;
 }
 
+function isCliEvent(data: unknown): data is PsccCliEvent {
+  if (typeof data !== 'object' || data === null) return false;
+  const ev = (data as { event?: unknown; jobId?: unknown }).event;
+  return (ev === 'cliOutput' || ev === 'cliDone') && typeof (data as { jobId?: unknown }).jobId === 'number';
+}
+
 export function createWebView2PsccHost(bridge: WebViewBridge): PsccHost {
   let nextId = 1;
   const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
   const beforeCloseHandlers: (() => void)[] = [];
+  const cliEventHandlers: ((event: PsccCliEvent) => void)[] = [];
 
   bridge.addEventListener('message', (event) => {
     const data = event.data;
@@ -113,6 +156,8 @@ export function createWebView2PsccHost(bridge: WebViewBridge): PsccHost {
       pending.delete(reply.id);
       if (reply.ok) waiter.resolve(reply.result ?? null);
       else waiter.reject(new Error(reply.error ?? 'Host error'));
+    } else if (isCliEvent(data)) {
+      for (const h of [...cliEventHandlers]) h(data);
     } else if ((data as HostEvent).event === 'beforeClose') {
       for (const h of [...beforeCloseHandlers]) h();
     }
@@ -157,6 +202,22 @@ export function createWebView2PsccHost(bridge: WebViewBridge): PsccHost {
     loadPersistedStatus: (scope) => call<string | null>('loadPersistedStatus', { scope }),
     savePersistedStatus: (scope, text) => call<void>('savePersistedStatus', { scope, text }),
     openExternal: (target) => call<void>('openExternal', { target }),
+    getCliStatus: async () => {
+      const res = await call<PsccCliStatusItem[] | PsccCliStatusItem | null>('cliStatus');
+      if (Array.isArray(res)) return res;
+      return res ? [res] : [];
+    },
+    cliLoginCheck: (cliId, force = false) =>
+      call<PsccCliLoginResult>('cliLoginCheck', { id: cliId, force }),
+    cliRun: (cliId, prompt) => call<PsccCliRunResult>('cliRun', { id: cliId, prompt }),
+    cliCancel: (jobId) => call<boolean>('cliCancel', { jobId }),
+    onCliEvent: (handler) => {
+      cliEventHandlers.push(handler);
+      return () => {
+        const i = cliEventHandlers.indexOf(handler);
+        if (i >= 0) cliEventHandlers.splice(i, 1);
+      };
+    },
     closeWindow: () => call<void>('closeWindow'),
     onBeforeClose: (handler) => {
       beforeCloseHandlers.push(handler);
@@ -170,6 +231,17 @@ export function createWebView2PsccHost(bridge: WebViewBridge): PsccHost {
 
 // ── In-Memory / Browser LocalStorage Host (for browser dev & automated tests) ──
 
+export interface MemoryCliMockOptions {
+  readonly statuses?: readonly PsccCliStatusItem[];
+  readonly logins?: Readonly<Record<string, 'logged-in' | 'logged-out' | 'unknown'>>;
+  readonly runHandler?: (
+    cliId: string,
+    prompt: string,
+    emit: (ev: PsccCliEvent) => void,
+    jobId: number,
+  ) => (() => void) | void;
+}
+
 export interface MemoryHostOptions {
   readonly vaultRoot?: string;
   readonly isReadOnly?: boolean;
@@ -177,6 +249,7 @@ export interface MemoryHostOptions {
   readonly initialHtmlFiles?: Readonly<Record<string, string>>;
   readonly useLocalStorage?: boolean;
   readonly storagePrefix?: string;
+  readonly cliMock?: MemoryCliMockOptions;
 }
 
 export interface MemoryPsccHost extends PsccHost {
@@ -185,6 +258,7 @@ export interface MemoryPsccHost extends PsccHost {
   readonly trash: Map<string, string>;
   readonly persistedBuckets: Map<string, string>;
   readonly openedExternals: string[];
+  readonly cliRuns: { cliId: string; prompt: string; jobId: number }[];
   triggerBeforeClose(): void;
 }
 
@@ -285,6 +359,33 @@ export function createMemoryPsccHost(options: MemoryHostOptions = {}): MemoryPsc
     htmlFiles.set(clean, { html, mtimeMs: seedMtime++ });
   }
 
+  const cliEventHandlers: ((event: PsccCliEvent) => void)[] = [];
+  const cliRuns: { cliId: string; prompt: string; jobId: number }[] = [];
+  const activeCliCancelers = new Map<number, () => void>();
+  let nextCliJobId = 1;
+
+  const emitCliEvent = (ev: PsccCliEvent) => {
+    if (ev.event === 'cliDone') {
+      activeCliCancelers.delete(ev.jobId);
+    }
+    for (const h of [...cliEventHandlers]) h(ev);
+  };
+
+  const defaultCliStatuses: readonly PsccCliStatusItem[] = options.cliMock?.statuses ?? [
+    { id: 'claude', installed: true, runnable: true },
+    { id: 'codex', installed: true, runnable: true },
+    { id: 'antigravity', installed: true, runnable: true },
+    { id: 'geminiNotebook', installed: false, runnable: false },
+  ];
+
+  const defaultCliLogins: Readonly<Record<string, 'logged-in' | 'logged-out' | 'unknown'>> =
+    options.cliMock?.logins ?? {
+      claude: 'logged-in',
+      codex: 'logged-in',
+      antigravity: 'logged-in',
+      geminiNotebook: 'unknown',
+    };
+
   let currentVault: PsccVaultInfo | null = null;
   const defaultRoot = options.vaultRoot ?? '/memory-vault';
 
@@ -300,6 +401,7 @@ export function createMemoryPsccHost(options: MemoryHostOptions = {}): MemoryPsc
     trash,
     persistedBuckets,
     openedExternals,
+    cliRuns,
     triggerBeforeClose() {
       for (const h of [...beforeCloseHandlers]) h();
     },
@@ -442,6 +544,126 @@ export function createMemoryPsccHost(options: MemoryHostOptions = {}): MemoryPsc
       if (typeof window !== 'undefined' && /^https?:\/\//i.test(cleaned)) {
         window.open(cleaned, '_blank', 'noopener,noreferrer');
       }
+    },
+    async getCliStatus() {
+      return defaultCliStatuses.map((s) => ({ ...s }));
+    },
+    async cliLoginCheck(cliId: string) {
+      return { id: cliId, login: defaultCliLogins[cliId] ?? 'unknown' };
+    },
+    async cliRun(cliId: string, prompt: string) {
+      const st = defaultCliStatuses.find((s) => s.id === cliId);
+      if (!st || !st.runnable) {
+        throw new Error(`この AI CLI は単発実行に対応していません: ${cliId}`);
+      }
+      if (!prompt.trim()) {
+        throw new Error('送信する内容が空です。');
+      }
+      const jobId = nextCliJobId++;
+      cliRuns.push({ cliId, prompt, jobId });
+
+      if (options.cliMock?.runHandler) {
+        let customFinished = false;
+        const wrappedEmit = (ev: PsccCliEvent) => {
+          if (customFinished) return;
+          if (ev.event === 'cliDone') customFinished = true;
+          emitCliEvent(ev);
+        };
+        const cleanup = options.cliMock.runHandler(cliId, prompt, wrappedEmit, jobId);
+        activeCliCancelers.set(jobId, () => {
+          if (customFinished) return;
+          customFinished = true;
+          if (cleanup) cleanup();
+          emitCliEvent({
+            event: 'cliDone',
+            jobId,
+            exitCode: null,
+            timedOut: false,
+            canceled: true,
+            error: null,
+          });
+        });
+        return { jobId };
+      }
+
+      const timers: ReturnType<typeof setTimeout>[] = [];
+      let finished = false;
+      const canceler = () => {
+        if (finished) return;
+        finished = true;
+        for (const t of timers) clearTimeout(t);
+        emitCliEvent({
+          event: 'cliDone',
+          jobId,
+          exitCode: null,
+          timedOut: false,
+          canceled: true,
+          error: null,
+        });
+      };
+      activeCliCancelers.set(jobId, canceler);
+
+      const previewLine = prompt.split(/\r?\n/).filter((l) => l.trim()).slice(-1)[0] ?? prompt.trim();
+      const simulatedReply = `[${cliId} シミュレーション応答]\n「${previewLine.slice(0, 80)}」を受け取りました。\nWindows 実機（WebView2）ではローカルの ${cliId} CLI へ標準入力経由で送信されます。`;
+      if (cliId === 'antigravity') {
+        timers.push(
+          setTimeout(() => {
+            if (finished) return;
+            const ndjson = JSON.stringify({
+              event: 'result',
+              result: { status: 'SUCCESS', response: simulatedReply },
+            });
+            emitCliEvent({ event: 'cliOutput', jobId, stream: 'stdout', text: `${ndjson}\n` });
+            finished = true;
+            emitCliEvent({
+              event: 'cliDone',
+              jobId,
+              exitCode: 0,
+              timedOut: false,
+              canceled: false,
+              error: null,
+            });
+          }, 30),
+        );
+      } else {
+        const chunks = simulatedReply.split('\n');
+        chunks.forEach((line, idx) => {
+          timers.push(
+            setTimeout(() => {
+              if (finished) return;
+              emitCliEvent({ event: 'cliOutput', jobId, stream: 'stdout', text: `${line}\n` });
+            }, 20 * (idx + 1)),
+          );
+        });
+        timers.push(
+          setTimeout(() => {
+            if (finished) return;
+            finished = true;
+            emitCliEvent({
+              event: 'cliDone',
+              jobId,
+              exitCode: 0,
+              timedOut: false,
+              canceled: false,
+              error: null,
+            });
+          }, 20 * (chunks.length + 1)),
+        );
+      }
+      return { jobId };
+    },
+    async cliCancel(jobId: number) {
+      const canceler = activeCliCancelers.get(jobId);
+      if (!canceler) return false;
+      canceler();
+      return true;
+    },
+    onCliEvent(handler: (event: PsccCliEvent) => void) {
+      cliEventHandlers.push(handler);
+      return () => {
+        const i = cliEventHandlers.indexOf(handler);
+        if (i >= 0) cliEventHandlers.splice(i, 1);
+      };
     },
     async closeWindow() {},
     onBeforeClose(handler: () => void) {

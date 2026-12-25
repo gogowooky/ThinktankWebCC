@@ -83,11 +83,13 @@ function Start-PsccWindow([string]$webDir, [string]$dataDir, [string]$loaderDir,
     Ser = $ser; WebDir = $webDir; DataDir = $dataDir
     WorkerRs = $workerRs; PollTimer = $pollTimer
     AsyncQueue = [System.Collections.Generic.Queue[object]]::new()
-    ActiveJob = $null
+    ActiveJob = $null; Cli = $null
     PageReady = $false; AllowClose = $false
     Origin = if ($devUrl) { ([Uri]$devUrl).GetLeftPart([UriPartial]::Authority) + '/' } else { 'https://' + $script:PsccHostName + '/' }
     StartUrl = if ($devUrl) { $devUrl } else { 'https://' + $script:PsccHostName + '/index.html' }
   }
+
+  Initialize-PsccCliJobs $hostDir
 
   $form.Bounds = Get-PsccBounds $dataDir
   $form.add_Load({ Initialize-PsccWebView })
@@ -98,6 +100,7 @@ function Start-PsccWindow([string]$webDir, [string]$dataDir, [string]$loaderDir,
 
 function Dispose-PsccWorker {
   if ($null -eq $script:Pscc) { return }
+  try { Close-PsccCliJobs } catch { }
   try {
     if ($null -ne $script:Pscc.PollTimer) {
       $script:Pscc.PollTimer.Stop()
@@ -261,6 +264,14 @@ function On-PsccWebMessage($sender, $e) {
       catch { Send-PsccReply $idObj $false $null $_.Exception.Message }
       return
     }
+    'cliStatus' {
+      try { Send-PsccReply $idObj $true (Get-PsccCliStatus) $null }
+      catch { Send-PsccReply $idObj $false $null $_.Exception.Message }
+      return
+    }
+    'cliLoginCheck' { Start-PsccCliLoginCheck $idObj $argMap; return }
+    'cliRun' { Start-PsccCliRun $idObj $argMap; return }
+    'cliCancel' { Send-PsccReply $idObj $true (Stop-PsccCliJob (Get-PsccArgInt $argMap 'jobId')) $null; return }
     'closeWindow' {
       Send-PsccReply $idObj $true $null $null
       $script:Pscc.AllowClose = $true
@@ -298,6 +309,11 @@ function Send-PsccReply($id, [bool]$ok, $result, $err) {
 function Send-PsccEvent([string]$name) {
   if ($null -eq $script:Pscc.Core) { return }
   $script:Pscc.Core.PostWebMessageAsJson($script:Pscc.Ser.Serialize([ordered]@{ event = $name }))
+}
+
+function Send-PsccEventData($payload) {
+  if ($null -eq $script:Pscc.Core) { return }
+  $script:Pscc.Core.PostWebMessageAsJson($script:Pscc.Ser.Serialize($payload))
 }
 
 function On-PsccFormClosing($sender, $e) {

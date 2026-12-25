@@ -16,6 +16,7 @@ export * from './catalog/generator.ts';
 export * from './vault/mdFormat.ts';
 export * from './vault/boundary.ts';
 export * from './vault/fsVault.ts';
+export * from './app/aiCli.ts';
 export * from './app/hostAdapter.ts';
 export * from './app/keyMatcher.ts';
 export * from './app/paneLayout.ts';

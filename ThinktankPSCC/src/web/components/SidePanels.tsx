@@ -7,7 +7,7 @@ import {
 import type { PsccController, PsccSnapshot } from '../../app/psccController.ts';
 import { THINK_DRAG_MIME } from '../../app/thinkListUtils.ts';
 import { AbstractProjectView } from './AbstractProjectView.tsx';
-import { AiPanelShell } from './AiPanelShell.tsx';
+import { AiPanelShell, CliStatusSection } from './AiPanelShell.tsx';
 import {
   IconAiChat,
   IconAiView,
@@ -326,6 +326,8 @@ export function ThinktankPanelView({
                   </div>
                 ))}
               </section>
+
+              <CliStatusSection snap={snap} controller={controller} />
             </div>
           )}
 
@@ -693,6 +695,8 @@ export function HarvestPanelView({
                   </code>
                 </div>
               </section>
+
+              <CliStatusSection snap={snap} controller={controller} />
             </div>
           ) : (
             <AiPanelShell

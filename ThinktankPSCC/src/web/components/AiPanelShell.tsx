@@ -1,6 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  AI_CLI_PROVIDERS,
+  AI_PROVIDER_NAMES,
+  getAiCliMetaByProvider,
+  type AiCliProviderMeta,
+} from '../../app/aiCli.ts';
 import type { CollapsiblePanelId } from '../../app/panelLayout.ts';
-import type { PsccController, PsccSnapshot } from '../../app/psccController.ts';
+import type {
+  AiCliRuntimeStatus,
+  PsccController,
+  PsccSnapshot,
+} from '../../app/psccController.ts';
 
 const SUMMARY_LABEL: Readonly<Record<CollapsiblePanelId, string>> = {
   Thinktank: '現状要約',
@@ -16,7 +26,140 @@ const MODEL_STATUS_ID: Readonly<Record<CollapsiblePanelId, string>> = {
   Harvest: 'HarvestPanel.AIChat.ModelName',
 };
 
-const AI_PROVIDERS = ['Claude', 'OpenAI', 'Gemini', 'GNB'] as const;
+interface CliBadgeInfo {
+  readonly label: string;
+  readonly tone: 'ok' | 'warn' | 'muted' | 'checking';
+  readonly title: string;
+}
+
+export function describeCliStatusBadge(
+  status: AiCliRuntimeStatus,
+  meta: AiCliProviderMeta,
+): CliBadgeInfo {
+  if (!status.checkedOnce) {
+    return {
+      label: '未確認',
+      tone: 'muted',
+      title: `${meta.label} (${meta.exe}) の導入状態を確認していません`,
+    };
+  }
+  if (!status.installed) {
+    return {
+      label: '未導入',
+      tone: 'warn',
+      title: `${meta.label} (${meta.exe}) が PATH 上に見つかりません`,
+    };
+  }
+  if (status.login === 'checking') {
+    return {
+      label: '確認中…',
+      tone: 'checking',
+      title: `${meta.label} のログイン状態を確認しています`,
+    };
+  }
+  if (status.login === 'logged-in') {
+    return {
+      label: meta.supportsRun ? 'ログイン済' : '確認済(参照専用)',
+      tone: 'ok',
+      title: meta.supportsRun
+        ? `${meta.label} は導入・ログイン済みです`
+        : `${meta.label} はログイン済みです（単発相談は非対応）`,
+    };
+  }
+  if (status.login === 'logged-out') {
+    return {
+      label: '未ログイン',
+      tone: 'warn',
+      title: meta.loginHint,
+    };
+  }
+  return {
+    label: meta.supportsRun ? '導入済' : '確認専用',
+    tone: 'muted',
+    title: meta.supportsRun
+      ? `${meta.label} は導入済みです（「確認」でログイン状態を確認できます）`
+      : `${meta.label} は状態確認専用です`,
+  };
+}
+
+export interface CliStatusSectionProps {
+  readonly snap: PsccSnapshot;
+  readonly controller: PsccController;
+}
+
+/** Reusable local AI CLI status and login-check section for Thinktank / Harvest settings panels. */
+export function CliStatusSection({ snap, controller }: CliStatusSectionProps) {
+  const anyChecking = AI_CLI_PROVIDERS.some(
+    (m) => snap.cliStatuses[m.cliId]?.login === 'checking',
+  );
+
+  return (
+    <section className="pscc-settings-section" data-cli-status-section="true">
+      <div className="pscc-settings-heading-row">
+        <span className="pscc-settings-heading">ローカル AI CLI</span>
+        <button
+          type="button"
+          className="pscc-btn mini"
+          disabled={anyChecking}
+          onClick={() => void controller.refreshCliStatus({ checkLogin: true, forceLogin: true })}
+        >
+          {anyChecking ? '確認中…' : 'すべて確認'}
+        </button>
+      </div>
+      <div className="pscc-cli-status-list">
+        {AI_CLI_PROVIDERS.map((meta) => {
+          const st = snap.cliStatuses[meta.cliId];
+          const badge = describeCliStatusBadge(st, meta);
+          return (
+            <div key={meta.cliId} className="pscc-cli-status-row" data-cli-row={meta.cliId}>
+              <div className="pscc-cli-status-main">
+                <span className="pscc-cli-status-name">
+                  {meta.label}
+                  <code className="pscc-cli-exe">{meta.exe}</code>
+                </span>
+                <span
+                  className={`pscc-cli-badge ${badge.tone}`}
+                  title={badge.title}
+                  data-cli-badge={meta.cliId}
+                >
+                  {badge.label}
+                </span>
+              </div>
+              <div className="pscc-cli-status-actions">
+                <button
+                  type="button"
+                  className="pscc-btn mini"
+                  disabled={st.login === 'checking'}
+                  onClick={() => void controller.checkCliLogin(meta.cliId, true)}
+                >
+                  確認
+                </button>
+                {st.checkedOnce && !st.installed && (
+                  <button
+                    type="button"
+                    className="pscc-btn mini"
+                    onClick={() => void controller.openExternalLink(meta.downloadUrl)}
+                  >
+                    導入
+                  </button>
+                )}
+                {st.installed && st.login === 'logged-out' && meta.loginUrl && (
+                  <button
+                    type="button"
+                    className="pscc-btn mini"
+                    onClick={() => void controller.openExternalLink(meta.loginUrl!)}
+                  >
+                    ログイン
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
 
 export interface AiPanelShellProps {
   readonly panel: CollapsiblePanelId;
@@ -26,17 +169,32 @@ export interface AiPanelShellProps {
 }
 
 /**
- * AIView / AIChat panel shell shared by Harvest, Thinktank, Seeds, and WorkingSetting.
- * Wires provider selection (`*.AIChat.ModelName`) and linked Bundle resolution;
- * CLI-backed execution buttons provide immediate feedback until Stage D connects the CLI runner.
+ * AIView / AIChat panel shared by Harvest, Thinktank, Seeds, and WorkingSetting.
+ * Stage D-1 connects AIChat to local AI CLIs (streaming output, cancel, login check, chat Think save).
+ * AIView summary generation remains staged for Stage D-2.
  */
 export function AiPanelShell({ panel, mode, snap, controller }: AiPanelShellProps) {
   const modelStatusId = MODEL_STATUS_ID[panel];
   const provider = controller.store.getString(modelStatusId);
+  const meta = getAiCliMetaByProvider(provider);
+  const cliStatus = snap.cliStatuses[meta.cliId];
+  const badge = describeCliStatusBadge(cliStatus, meta);
+  const session = snap.aiChats[panel];
+
   const linkedList = panel === 'Thinktank' ? snap.panelLists.Thinktank : snap.panelLists.Seeds;
   const linkedProject = linkedList.projectDoc;
   const summaryLabel = SUMMARY_LABEL[panel];
+
   const [draft, setDraft] = useState('');
+  const [includeBundle, setIncludeBundle] = useState(true);
+  const messagesRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = messagesRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [session.messages.length, session.streamingText, session.running, session.lastError]);
 
   if (mode === 'Aiview') {
     return (
@@ -71,7 +229,7 @@ export function AiPanelShell({ panel, mode, snap, controller }: AiPanelShellProp
             value={provider}
             onChange={(e) => controller.executeExpression(`set ${modelStatusId} ${e.target.value}`)}
           >
-            {AI_PROVIDERS.map((p) => (
+            {AI_PROVIDER_NAMES.map((p) => (
               <option key={p} value={p}>
                 {p}
               </option>
@@ -98,39 +256,74 @@ export function AiPanelShell({ panel, mode, snap, controller }: AiPanelShellProp
 
   const handleSend = () => {
     const text = draft.trim();
-    controller.notifyUnimplemented(
-      text ? `${panel} AI相談送信 (${provider})` : `${panel} AI相談送信`,
-      'CLI経由の単発相談',
-    );
+    if (!text || session.running) return;
+    setDraft('');
+    void controller.sendAiChatMessage(panel, text, {
+      includeBundle: Boolean(linkedProject && includeBundle),
+    });
   };
+
+  const canSave =
+    !session.running &&
+    session.messages.length > 0 &&
+    Boolean(snap.vault && !snap.vault.isReadOnly);
+
+  const hasTimelineContent =
+    session.messages.length > 0 || session.running || Boolean(session.lastError);
 
   return (
     <div
       className="pscc-ai-shell"
       data-aichat-panel={panel}
-      data-ai-stage="stageC-shell"
+      data-ai-stage="stageD-cli"
     >
       <div className="pscc-menu-ribbon" role="toolbar" aria-label={`${panel} AIChatリボン`}>
         <select
           className="pscc-ribbon-select"
           aria-label={`${panel} AIプロバイダ`}
           value={provider}
+          disabled={session.running}
           onChange={(e) => controller.executeExpression(`set ${modelStatusId} ${e.target.value}`)}
         >
-          {AI_PROVIDERS.map((p) => (
+          {AI_PROVIDER_NAMES.map((p) => (
             <option key={p} value={p}>
               {p}
             </option>
           ))}
         </select>
+        <span
+          className={`pscc-cli-badge on-ribbon ${badge.tone}`}
+          title={badge.title}
+          data-cli-status={badge.tone}
+        >
+          {badge.label}
+        </span>
+        <button
+          type="button"
+          className="pscc-ribbon-btn"
+          title={`${meta.label} のログイン状態を確認`}
+          disabled={cliStatus.login === 'checking'}
+          onClick={() => void controller.checkCliLogin(meta.cliId, true)}
+        >
+          確認
+        </button>
         <span className="pscc-ribbon-spacer" />
         <button
           type="button"
           className="pscc-ribbon-btn"
-          title="新規相談"
+          title="会話履歴を chat Think として Vault に保存"
+          disabled={!canSave}
+          onClick={() => void controller.saveAiChatAsThink(panel, { openInPane: true })}
+        >
+          Chat保存
+        </button>
+        <button
+          type="button"
+          className="pscc-ribbon-btn"
+          title="新規相談（履歴クリア）"
           onClick={() => {
             setDraft('');
-            controller.notifyUnimplemented(`${panel} 新規相談`, 'AIChatセッション初期化');
+            controller.resetAiChat(panel);
           }}
         >
           新規相談
@@ -140,15 +333,101 @@ export function AiPanelShell({ panel, mode, snap, controller }: AiPanelShellProp
       <div className="pscc-ai-context-bar">
         <span>相談コンテキスト:</span>
         <strong>{linkedProject ? linkedProject.title : 'Bundle未選択'}</strong>
+        {linkedProject && (
+          <label className="pscc-ai-context-toggle" title="質問に現在Bundleの内容を含める">
+            <input
+              type="checkbox"
+              checked={includeBundle}
+              onChange={(e) => setIncludeBundle(e.target.checked)}
+            />
+            <span>Bundleを含める</span>
+          </label>
+        )}
       </div>
 
-      <div className="pscc-ai-messages" aria-label={`${panel} AI相談履歴`}>
-        <div className="pscc-stage-shell-title">AI相談（要約＋単発相談）</div>
-        <p className="pscc-stage-note">
-          {linkedProject
-            ? `「${linkedProject.title}」を対象に ${provider} で相談を行えます。`
-            : `${provider} へ質問を入力して相談を開始します。`}
-        </p>
+      {!meta.supportsRun && (
+        <div className="pscc-ai-hint" data-ai-hint="unsupported">
+          <span>
+            {meta.label} ({meta.exe}) は状態確認専用です。単発相談は Claude / OpenAI / Gemini を選択してください。
+          </span>
+        </div>
+      )}
+
+      {meta.supportsRun && cliStatus.checkedOnce && !cliStatus.installed && (
+        <div className="pscc-ai-hint warn" data-ai-hint="not-installed">
+          <span>
+            {meta.label} (<code>{meta.exe}</code>) が見つかりません。
+          </span>
+          <button
+            type="button"
+            className="pscc-btn mini"
+            onClick={() => void controller.openExternalLink(meta.downloadUrl)}
+          >
+            導入ページ
+          </button>
+        </div>
+      )}
+
+      {meta.supportsRun && cliStatus.installed && cliStatus.login === 'logged-out' && (
+        <div className="pscc-ai-hint warn" data-ai-hint="logged-out">
+          <span>{meta.loginHint}</span>
+          {meta.loginUrl && (
+            <button
+              type="button"
+              className="pscc-btn mini"
+              onClick={() => void controller.openExternalLink(meta.loginUrl!)}
+            >
+              ログインページ
+            </button>
+          )}
+        </div>
+      )}
+
+      <div
+        ref={messagesRef}
+        className={`pscc-ai-messages${hasTimelineContent ? ' has-messages' : ''}`}
+        aria-label={`${panel} AI相談履歴`}
+      >
+        {!hasTimelineContent ? (
+          <>
+            <div className="pscc-stage-shell-title">AI相談（要約＋単発相談）</div>
+            <p className="pscc-stage-note">
+              {linkedProject
+                ? `「${linkedProject.title}」を対象に ${meta.label} (${provider}) で単発相談を行えます。`
+                : `${meta.label} (${provider}) へ質問を入力して単発相談を開始します（Ctrl+Enter で送信）。`}
+            </p>
+          </>
+        ) : (
+          <>
+            {session.messages.map((msg) => (
+              <div
+                key={msg.id}
+                className={`pscc-ai-msg ${msg.role}`}
+                data-ai-msg-role={msg.role}
+              >
+                <div className="pscc-ai-msg-role">
+                  {msg.role === 'user' ? 'あなた' : msg.provider ?? meta.label}
+                </div>
+                <div className="pscc-ai-msg-text">{msg.text}</div>
+              </div>
+            ))}
+
+            {session.running && (
+              <div className="pscc-ai-msg assistant streaming" data-ai-streaming="true">
+                <div className="pscc-ai-msg-role">{meta.label}（応答中…）</div>
+                <div className="pscc-ai-msg-text">
+                  {session.streamingText || 'AI CLI 応答待ち…'}
+                </div>
+              </div>
+            )}
+
+            {session.lastError && (
+              <div className="pscc-ai-error" role="alert" data-ai-error="true">
+                {session.lastError}
+              </div>
+            )}
+          </>
+        )}
       </div>
 
       <div className="pscc-ai-composer">
@@ -157,7 +436,12 @@ export function AiPanelShell({ panel, mode, snap, controller }: AiPanelShellProp
           data-focus-primary="true"
           rows={2}
           value={draft}
-          placeholder="メッセージを入力..."
+          disabled={session.running}
+          placeholder={
+            meta.supportsRun
+              ? `${meta.label} に質問を入力... (Ctrl+Enter で送信)`
+              : '単発相談は Claude / OpenAI / Gemini を選択してください'
+          }
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
@@ -166,10 +450,26 @@ export function AiPanelShell({ panel, mode, snap, controller }: AiPanelShellProp
             }
           }}
         />
-        <button type="button" className="pscc-btn primary mini" onClick={handleSend}>
-          送信
-        </button>
+        {session.running ? (
+          <button
+            type="button"
+            className="pscc-btn danger mini"
+            onClick={() => void controller.cancelAiChat(panel)}
+          >
+            中断
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="pscc-btn primary mini"
+            disabled={!draft.trim() || !meta.supportsRun}
+            onClick={handleSend}
+          >
+            送信
+          </button>
+        )}
       </div>
     </div>
   );
 }
+

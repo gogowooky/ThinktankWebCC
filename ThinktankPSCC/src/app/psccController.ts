@@ -49,7 +49,25 @@ import {
   type EditorUndoState,
   type HeadingMoveTarget,
 } from './editorTextOps.ts';
-import type { PsccHost, PsccHostHello, PsccHtmlFileItem, PsccVaultInfo } from './hostAdapter.ts';
+import {
+  AI_CLI_PROVIDERS,
+  buildAiChatPrompt,
+  formatCliOutput,
+  getAiCliMetaByProvider,
+  providerToCliId,
+  serializeAiChatMessagesToThinkBody,
+  type AiCliId,
+  type AiCliLoginState,
+  type AiProviderName,
+  type BundlePromptContext,
+} from './aiCli.ts';
+import type {
+  PsccCliEvent,
+  PsccHost,
+  PsccHostHello,
+  PsccHtmlFileItem,
+  PsccVaultInfo,
+} from './hostAdapter.ts';
 import {
   extractHtmlFromThinkBody,
   prepareSafeHtmlDocument,
@@ -297,6 +315,36 @@ interface PendingExternalDropPayload {
   readonly targetPaneId?: string;
 }
 
+export interface AiCliRuntimeStatus {
+  readonly cliId: AiCliId;
+  readonly provider: AiProviderName;
+  readonly label: string;
+  readonly exe: string;
+  readonly installed: boolean;
+  readonly runnable: boolean;
+  readonly login: AiCliLoginState;
+  readonly checkedOnce: boolean;
+}
+
+export interface AiChatTurn {
+  readonly id: string;
+  readonly role: 'user' | 'assistant';
+  readonly text: string;
+  readonly provider?: string;
+  readonly timestamp: string;
+  readonly error?: boolean;
+}
+
+export interface AiChatSessionState {
+  readonly messages: readonly AiChatTurn[];
+  readonly running: boolean;
+  readonly activeJobId: number | null;
+  readonly activeCliId: AiCliId | null;
+  readonly streamingText: string;
+  readonly lastError: string | null;
+  readonly savedThinkId: string | null;
+}
+
 export interface PsccSnapshot {
   readonly initialized: boolean;
   readonly isLoadingThinks: boolean;
@@ -380,6 +428,8 @@ export interface PsccSnapshot {
   readonly lastNotice: OperationNotice | null;
   /** Actionable/feedback toast notice (excludes routine silent '実行: ...' logs). */
   readonly toastNotice: OperationNotice | null;
+  readonly cliStatuses: Readonly<Record<AiCliId, AiCliRuntimeStatus>>;
+  readonly aiChats: Readonly<Record<CollapsiblePanelId, AiChatSessionState>>;
   readonly statusSnapshot: Readonly<Record<string, StatusValue>>;
 }
 
@@ -602,6 +652,24 @@ export class PsccController {
   private isRestoringPersistence = false;
   private isSyncingPaneStatuses = false;
   private persistenceLoaded = false;
+  private cliStatuses: Record<AiCliId, AiCliRuntimeStatus> = {
+    claude: { cliId: 'claude', provider: 'Claude', label: 'Claude Code', exe: 'claude', installed: false, runnable: false, login: 'unknown', checkedOnce: false },
+    codex: { cliId: 'codex', provider: 'OpenAI', label: 'Codex', exe: 'codex', installed: false, runnable: false, login: 'unknown', checkedOnce: false },
+    antigravity: { cliId: 'antigravity', provider: 'Gemini', label: 'Antigravity', exe: 'agy', installed: false, runnable: false, login: 'unknown', checkedOnce: false },
+    geminiNotebook: { cliId: 'geminiNotebook', provider: 'GNB', label: 'Gemini Notebook', exe: 'nlm', installed: false, runnable: false, login: 'unknown', checkedOnce: false },
+  };
+  private aiChats: Record<CollapsiblePanelId, AiChatSessionState> = {
+    Thinktank: { messages: [], running: false, activeJobId: null, activeCliId: null, streamingText: '', lastError: null, savedThinkId: null },
+    Seeds: { messages: [], running: false, activeJobId: null, activeCliId: null, streamingText: '', lastError: null, savedThinkId: null },
+    WorkingSetting: { messages: [], running: false, activeJobId: null, activeCliId: null, streamingText: '', lastError: null, savedThinkId: null },
+    Harvest: { messages: [], running: false, activeJobId: null, activeCliId: null, streamingText: '', lastError: null, savedThinkId: null },
+  };
+  private activeCliJobs = new Map<
+    number,
+    { panel: CollapsiblePanelId; cliId: AiCliId; provider: AiProviderName; stdout: string; stderr: string }
+  >();
+  private aiTurnSeq = 1;
+  private readonly disposeCliEvent: () => void;
 
   constructor(host: PsccHost, defaultKeyBindingsText = '') {
     this.host = host;
@@ -917,6 +985,12 @@ export class PsccController {
       void this.handleBeforeClose();
     });
 
+    this.disposeCliEvent = this.host.onCliEvent
+      ? this.host.onCliEvent((ev) => {
+          this.handleCliEvent(ev);
+        })
+      : () => {};
+
     this.runBatched(() => {
       this.store.setInternal('WorkingPanel.Panes.Count', this.panes.size);
       this.syncFocusedPaneStatuses();
@@ -937,6 +1011,7 @@ export class PsccController {
     }
     this.disposeStoreSub();
     this.disposeBeforeClose();
+    this.disposeCliEvent();
     this.disposeHooks();
     this.editorBridges.clear();
     this.listeners.clear();
@@ -3090,6 +3165,7 @@ export class PsccController {
 
     this.initialized = true;
     await this.host.ready();
+    void this.refreshCliStatus({ checkLogin: false });
     this.emit();
   }
 
@@ -5573,7 +5649,429 @@ export class PsccController {
       implementedBindingsCount,
       lastNotice: this.lastNotice,
       toastNotice: this.toastNotice,
+      cliStatuses: {
+        claude: { ...this.cliStatuses.claude },
+        codex: { ...this.cliStatuses.codex },
+        antigravity: { ...this.cliStatuses.antigravity },
+        geminiNotebook: { ...this.cliStatuses.geminiNotebook },
+      },
+      aiChats: {
+        Thinktank: { ...this.aiChats.Thinktank },
+        Seeds: { ...this.aiChats.Seeds },
+        WorkingSetting: { ...this.aiChats.WorkingSetting },
+        Harvest: { ...this.aiChats.Harvest },
+      },
       statusSnapshot,
     };
+  }
+
+  // ── Stage D: Local AI CLI Status & Single-Turn AIChat ──
+
+  async refreshCliStatus(opts: { checkLogin?: boolean; forceLogin?: boolean } = {}): Promise<void> {
+    if (!this.host.getCliStatus) return;
+    try {
+      const items = await this.host.getCliStatus();
+      for (const meta of AI_CLI_PROVIDERS) {
+        const found = items.find((it) => it.id === meta.cliId);
+        const prev = this.cliStatuses[meta.cliId];
+        const installed = Boolean(found?.installed);
+        this.cliStatuses[meta.cliId] = {
+          ...prev,
+          installed,
+          runnable: Boolean(found?.runnable && meta.supportsRun),
+          login: installed ? prev.login : 'unknown',
+          checkedOnce: true,
+        };
+      }
+      this.emit();
+      if (opts.checkLogin) {
+        const installedIds = AI_CLI_PROVIDERS.filter((m) => this.cliStatuses[m.cliId].installed).map(
+          (m) => m.cliId,
+        );
+        await Promise.all(installedIds.map((id) => this.checkCliLogin(id, Boolean(opts.forceLogin))));
+      }
+    } catch {
+      // Non-fatal: keep UI responsive even if host status check fails
+    }
+  }
+
+  async checkCliLogin(providerOrCliId: string, force = false): Promise<AiCliLoginState> {
+    const cliId = providerToCliId(providerOrCliId);
+    const cur = this.cliStatuses[cliId];
+    if (!this.host.cliLoginCheck) return cur.login;
+
+    // Ensure installation presence is checked at least once
+    if (!cur.checkedOnce && this.host.getCliStatus) {
+      await this.refreshCliStatus({ checkLogin: false });
+    }
+    if (!this.cliStatuses[cliId].installed) {
+      this.cliStatuses[cliId] = { ...this.cliStatuses[cliId], login: 'unknown' };
+      this.emit();
+      return 'unknown';
+    }
+
+    this.cliStatuses[cliId] = { ...this.cliStatuses[cliId], login: 'checking' };
+    this.emit();
+    try {
+      const res = await this.host.cliLoginCheck(cliId, force);
+      const login: AiCliLoginState =
+        res?.login === 'logged-in' || res?.login === 'logged-out' ? res.login : 'unknown';
+      this.cliStatuses[cliId] = { ...this.cliStatuses[cliId], login };
+      this.emit();
+      return login;
+    } catch {
+      this.cliStatuses[cliId] = { ...this.cliStatuses[cliId], login: 'unknown' };
+      this.emit();
+      return 'unknown';
+    }
+  }
+
+  private getAiModelStatusIdForPanel(panel: CollapsiblePanelId): string {
+    switch (panel) {
+      case 'Thinktank':
+        return 'ThinktankPanel.AIChat.ModelName';
+      case 'Seeds':
+        return 'SeedsPanel.AIChat.ModelName';
+      case 'WorkingSetting':
+        return 'WorkingSettingPanel.AIChat.ModelName';
+      case 'Harvest':
+        return 'HarvestPanel.AIChat.ModelName';
+    }
+  }
+
+  private buildBundleContextForPanel(panel: CollapsiblePanelId): BundlePromptContext | null {
+    const listPanel: ThinkListPanelId = panel === 'Thinktank' ? 'Thinktank' : 'Seeds';
+    const projectDoc = this.projectDocs[listPanel];
+    if (!projectDoc) return null;
+    const parsed = parseProjectBody(projectDoc.body);
+    const titleById = new Map(this.thinks.map((t) => [t.thinkid, t.title]));
+    const targetTitles = parsed.targetIds.map((id) => titleById.get(id) ?? id);
+    const referenceTitles = parsed.referenceIds.map((id) => titleById.get(id) ?? id);
+    return {
+      projectTitle: projectDoc.title,
+      projectId: projectDoc.thinkid,
+      projectBody: projectDoc.body,
+      targetTitles,
+      referenceTitles,
+    };
+  }
+
+  async sendAiChatMessage(
+    panel: CollapsiblePanelId,
+    userText: string,
+    opts: { includeBundle?: boolean } = {},
+  ): Promise<{ ok: boolean; jobId?: number; error?: string }> {
+    const trimmed = userText.trim();
+    if (!trimmed) return { ok: false, error: '送信するメッセージを入力してください。' };
+
+    const session = this.aiChats[panel];
+    if (session.running) {
+      return { ok: false, error: '現在このパネルで AI CLI が実行中です。完了または中断をお待ちください。' };
+    }
+
+    const providerName = this.store.getString(this.getAiModelStatusIdForPanel(panel));
+    const meta = getAiCliMetaByProvider(providerName);
+    if (!meta.supportsRun) {
+      const msg = `${meta.label} (${meta.provider}) は状態確認専用のため単発相談を実行できません。Claude / OpenAI / Gemini を選択してください。`;
+      this.aiChats[panel] = { ...session, lastError: msg };
+      this.setNotice({ kind: 'info', message: msg });
+      return { ok: false, error: msg };
+    }
+
+    if (!this.host.cliRun) {
+      const msg = 'このホストはローカル AI CLI 実行に対応していません。';
+      this.aiChats[panel] = { ...session, lastError: msg };
+      this.setNotice({ kind: 'error', message: msg });
+      return { ok: false, error: msg };
+    }
+
+    const bundleCtx = opts.includeBundle !== false ? this.buildBundleContextForPanel(panel) : null;
+    const fullPrompt = buildAiChatPrompt(trimmed, bundleCtx);
+    const nowIso = new Date().toISOString();
+    const userTurn: AiChatTurn = {
+      id: `turn-${this.aiTurnSeq++}`,
+      role: 'user',
+      text: trimmed,
+      timestamp: nowIso,
+    };
+
+    this.aiChats[panel] = {
+      ...session,
+      messages: [...session.messages, userTurn],
+      running: true,
+      activeJobId: null,
+      activeCliId: meta.cliId,
+      streamingText: '',
+      lastError: null,
+    };
+    this.emit();
+
+    try {
+      const res = await this.host.cliRun(meta.cliId, fullPrompt);
+      this.activeCliJobs.set(res.jobId, {
+        panel,
+        cliId: meta.cliId,
+        provider: meta.provider,
+        stdout: '',
+        stderr: '',
+      });
+      this.aiChats[panel] = {
+        ...this.aiChats[panel],
+        activeJobId: res.jobId,
+      };
+      this.emit();
+      return { ok: true, jobId: res.jobId };
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      this.aiChats[panel] = {
+        ...this.aiChats[panel],
+        running: false,
+        activeJobId: null,
+        activeCliId: null,
+        streamingText: '',
+        lastError: errMsg,
+      };
+      this.setNotice({ kind: 'error', message: `AI CLI 起動エラー (${meta.label}): ${errMsg}` });
+      return { ok: false, error: errMsg };
+    }
+  }
+
+  async cancelAiChat(panel: CollapsiblePanelId): Promise<boolean> {
+    const session = this.aiChats[panel];
+    if (!session.running || session.activeJobId === null || !this.host.cliCancel) return false;
+    try {
+      return await this.host.cliCancel(session.activeJobId);
+    } catch {
+      return false;
+    }
+  }
+
+  resetAiChat(panel: CollapsiblePanelId): void {
+    const session = this.aiChats[panel];
+    if (session.running && session.activeJobId !== null) {
+      void this.cancelAiChat(panel);
+      this.activeCliJobs.delete(session.activeJobId);
+    }
+    this.aiChats[panel] = {
+      messages: [],
+      running: false,
+      activeJobId: null,
+      activeCliId: null,
+      streamingText: '',
+      lastError: null,
+      savedThinkId: null,
+    };
+    this.emit();
+  }
+
+  async saveAiChatAsThink(
+    panel: CollapsiblePanelId,
+    opts: { openInPane?: boolean } = {},
+  ): Promise<string | null> {
+    if (!this.vault || this.vault.isReadOnly) {
+      this.setNotice({ kind: 'error', message: '書き込み可能な Vault が開かれていません。' });
+      return null;
+    }
+    const session = this.aiChats[panel];
+    const validMessages = session.messages.filter((m) => !m.error);
+    if (validMessages.length === 0) {
+      this.setNotice({ kind: 'info', message: '保存する相談メッセージがありません。' });
+      return null;
+    }
+
+    const firstUser = validMessages.find((m) => m.role === 'user')?.text ?? 'AI相談';
+    const shortTopic = firstUser.replace(/\s+/g, ' ').trim().slice(0, 28);
+    const bundleCtx = this.buildBundleContextForPanel(panel);
+    const title = bundleCtx ? `AI相談: ${bundleCtx.projectTitle} - ${shortTopic}` : `AI相談: ${shortTopic}`;
+    const body = serializeAiChatMessagesToThinkBody(title, validMessages);
+    const nowIso = new Date().toISOString();
+
+    let thinkid = session.savedThinkId;
+    if (thinkid && this.thinks.some((t) => t.thinkid === thinkid)) {
+      const existing = await this.readParsedThink(thinkid);
+      const md = serializeMdRecord({
+        thinkid,
+        category: 'chat',
+        title: existing?.title || title,
+        keywords: existing?.keywords || 'aichat',
+        relatedIds: existing?.relatedIds || (bundleCtx?.projectId ?? ''),
+        createdAt: existing?.createdAt || nowIso,
+        updatedAt: nowIso,
+        body,
+      });
+      const wr = await this.host.writeThink(thinkid, md, true);
+      const nextTitle = existing?.title || title;
+      const nextKeywords = existing?.keywords || 'aichat';
+      const nextRelatedIds = existing?.relatedIds || (bundleCtx?.projectId ?? '');
+      const nextCreatedAt = existing?.createdAt || nowIso;
+      this.upsertThinkInList(
+        {
+          thinkid,
+          title: nextTitle,
+          category: 'chat',
+          keywords: nextKeywords,
+          relatedIds: nextRelatedIds,
+          createdAt: nextCreatedAt,
+          updatedAt: nowIso,
+          body,
+          mtimeMs: wr.mtimeMs,
+          dirty: false,
+        },
+        new TextEncoder().encode(md).byteLength,
+      );
+    } else {
+      thinkid = generateThinkId();
+      while (this.thinks.some((t) => t.thinkid === thinkid)) {
+        thinkid = `${thinkid}_${Math.floor(Math.random() * 90 + 10)}`;
+      }
+      const relatedIds = bundleCtx?.projectId ?? '';
+      const md = serializeMdRecord({
+        thinkid,
+        category: 'chat',
+        title,
+        keywords: 'aichat',
+        relatedIds,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        body,
+      });
+      const wr = await this.host.writeThink(thinkid, md, false);
+      this.upsertThinkInList(
+        {
+          thinkid,
+          title,
+          category: 'chat',
+          keywords: 'aichat',
+          relatedIds,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          body,
+          mtimeMs: wr.mtimeMs,
+          dirty: false,
+        },
+        new TextEncoder().encode(md).byteLength,
+      );
+      this.aiChats[panel] = { ...this.aiChats[panel], savedThinkId: thinkid };
+    }
+
+    this.setNotice({ kind: 'ok', message: `AI相談を chat Think（${thinkid}）へ保存しました。` });
+    if (opts.openInPane) {
+      await this.openThinkInFocusedOrEditorPane(thinkid);
+    }
+    this.emit();
+    return thinkid;
+  }
+
+  private handleCliEvent(ev: PsccCliEvent): void {
+    const job = this.activeCliJobs.get(ev.jobId);
+    if (!job) return;
+    const session = this.aiChats[job.panel];
+    if (!session || session.activeJobId !== ev.jobId) return;
+
+    if (ev.event === 'cliOutput') {
+      if (ev.stream === 'stdout') {
+        job.stdout += ev.text;
+        const formatted = formatCliOutput(job.cliId, job.stdout, false);
+        if (formatted.text !== session.streamingText) {
+          this.aiChats[job.panel] = {
+            ...session,
+            streamingText: formatted.text,
+          };
+          this.emit();
+        }
+      } else {
+        job.stderr += ev.text;
+      }
+      return;
+    }
+
+    // cliDone
+    this.activeCliJobs.delete(ev.jobId);
+
+    if (ev.canceled) {
+      this.aiChats[job.panel] = {
+        ...session,
+        running: false,
+        activeJobId: null,
+        activeCliId: null,
+        streamingText: '',
+        lastError: '実行を中断しました。',
+      };
+      this.emit();
+      return;
+    }
+
+    if (ev.timedOut) {
+      this.aiChats[job.panel] = {
+        ...session,
+        running: false,
+        activeJobId: null,
+        activeCliId: null,
+        streamingText: '',
+        lastError: 'AI CLI がタイムアウトしました。',
+      };
+      this.emit();
+      return;
+    }
+
+    if (ev.error) {
+      this.aiChats[job.panel] = {
+        ...session,
+        running: false,
+        activeJobId: null,
+        activeCliId: null,
+        streamingText: '',
+        lastError: ev.error,
+      };
+      this.emit();
+      return;
+    }
+
+    const formatted = formatCliOutput(job.cliId, job.stdout, true);
+    if (formatted.error) {
+      this.aiChats[job.panel] = {
+        ...session,
+        running: false,
+        activeJobId: null,
+        activeCliId: null,
+        streamingText: '',
+        lastError: formatted.error,
+      };
+      this.emit();
+      return;
+    }
+
+    if (ev.exitCode !== null && ev.exitCode !== 0 && !formatted.text.trim()) {
+      const detail = job.stderr.trim() || `終了コード ${ev.exitCode}`;
+      this.aiChats[job.panel] = {
+        ...session,
+        running: false,
+        activeJobId: null,
+        activeCliId: null,
+        streamingText: '',
+        lastError: `AI CLI がエラーで終了しました: ${detail.slice(0, 300)}`,
+      };
+      this.emit();
+      return;
+    }
+
+    const finalText = formatted.text.trim() || '(応答が空でした)';
+    const assistantTurn: AiChatTurn = {
+      id: `turn-${this.aiTurnSeq++}`,
+      role: 'assistant',
+      text: finalText,
+      provider: job.provider,
+      timestamp: new Date().toISOString(),
+    };
+    this.aiChats[job.panel] = {
+      ...session,
+      messages: [...session.messages, assistantTurn],
+      running: false,
+      activeJobId: null,
+      activeCliId: null,
+      streamingText: '',
+      lastError: null,
+    };
+    this.emit();
   }
 }

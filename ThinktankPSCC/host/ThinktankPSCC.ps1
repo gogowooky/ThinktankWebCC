@@ -107,6 +107,8 @@ try {
   . (Join-Path $here 'VaultSearch.ps1')
   . (Join-Path $here 'VaultFiles.ps1')
   . (Join-Path $here 'Bridge.ps1')
+  . (Join-Path $here 'HostCli.ps1')
+  . (Join-Path $here 'HostCliJobs.ps1')
   . (Join-Path $here 'Window.ps1')
 
   $versionFile = Join-Path $pkgRoot 'version.txt'

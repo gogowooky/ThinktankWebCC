@@ -131,6 +131,10 @@ function Get-PsccArgStr($a, [string]$key) {
 function Get-PsccArgBool($a, [string]$key) {
   return $null -ne $a -and $a.ContainsKey($key) -and ($a[$key] -is [bool]) -and $a[$key]
 }
+function Get-PsccArgInt($a, [string]$key) {
+  if ($null -eq $a -or -not $a.ContainsKey($key) -or $null -eq $a[$key]) { return $null }
+  try { return [int]$a[$key] } catch { return $null }
+}
 function Get-PsccArgStrList($a, [string]$key) {
   $list = [System.Collections.Generic.List[string]]::new()
   if ($null -eq $a -or -not $a.ContainsKey($key)) { return $list }

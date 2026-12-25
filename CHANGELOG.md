@@ -2,6 +2,14 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.74 feat(pscc): 段階D-1 ローカル AI CLI 接続・AIChat 単発相談・CLI 状態確認
+
+- 日付: 2026-12-25
+
+- PowerShell 5.1 ホスト層にローカル AI CLI 実行ランナーを追加（`host/HostCli.ps1`・`host/HostCliWorker.ps1`・`host/HostCliJobs.ps1`、`Window.ps1` の `cliStatus` / `cliLoginCheck` / `cliRun` / `cliCancel` ルート、UTF-8 BOM＋CRLF 準拠、APIキー不要・隔離サンドボックス実行）。
+- `src/app/aiCli.ts`・`src/app/hostAdapter.ts`・`src/app/psccController.ts` に Claude Code / Codex / Antigravity（NDJSON `stream-json` 解析） / Gemini Notebook（状態確認専用）の状態確認・ログイン確認・ストリーミング単発相談・中断・`chat` Think 保存（正本 `## <質問>` 形式）を実装。
+- `AiPanelShell.tsx` の AIChat 画面に CLI 状態バッジ・ログイン確認・Bundle コンテキスト添付トグル・ストリーミング表示・中断・Chat保存を接続し、Thinktank / Harvest 設定画面へ「ローカル AI CLI」状態一覧を追加（`tests/stageD-ai-cli.test.ts` 追加、全94テスト通過）。
+
 ### v2.7.73 fix(pscc): Windows PowerShell 5.1 キャッシュ読込時の TryGetValue [ref] 例外を修正
 
 - 日付: 2026-12-25
