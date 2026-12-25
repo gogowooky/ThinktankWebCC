@@ -299,6 +299,7 @@ interface PendingExternalDropPayload {
 
 export interface PsccSnapshot {
   readonly initialized: boolean;
+  readonly isLoadingThinks: boolean;
   readonly hostKind: 'webview2' | 'memory';
   readonly hello: PsccHostHello | null;
   readonly vault: PsccVaultInfo | null;
@@ -499,6 +500,7 @@ export class PsccController {
     Seeds: { group: null, index: 0 },
   };
   private filterQuery = '';
+  private isLoadingThinks = false;
 
   private nextPaneSeq = 1;
   private panes = new Map<string, InternalPane>();
@@ -3349,7 +3351,14 @@ export class PsccController {
 
   async refreshThinkList(): Promise<ThinkListItem[]> {
     if (!this.vault) return [];
-    const heads = await this.host.listThinks();
+    this.isLoadingThinks = true;
+    this.emit();
+    let heads: Awaited<ReturnType<PsccHost['listThinks']>>;
+    try {
+      heads = await this.host.listThinks();
+    } finally {
+      this.isLoadingThinks = false;
+    }
     const list: ThinkListItem[] = [];
     for (const h of heads) {
       const parsed = parseMdRecord(h.head, h.id);
@@ -5492,6 +5501,7 @@ export class PsccController {
 
     return {
       initialized: this.initialized,
+      isLoadingThinks: this.isLoadingThinks,
       hostKind: this.host.kind,
       hello: this.hello,
       vault: this.vault,

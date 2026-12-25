@@ -990,9 +990,9 @@ export function App({
     document.documentElement.style.setProperty('--tt-font-scale', String(snap.zoom / 100));
   }, [snap.zoom]);
 
-  // Auto-dismiss floating toast after 3.2s so UI remains uncluttered
+  // Auto-dismiss non-error floating toast after 3.2s; keep error notices visible until dismissed
   useEffect(() => {
-    if (!snap.toastNotice) return;
+    if (!snap.toastNotice || snap.toastNotice.kind === 'error') return;
     const timer = setTimeout(() => {
       controller.dismissToast();
     }, 3200);

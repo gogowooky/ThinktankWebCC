@@ -48,7 +48,7 @@ function Get-PsccBodyMatches {
 
   foreach ($fi in $dirInfo.EnumerateFiles('*.md')) {
     $name = $fi.Name
-    if ($name.Length -le 3) { continue }
+    if ($name.Length -le 3 -or -not $name.EndsWith('.md', [StringComparison]::OrdinalIgnoreCase)) { continue }
     $id = $name.Substring(0, $name.Length - 3)
     if (-not $safeIdRe.IsMatch($id)) { continue }
 

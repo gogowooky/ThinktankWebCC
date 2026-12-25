@@ -890,9 +890,11 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
         {bottomSpacerPx > 0 && <li aria-hidden="true" style={{ height: bottomSpacerPx, listStyle: 'none' }} />}
         {listState.filteredThinks.length === 0 && (
           <li className="pscc-empty">
-            {panel === 'Seeds' && (!listState.projectId || listState.projectId === 'none')
-              ? 'Seedsにprojectがロードされていません。projectをドロップするか「プロジェクト」タブで作成/選択してください。'
-              : '該当するThinkがありません。'}
+            {snap.isLoadingThinks
+              ? 'Think一覧を読み込み中…'
+              : panel === 'Seeds' && (!listState.projectId || listState.projectId === 'none')
+                ? 'Seedsにprojectがロードされていません。projectをドロップするか「プロジェクト」タブで作成/選択してください。'
+                : '該当するThinkがありません。'}
           </li>
         )}
       </ul>

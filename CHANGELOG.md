@@ -2,6 +2,14 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.73 fix(pscc): Windows PowerShell 5.1 キャッシュ読込時の TryGetValue [ref] 例外を修正
+
+- 日付: 2026-12-25
+
+- `host/VaultFiles.ps1` で2回目以降の起動時（キャッシュ存在時）に `$cache.TryGetValue($id, [ref]$cachedEntry)` が Windows PowerShell 5.1 で型不一致例外を起こし一覧取得が中断していた不具合を修正（`Hashtable.ContainsKey` 方式＋`.md` 厳密一致＋Base64 デコード保護へ変更）。
+- `host/Bridge.ps1` の `[Uri]::TryCreate` 用 `[ref]` 変数を `[Uri]` 型宣言し、`host/Window.ps1` のバックグラウンド Runspace スクリプトからヒアストリングを除去（`tiny/host/` と同じ行配列連結方式へ統一）、`host/VaultSearch.ps1` にも `.md` 厳密判定を追加。
+- Think 一覧読込中の「Think一覧を読み込み中…」表示と、エラー通知トーストの自動消去抑止を追加し、PowerShell 5.1 互換性の静的回帰テストを `tests/ps1-host-integrity.test.ts` へ追加（全86テスト通過）。
+
 ### v2.7.72 fix(pscc): ThinkファイルのPaneエリアD&D分割表示と3種ゴースト（置換/分割/追加）出し分け
 
 - 日付: 2026-12-25

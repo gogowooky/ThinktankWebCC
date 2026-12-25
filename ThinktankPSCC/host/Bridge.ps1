@@ -107,7 +107,7 @@ function Get-PsccBridgeVault($b) {
 
 function Open-PsccExternal([string]$target) {
   $t = ("$target").Trim()
-  $uri = $null
+  [Uri]$uri = $null
   $ok = [Uri]::TryCreate($t, [UriKind]::Absolute, [ref]$uri)
   if ($ok -and ($uri.Scheme -in @([Uri]::UriSchemeHttp, [Uri]::UriSchemeHttps))) {
     [Diagnostics.Process]::Start([Diagnostics.ProcessStartInfo]@{ FileName = $uri.AbsoluteUri; UseShellExecute = $true }) | Out-Null

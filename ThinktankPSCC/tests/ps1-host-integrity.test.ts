@@ -46,4 +46,27 @@ describe('PS1 host & Stage 1 architectural constraints', () => {
       );
     }
   });
+
+  it('avoids Windows PowerShell 5.1 runtime traps in host/*.ps1 (no TryGetValue [ref], no here-string AddScript)', () => {
+    const hostDir = path.join(psccRoot, 'host');
+    const ps1Files = fs.readdirSync(hostDir).filter((f) => f.endsWith('.ps1'));
+    for (const file of ps1Files) {
+      const text = fs.readFileSync(path.join(hostDir, file), 'utf8');
+      expect(text, `${file} must not use generic .TryGetValue with [ref] (breaks in PS 5.1)`).not.toMatch(
+        /\.TryGetValue\s*\(/i,
+      );
+      expect(text, `${file} must not pass here-strings to AddScript`).not.toMatch(
+        /AddScript\s*\(\s*@['"]/,
+      );
+      // Any remaining [ref]$var must have a typed declaration like [Uri]$var = $null before it
+      const refMatches = [...text.matchAll(/\[ref\]\$([A-Za-z_][A-Za-z0-9_]*)/g)];
+      for (const m of refMatches) {
+        const varName = m[1];
+        expect(
+          text,
+          `${file} uses [ref]$${varName} without an explicit typed variable declaration`,
+        ).toMatch(new RegExp(`\\[[A-Za-z0-9_.]+\\]\\$${varName}\\b`));
+      }
+    }
+  });
 });

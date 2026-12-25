@@ -20,19 +20,26 @@ function New-PsccWorkerRunspace([string]$hostDir, [string]$dataDir, [string]$ver
     $escHost = $hostDir.Replace("'", "''")
     $escData = $dataDir.Replace("'", "''")
     $escVer = $version.Replace("'", "''")
-    [void]$initPs.AddScript(@"
-Set-StrictMode -Version Latest
-`$ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Web.Extensions
-. '$escHost\VaultSearch.ps1'
-. '$escHost\VaultFiles.ps1'
-. '$escHost\Bridge.ps1'
-`$script:WorkerBridge = New-PsccBridge '$escData' '$escVer'
-`$script:WorkerSer = [System.Web.Script.Serialization.JavaScriptSerializer]::new()
-`$script:WorkerSer.MaxJsonLength = [int]::MaxValue
-"@)
+    $initScript = @(
+      'Set-StrictMode -Version Latest'
+      '$ErrorActionPreference = ''Stop'''
+      'Add-Type -AssemblyName System.Web.Extensions'
+      ". '$escHost\VaultSearch.ps1'"
+      ". '$escHost\VaultFiles.ps1'"
+      ". '$escHost\Bridge.ps1'"
+      "`$script:WorkerBridge = New-PsccBridge '$escData' '$escVer'"
+      '$script:WorkerSer = [System.Web.Script.Serialization.JavaScriptSerializer]::new()'
+      '$script:WorkerSer.MaxJsonLength = [int]::MaxValue'
+    ) -join "`n"
+    [void]$initPs.AddScript($initScript)
     [void]$initPs.Invoke()
     $hadErr = $initPs.HadErrors
+    if ($hadErr) {
+      try {
+        $errText = ($initPs.Streams.Error | Out-String)
+        [IO.File]::WriteAllText([IO.Path]::Combine($dataDir, 'worker-error.txt'), $errText, [Text.UTF8Encoding]::new($false))
+      } catch { }
+    }
     $initPs.Dispose()
     if ($hadErr) {
       $rs.Dispose()
@@ -124,17 +131,18 @@ function Start-NextPsccWorkerJob {
   $job = $script:Pscc.AsyncQueue.Dequeue()
   $ps = [powershell]::Create()
   $ps.Runspace = $script:Pscc.WorkerRs
-  [void]$ps.AddScript(@'
-param($id, $op, $argsMap)
-try {
-  $res = Invoke-PsccBridgeOp $script:WorkerBridge $op $argsMap
-  $r = [ordered]@{ id = $id; ok = $true; result = $res }
-  return $script:WorkerSer.Serialize($r)
-} catch {
-  $r = [ordered]@{ id = $id; ok = $false; result = $null; error = $_.Exception.Message }
-  return $script:WorkerSer.Serialize($r)
-}
-'@)
+  $workerScript = @(
+    'param($id, $op, $argsMap)'
+    'try {'
+    '  $res = Invoke-PsccBridgeOp $script:WorkerBridge $op $argsMap'
+    '  $r = [ordered]@{ id = $id; ok = $true; result = $res }'
+    '  return $script:WorkerSer.Serialize($r)'
+    '} catch {'
+    '  $r = [ordered]@{ id = $id; ok = $false; result = $null; error = $_.Exception.Message }'
+    '  return $script:WorkerSer.Serialize($r)'
+    '}'
+  ) -join "`n"
+  [void]$ps.AddScript($workerScript)
   [void]$ps.AddArgument($job.Id)
   [void]$ps.AddArgument($job.Op)
   [void]$ps.AddArgument($job.Args)

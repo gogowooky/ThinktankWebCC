@@ -152,7 +152,7 @@ function Get-PsccThinkList($vault, [string]$cacheDir = '') {
   $safeIdRe = $script:SafeIdRe
   $epochTicks = $script:EpochTicks
   $cachePath = Get-PsccVaultCachePath $cacheDir $vault.ThinksDir
-  $cache = [System.Collections.Generic.Dictionary[string, object[]]]::new([StringComparer]::Ordinal)
+  $cache = [System.Collections.Hashtable]::new([StringComparer]::Ordinal)
 
   if ($cachePath -and [IO.File]::Exists($cachePath)) {
     try {
@@ -188,11 +188,10 @@ function Get-PsccThinkList($vault, [string]$cacheDir = '') {
   if ($null -ne $nextLines) { [void]$nextLines.Append("#v1`n") }
   $buf = New-Object 'byte[]' 4096
   $dirInfo = [IO.DirectoryInfo]::new($vault.ThinksDir)
-  $cachedEntry = $null
 
   foreach ($fi in $dirInfo.EnumerateFiles('*.md')) {
     $name = $fi.Name
-    if ($name.Length -le 3) { continue }
+    if ($name.Length -le 3 -or -not $name.EndsWith('.md', [StringComparison]::OrdinalIgnoreCase)) { continue }
     $id = $name.Substring(0, $name.Length - 3)
     if (-not $safeIdRe.IsMatch($id)) { continue }
 
@@ -202,10 +201,20 @@ function Get-PsccThinkList($vault, [string]$cacheDir = '') {
       $head = $null
       $headB64 = $null
 
-      if ($cache.Count -gt 0 -and $cache.TryGetValue($id, [ref]$cachedEntry) -and $cachedEntry[0] -eq $mtimeMs -and $cachedEntry[1] -eq $size) {
-        $headB64 = [string]$cachedEntry[2]
-        $head = if ($headB64.Length -gt 0) { $utf8.GetString([Convert]::FromBase64String($headB64)) } else { '' }
-      } else {
+      if ($cache.Count -gt 0 -and $cache.ContainsKey($id)) {
+        $cachedEntry = $cache[$id]
+        if ($null -ne $cachedEntry -and $cachedEntry[0] -eq $mtimeMs -and $cachedEntry[1] -eq $size) {
+          try {
+            $headB64 = [string]$cachedEntry[2]
+            $head = if ($headB64.Length -gt 0) { $utf8.GetString([Convert]::FromBase64String($headB64)) } else { '' }
+          } catch {
+            $head = $null
+            $headB64 = $null
+          }
+        }
+      }
+
+      if ($null -eq $head) {
         $head = Read-ThinkHeadFast $fi.FullName $buf
         $cacheDirty = $true
         if ($null -ne $nextLines) {
