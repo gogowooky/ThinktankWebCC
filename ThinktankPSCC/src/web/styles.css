@@ -1932,35 +1932,68 @@ body[data-focus-column="WorkingSetting"] .pscc-vtab--working .pscc-vtab-toggle,
   position: relative;
 }
 
-.pscc-pane.drop-hover {
-  outline: 2px solid var(--ddghost-divided);
-  outline-offset: -2px;
+.pscc-pane-drag-shield {
+  position: absolute;
+  top: 30px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 15;
+  pointer-events: auto;
 }
 
-.pscc-drop-ghost {
+/* ── Working D&D ドロップ位置プレビューオーバーレイ（3種別: added / divided / replaced）── */
+.pscc-working-drop-overlay {
   position: absolute;
-  inset: 0;
   z-index: 30;
   pointer-events: none;
+  border-radius: 3px;
   display: flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
+  transition: left 60ms ease, top 60ms ease, width 60ms ease, height 60ms ease;
+}
+
+/* Pane領域の外縁（端・空領域）への追加: DDGhost.Added.Theme.Color */
+.pscc-working-drop-overlay--added {
+  background: color-mix(in srgb, var(--ddghost-added) 20%, transparent);
+  border: 2px dashed color-mix(in srgb, var(--ddghost-added) 85%, transparent);
+}
+
+/* 特定Pane上での分割: DDGhost.Divided.Theme.Color */
+.pscc-working-drop-overlay--divided {
+  background: color-mix(in srgb, var(--ddghost-divided) 22%, transparent);
+  border: 2px dashed color-mix(in srgb, var(--ddghost-divided) 80%, transparent);
+}
+
+/* PaneタイトルへのD&D（そのPaneの置換・入替）: DDGhost.Replaced.Theme.Color */
+.pscc-working-drop-overlay--replaced {
+  background: color-mix(in srgb, var(--ddghost-replaced) 22%, transparent);
+  border: 2px dashed color-mix(in srgb, var(--ddghost-replaced) 80%, transparent);
+}
+
+.pscc-working-drop-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
   font-size: calc(12px * var(--tt-font-scale, 1));
   font-weight: 600;
-  color: #1a1a2e;
-  background: color-mix(in srgb, var(--ddghost-divided) 22%, transparent);
-  border: 2px dashed color-mix(in srgb, var(--ddghost-divided) 75%, transparent);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  white-space: nowrap;
 }
 
-.pscc-drop-ghost.zone-swap {
-  background: color-mix(in srgb, var(--ddghost-replaced) 22%, transparent);
-  border-color: color-mix(in srgb, var(--ddghost-replaced) 75%, transparent);
+.pscc-working-drop-overlay--added .pscc-working-drop-badge {
+  background: color-mix(in srgb, var(--ddghost-added) 88%, #000);
 }
 
-.pscc-drop-ghost.zone-left   { right: 50%; }
-.pscc-drop-ghost.zone-right  { left: 50%; }
-.pscc-drop-ghost.zone-top    { bottom: 50%; }
-.pscc-drop-ghost.zone-bottom { top: 50%; }
+.pscc-working-drop-overlay--divided .pscc-working-drop-badge {
+  background: color-mix(in srgb, var(--ddghost-divided) 88%, #000);
+}
+
+.pscc-working-drop-overlay--replaced .pscc-working-drop-badge {
+  background: color-mix(in srgb, var(--ddghost-replaced) 88%, #000);
+}
 
 /* WorkingMenuRibbon (30px dark plum header on each white pane) */
 .pscc-pane-header {
@@ -1977,6 +2010,11 @@ body[data-focus-column="WorkingSetting"] .pscc-vtab--working .pscc-vtab-toggle,
   position: relative;
   z-index: 20;
   transition: background 120ms ease;
+}
+
+/* PaneタイトルへのD&D時のハイライト（WorkingMenuRibbon.css --drop-target 互換） */
+.pscc-pane-header.drop-target {
+  box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--ddghost-replaced) 40%, transparent);
 }
 
 .pscc-pane-header.outside-bundle {

@@ -65,6 +65,7 @@ import {
   insertPaneInLayout,
   insertPaneRelative,
   movePaneInLayout,
+  movePaneToEdgeInLayout,
   parsePaneLayout,
   removePaneFromLayout,
   resizeAdjacentChildren,
@@ -286,6 +287,7 @@ interface PendingThinkDropPayload {
   readonly thinkid: string;
   readonly targetPaneId?: string;
   readonly placement?: 'replace' | 'left' | 'right' | 'top' | 'bottom';
+  readonly strategy?: 'replace' | 'split' | 'add';
   readonly insertOffset?: number;
 }
 
@@ -1764,32 +1766,53 @@ export class PsccController {
 
       // mode === 'load'
       const placement = payload?.placement ?? 'replace';
+      const strategy =
+        payload?.strategy ?? (placement === 'replace' ? 'replace' : 'split');
       const anchorPaneId = payload?.targetPaneId ?? this.focusedPaneId;
-      if (placement === 'replace') {
+      if (strategy === 'replace' || placement === 'replace') {
         const targetPane = this.panes.get(anchorPaneId) ?? this.getFocusedPaneInternal();
         if (!targetPane) return null;
         void this.openThinkInPane(targetPane.id, thinkid, { focusPane: true });
-        return { mode: 'load', paneId: targetPane.id, thinkid, placement };
+        return { mode: 'load', paneId: targetPane.id, thinkid, placement: 'replace', strategy: 'replace' };
       }
 
       const maxPanes = this.store.getNumber('WorkingPanel.Panes.MaxCount');
       if (this.panes.size >= maxPanes) {
+        this.setNotice({
+          kind: 'info',
+          message: `ペイン数の上限（${maxPanes}枚）に達しているため、既存ペインに開きました。`,
+        });
         const targetPane = this.panes.get(anchorPaneId) ?? this.getFocusedPaneInternal();
         if (targetPane) void this.openThinkInPane(targetPane.id, thinkid, { focusPane: true });
-        return { mode: 'load', paneId: targetPane?.id ?? null, thinkid, placement: 'replace' };
+        return { mode: 'load', paneId: targetPane?.id ?? null, thinkid, placement: 'replace', strategy: 'replace' };
       }
 
-      const newPane = this.createEmptyInternalPane('editor');
+      const initialDisplayMode: PaneDisplayMode =
+        meta?.category === 'html'
+          ? 'Html'
+          : meta?.category === 'table'
+            ? 'Datagrid'
+            : meta?.category === 'chat'
+              ? 'Chat'
+              : 'Texteditor';
+      const initialKind = paneKindFromDisplayMode(initialDisplayMode);
+      const newPane = this.createEmptyInternalPane(initialKind, undefined, initialDisplayMode);
       this.panes.set(newPane.id, newPane);
-      const splitDir: SplitDirection = placement === 'top' || placement === 'bottom' ? 'down' : 'right';
-      this.layout = insertPaneInLayout(this.layout, anchorPaneId, newPane.id, splitDir);
-      if (placement === 'left' || placement === 'top') {
-        this.layout = movePaneInLayout(this.layout, newPane.id, anchorPaneId, placement);
+      if (strategy === 'add') {
+        this.layout = insertPaneAtEdge(this.layout, newPane.id, placement);
+      } else {
+        this.layout = insertPaneRelative(this.layout, anchorPaneId, newPane.id, placement);
       }
       this.focusedPaneId = newPane.id;
+      this.focusMemory.setFocus({
+        panel: 'Working',
+        subPanel: newPane.id,
+        uiComponent: paneUiComponentFromDisplayMode(newPane.displayMode),
+      });
       this.syncAllPaneStatuses({ persistToStore: true });
+      this.emit();
       void this.openThinkInPane(newPane.id, thinkid, { focusPane: true });
-      return { mode: 'load', paneId: newPane.id, thinkid, placement };
+      return { mode: 'load', paneId: newPane.id, thinkid, placement, strategy };
     });
 
     // ── FocusedPanel Config Sections ──
@@ -4136,6 +4159,16 @@ export class PsccController {
     return true;
   }
 
+  /** Move an existing Working pane to the outer edge (`left` | `right` | `top` | `bottom`) of the root layout. */
+  movePaneToEdge(sourcePaneId: string, dir: PaneEdgeDirection): boolean {
+    if (!this.panes.has(sourcePaneId) || this.panes.size <= 1) return false;
+    const nextLayout = movePaneToEdgeInLayout(this.layout, sourcePaneId, dir);
+    const json = serializePaneLayout(nextLayout);
+    this.executeExpression(`set WorkingPanel.Panes.Layout ${JSON.stringify(json)}`);
+    this.focusPaneById(sourcePaneId);
+    return true;
+  }
+
   /** WorkingSetting Pane action: split focused pane in any of the 4 directions (`left`/`right`/`top`/`bottom`). */
   splitFocusedPane(dir: PaneEdgeDirection, kind?: PaneKind): string | null {
     const maxPanes = this.store.getNumber('WorkingPanel.Panes.MaxCount');
@@ -4699,16 +4732,22 @@ export class PsccController {
     }
   }
 
-  /** Drop a Think row onto a Working pane (routes through `WorkingPanel.DroppedFile.Act`). */
+  /** Drop a Think row onto a Working pane or outer Working area (routes through `WorkingPanel.DroppedFile.Act`). */
   dropThinkOnPane(
     thinkid: string,
-    targetPaneId: string,
-    opts: { mode?: 'load' | 'insert'; placement?: 'replace' | 'left' | 'right' | 'top' | 'bottom'; insertOffset?: number } = {},
+    targetPaneId?: string,
+    opts: {
+      mode?: 'load' | 'insert';
+      placement?: 'replace' | 'left' | 'right' | 'top' | 'bottom';
+      strategy?: 'replace' | 'split' | 'add';
+      insertOffset?: number;
+    } = {},
   ): void {
     this.pendingThinkDrop = {
       thinkid,
       targetPaneId,
       placement: opts.placement ?? 'replace',
+      strategy: opts.strategy,
       insertOffset: opts.insertOffset,
     };
     const mode = opts.mode ?? 'load';

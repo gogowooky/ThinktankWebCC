@@ -1,5 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { PaneDropPlacement, PaneGroupNode, PaneLayoutNode } from '../app/paneLayout.ts';
+import {
+  computeWorkingDropOverlay,
+  getWorkingDropGhostLabel,
+  type WorkingDropDragKind,
+  type WorkingDropOverlay,
+  type WorkingDropPaneHit,
+} from '../app/paneDropZone.ts';
+import type { PaneGroupNode, PaneLayoutNode } from '../app/paneLayout.ts';
 import {
   extractLinkTargetFromBody,
   getPaneModeButtonMeta,
@@ -38,21 +45,28 @@ import {
 } from './components/SidePanels.tsx';
 import { ToolBar } from './components/ToolBar.tsx';
 
-function computePaneDropZone(
-  rect: DOMRect,
-  clientX: number,
-  clientY: number,
-  isHeader: boolean,
-): PaneDropPlacement {
-  if (isHeader) return 'swap';
-  const rx = (clientX - rect.left) / Math.max(1, rect.width);
-  const ry = (clientY - rect.top) / Math.max(1, rect.height);
-  const edge = 0.24;
-  if (rx < edge) return 'left';
-  if (rx > 1 - edge) return 'right';
-  if (ry < edge) return 'top';
-  if (ry > 1 - edge) return 'bottom';
-  return 'swap';
+function findElementUnderDrag(
+  e: React.DragEvent,
+  selector: string,
+  excludePaneId?: string | null,
+): HTMLElement | null {
+  const matches = (el: Element | null): HTMLElement | null => {
+    const hit = el?.closest?.(selector) as HTMLElement | null;
+    if (!hit) return null;
+    if (excludePaneId) {
+      const paneEl = hit.closest('[data-pane-id]') as HTMLElement | null;
+      if (paneEl?.getAttribute('data-pane-id') === excludePaneId) return null;
+    }
+    return hit;
+  };
+  if (typeof document !== 'undefined' && typeof document.elementsFromPoint === 'function') {
+    const els = document.elementsFromPoint(e.clientX, e.clientY);
+    for (const el of els) {
+      const found = matches(el);
+      if (found) return found;
+    }
+  }
+  return matches(e.target as Element | null);
 }
 
 function renderPaneModeIcon(mode: PaneDisplayMode): React.ReactNode {
@@ -75,6 +89,13 @@ interface PaneCardProps {
   snap: PsccSnapshot;
   controller: PsccController;
   isDraggingSplitter: boolean;
+  isDropHeaderTarget: boolean;
+  isDragShieldActive: boolean;
+  onPaneDragStart: (paneId: string) => void;
+  onPaneDragEnd: () => void;
+  onPaneHeaderDragOver: (e: React.DragEvent, paneId: string, paneEl: HTMLDivElement | null) => void;
+  onPaneHeaderDrop: (e: React.DragEvent, paneId: string) => void;
+  onClearWorkingDropState: () => void;
 }
 
 const PaneCard = React.memo(function PaneCard({
@@ -82,12 +103,16 @@ const PaneCard = React.memo(function PaneCard({
   snap,
   controller,
   isDraggingSplitter,
+  isDropHeaderTarget,
+  isDragShieldActive,
+  onPaneDragStart,
+  onPaneDragEnd,
+  onPaneHeaderDragOver,
+  onPaneHeaderDrop,
+  onClearWorkingDropState,
 }: PaneCardProps) {
   const paneRef = useRef<HTMLDivElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  const [dropZone, setDropZone] = useState<{ kind: 'pane' | 'think'; zone: PaneDropPlacement; alt: boolean } | null>(
-    null,
-  );
   const isFocused = snap.focus.panel === 'Working' && snap.focus.subPanel === pane.id;
   const fontSize = Math.round((13 * snap.zoom) / 100);
   const isLinksHtmlView = pane.displayMode === 'Html' && pane.doc?.category === 'links';
@@ -118,52 +143,6 @@ const PaneCard = React.memo(function PaneCard({
   const switchMode = (mode: PaneDisplayMode) => {
     controller.focusPaneById(pane.id, { syncDomFocus: false });
     controller.executeExpression(`set WorkingPanel.FocusedPane.Mode ${mode}`);
-  };
-
-  const handlePaneDragOver = (e: React.DragEvent, isHeader = false) => {
-    const types = e.dataTransfer.types;
-    const isPaneDrag = types.includes(PANE_DRAG_MIME);
-    const isThinkDrag = types.includes(THINK_DRAG_MIME);
-    if (!isPaneDrag && !isThinkDrag) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = isPaneDrag ? 'move' : e.altKey ? 'link' : 'copy';
-    const rect = paneRef.current?.getBoundingClientRect();
-    const zone = rect ? computePaneDropZone(rect, e.clientX, e.clientY, isHeader) : 'swap';
-    setDropZone({ kind: isPaneDrag ? 'pane' : 'think', zone, alt: e.altKey });
-  };
-
-  const handlePaneDragLeave = (e: React.DragEvent) => {
-    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-      setDropZone(null);
-    }
-  };
-
-  const handlePaneDrop = (e: React.DragEvent, isHeader = false) => {
-    const rect = paneRef.current?.getBoundingClientRect();
-    const zone = rect ? computePaneDropZone(rect, e.clientX, e.clientY, isHeader) : 'swap';
-    setDropZone(null);
-
-    const sourcePaneId = e.dataTransfer.getData(PANE_DRAG_MIME);
-    if (sourcePaneId) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (sourcePaneId !== pane.id) {
-        controller.movePane(sourcePaneId, pane.id, zone);
-      }
-      return;
-    }
-
-    const thinkId = e.dataTransfer.getData(THINK_DRAG_MIME);
-    if (thinkId) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.altKey && pane.displayMode === 'Texteditor') {
-        controller.dropThinkOnPane(thinkId, pane.id, { mode: 'insert' });
-      } else {
-        const placement = zone === 'swap' ? 'replace' : zone;
-        controller.dropThinkOnPane(thinkId, pane.id, { mode: 'load', placement });
-      }
-    }
   };
 
   const displayTitle = pane.doc
@@ -199,40 +178,21 @@ const PaneCard = React.memo(function PaneCard({
   return (
     <div
       ref={paneRef}
-      className={`pscc-pane ${isFocused ? 'focused' : ''}${dropZone ? ' drop-hover' : ''}`}
+      className={`pscc-pane ${isFocused ? 'focused' : ''}`}
       data-key-panel="Working"
       data-key-subpanel={pane.id}
       data-pane-id={pane.id}
       data-pane-kind={pane.kind}
       data-pane-mode={pane.displayMode}
       onMouseDown={() => controller.focusPaneById(pane.id, { syncDomFocus: false })}
-      onDragOver={(e) => handlePaneDragOver(e, false)}
-      onDragLeave={handlePaneDragLeave}
-      onDrop={(e) => handlePaneDrop(e, false)}
     >
-      {dropZone && (
-        <div
-          className={`pscc-drop-ghost zone-${dropZone.zone} kind-${dropZone.kind}`}
-          aria-hidden="true"
-        >
-          <span>
-            {dropZone.kind === 'pane'
-              ? dropZone.zone === 'swap'
-                ? 'ペイン入替'
-                : `ペイン移動 (${dropZone.zone})`
-              : dropZone.alt
-                ? '参照タグを挿入 (Alt)'
-                : dropZone.zone === 'swap'
-                  ? 'このペインに開く'
-                  : `分割して開く (${dropZone.zone})`}
-          </span>
-        </div>
-      )}
+      {isDragShieldActive && <div className="pscc-pane-drag-shield" aria-hidden="true" />}
 
       <div
-        className={`pscc-pane-header${isOutsideBundle ? ' outside-bundle' : ''}`}
-        onDragOver={(e) => handlePaneDragOver(e, true)}
-        onDrop={(e) => handlePaneDrop(e, true)}
+        className={`pscc-pane-header${isOutsideBundle ? ' outside-bundle' : ''}${isDropHeaderTarget ? ' drop-target' : ''}`}
+        onDragEnter={(e) => onPaneHeaderDragOver(e, pane.id, paneRef.current)}
+        onDragOver={(e) => onPaneHeaderDragOver(e, pane.id, paneRef.current)}
+        onDrop={(e) => onPaneHeaderDrop(e, pane.id)}
       >
         <div
           className="pscc-pane-drag-handle"
@@ -244,7 +204,9 @@ const PaneCard = React.memo(function PaneCard({
             e.dataTransfer.effectAllowed = 'move';
             e.dataTransfer.setData(PANE_DRAG_MIME, pane.id);
             e.dataTransfer.setData('text/plain', pane.id);
+            onPaneDragStart(pane.id);
           }}
+          onDragEnd={() => onPaneDragEnd()}
         >
           <PaneContentTypeIcon contentType={contentType} size={13} />
         </div>
@@ -534,13 +496,13 @@ const PaneCard = React.memo(function PaneCard({
                 onChange={(nextBody) => controller.editPaneThink(pane.id, { body: nextBody })}
                 onSelectionChange={(start, end) => controller.setPaneSelection(pane.id, start, end)}
                 onFocus={() => controller.focusPaneById(pane.id, { syncDomFocus: false })}
-                onThinkDrop={(thinkid, altKey, insertOffset) =>
+                onThinkDrop={(thinkid, _altKey, insertOffset) => {
+                  onClearWorkingDropState();
                   controller.dropThinkOnPane(thinkid, pane.id, {
-                    mode: altKey ? 'insert' : 'load',
-                    placement: 'replace',
+                    mode: 'insert',
                     insertOffset,
-                  })
-                }
+                  });
+                }}
                 onExternalUrlDrop={(url, altKey) =>
                   controller.dropExternalLinkInPane(pane.id, url, { mode: altKey ? 'tag' : 'link' })
                 }
@@ -799,6 +761,13 @@ interface PaneGroupViewProps {
   snap: PsccSnapshot;
   controller: PsccController;
   isDraggingSplitter: boolean;
+  dropHeaderTargetPaneId: string | null;
+  isDragShieldActive: boolean;
+  onPaneDragStart: (paneId: string) => void;
+  onPaneDragEnd: () => void;
+  onPaneHeaderDragOver: (e: React.DragEvent, paneId: string, paneEl: HTMLDivElement | null) => void;
+  onPaneHeaderDrop: (e: React.DragEvent, paneId: string) => void;
+  onClearWorkingDropState: () => void;
   onStartDrag: (
     groupId: string,
     orientation: 'horizontal' | 'vertical',
@@ -814,6 +783,13 @@ function PaneGroupView({
   snap,
   controller,
   isDraggingSplitter,
+  dropHeaderTargetPaneId,
+  isDragShieldActive,
+  onPaneDragStart,
+  onPaneDragEnd,
+  onPaneHeaderDragOver,
+  onPaneHeaderDrop,
+  onClearWorkingDropState,
   onStartDrag,
 }: PaneGroupViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -849,6 +825,13 @@ function PaneGroupView({
                     snap={snap}
                     controller={controller}
                     isDraggingSplitter={isDraggingSplitter}
+                    isDropHeaderTarget={dropHeaderTargetPaneId === pane.id}
+                    isDragShieldActive={isDragShieldActive}
+                    onPaneDragStart={onPaneDragStart}
+                    onPaneDragEnd={onPaneDragEnd}
+                    onPaneHeaderDragOver={onPaneHeaderDragOver}
+                    onPaneHeaderDrop={onPaneHeaderDrop}
+                    onClearWorkingDropState={onClearWorkingDropState}
                   />
                 </div>
               );
@@ -860,6 +843,13 @@ function PaneGroupView({
               snap={snap}
               controller={controller}
               isDraggingSplitter={isDraggingSplitter}
+              dropHeaderTargetPaneId={dropHeaderTargetPaneId}
+              isDragShieldActive={isDragShieldActive}
+              onPaneDragStart={onPaneDragStart}
+              onPaneDragEnd={onPaneDragEnd}
+              onPaneHeaderDragOver={onPaneHeaderDragOver}
+              onPaneHeaderDrop={onPaneHeaderDrop}
+              onClearWorkingDropState={onClearWorkingDropState}
               onStartDrag={onStartDrag}
             />
           )}
@@ -922,11 +912,66 @@ export function App({
   const [vaultInput, setVaultInput] = useState('');
   const [showVaultPrompt, setShowVaultPrompt] = useState(false);
   const [isDraggingSplitter, setIsDraggingSplitter] = useState(false);
+  const [workingDropOverlay, setWorkingDropOverlay] = useState<WorkingDropOverlay | null>(null);
+  const [isWorkingDragShieldActive, setIsWorkingDragShieldActive] = useState(false);
   const [preferredPanel, setPreferredPanel] = useState<CollapsiblePanelId | null>(null);
   const [viewportWidth, setViewportWidth] = useState(() =>
     initialViewportWidth ?? (typeof window !== 'undefined' ? window.innerWidth : DEFAULT_DESKTOP_VIEWPORT_WIDTH),
   );
   const shellRef = useRef<HTMLDivElement | null>(null);
+  const workingAreaRef = useRef<HTMLElement | null>(null);
+  const draggedPaneIdRef = useRef<string | null>(null);
+  const lastWorkingDropOverlayRef = useRef<WorkingDropOverlay | null>(null);
+
+  const updateWorkingDropOverlay = useCallback((overlay: WorkingDropOverlay | null) => {
+    lastWorkingDropOverlayRef.current = overlay;
+    setWorkingDropOverlay((prev) => {
+      if (prev === overlay) return prev;
+      if (
+        prev &&
+        overlay &&
+        prev.dragKind === overlay.dragKind &&
+        prev.action === overlay.action &&
+        prev.ghost === overlay.ghost &&
+        prev.dir === overlay.dir &&
+        prev.targetPaneId === overlay.targetPaneId &&
+        Math.abs(prev.rect.left - overlay.rect.left) < 0.5 &&
+        Math.abs(prev.rect.top - overlay.rect.top) < 0.5 &&
+        Math.abs(prev.rect.width - overlay.rect.width) < 0.5 &&
+        Math.abs(prev.rect.height - overlay.rect.height) < 0.5
+      ) {
+        return prev;
+      }
+      return overlay;
+    });
+  }, []);
+
+  const clearWorkingDropState = useCallback(() => {
+    lastWorkingDropOverlayRef.current = null;
+    setWorkingDropOverlay(null);
+    setIsWorkingDragShieldActive(false);
+    draggedPaneIdRef.current = null;
+  }, []);
+
+  const handlePaneDragStart = useCallback((paneId: string) => {
+    draggedPaneIdRef.current = paneId;
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onDragEnd = () => {
+      lastWorkingDropOverlayRef.current = null;
+      setWorkingDropOverlay(null);
+      setIsWorkingDragShieldActive(false);
+      draggedPaneIdRef.current = null;
+    };
+    window.addEventListener('dragend', onDragEnd, true);
+    window.addEventListener('drop', onDragEnd, false);
+    return () => {
+      window.removeEventListener('dragend', onDragEnd, true);
+      window.removeEventListener('drop', onDragEnd, false);
+    };
+  }, []);
 
   useEffect(() => {
     const unsub = controller.subscribe(setSnap);
@@ -1240,6 +1285,222 @@ export function App({
   const pendingClosePane = snap.pendingClosePaneId ? paneMap.get(snap.pendingClosePaneId) ?? null : null;
   const isThinkMode = snap.panelDisplayMode === 'Think';
 
+  const resolveWorkingDropOverlay = useCallback(
+    (
+      e: React.DragEvent,
+      dragKind: WorkingDropDragKind,
+      excludePaneId?: string | null,
+    ): WorkingDropOverlay | null => {
+      const workingEl = workingAreaRef.current;
+      if (!workingEl) return null;
+      const workingRect = workingEl.getBoundingClientRect();
+
+      let headerPane: WorkingDropPaneHit | null = null;
+      const headerEl = findElementUnderDrag(e, '.pscc-pane-header', excludePaneId);
+      if (headerEl) {
+        const enclosingPane = headerEl.closest('.pscc-pane[data-pane-id]') as HTMLElement | null;
+        const paneId = enclosingPane?.getAttribute('data-pane-id');
+        if (enclosingPane && paneId) {
+          headerPane = { paneId, rect: enclosingPane.getBoundingClientRect() };
+        }
+      }
+
+      let targetPane: WorkingDropPaneHit | null = null;
+      const paneEl = findElementUnderDrag(e, '.pscc-pane[data-pane-id]', excludePaneId);
+      if (paneEl) {
+        const paneId = paneEl.getAttribute('data-pane-id');
+        if (paneId) {
+          targetPane = { paneId, rect: paneEl.getBoundingClientRect() };
+        }
+      }
+
+      return computeWorkingDropOverlay({
+        workingRect,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        dragKind,
+        paneCount: snap.panes.length,
+        headerPane,
+        targetPane,
+        excludePaneId,
+      });
+    },
+    [snap.panes.length],
+  );
+
+  const handlePaneHeaderDragOver = useCallback(
+    (e: React.DragEvent, paneId: string, paneEl: HTMLDivElement | null) => {
+      const types = e.dataTransfer.types;
+      const isPaneDrag = types.includes(PANE_DRAG_MIME);
+      const isThinkDrag = types.includes(THINK_DRAG_MIME);
+      if (!isPaneDrag && !isThinkDrag) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const excludePaneId = isPaneDrag ? draggedPaneIdRef.current : null;
+      if (excludePaneId && excludePaneId === paneId) {
+        e.dataTransfer.dropEffect = 'none';
+        updateWorkingDropOverlay(null);
+        return;
+      }
+
+      e.dataTransfer.dropEffect = isPaneDrag ? 'move' : 'copy';
+      setIsWorkingDragShieldActive(true);
+      const workingEl = workingAreaRef.current;
+      if (!workingEl || !paneEl) return;
+      const workingRect = workingEl.getBoundingClientRect();
+      const paneRect = paneEl.getBoundingClientRect();
+      updateWorkingDropOverlay(
+        computeWorkingDropOverlay({
+          workingRect,
+          clientX: e.clientX,
+          clientY: e.clientY,
+          dragKind: isPaneDrag ? 'pane' : 'think',
+          paneCount: snap.panes.length,
+          headerPane: { paneId, rect: paneRect },
+          targetPane: { paneId, rect: paneRect },
+          excludePaneId,
+        }),
+      );
+    },
+    [snap.panes.length, updateWorkingDropOverlay],
+  );
+
+  const handlePaneHeaderDrop = useCallback(
+    (e: React.DragEvent, paneId: string) => {
+      const sourcePaneId = e.dataTransfer.getData(PANE_DRAG_MIME);
+      const thinkId = e.dataTransfer.getData(THINK_DRAG_MIME);
+      if (!sourcePaneId && !thinkId) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      clearWorkingDropState();
+
+      if (sourcePaneId) {
+        if (sourcePaneId !== paneId) {
+          controller.movePane(sourcePaneId, paneId, 'swap');
+        }
+        return;
+      }
+
+      if (thinkId) {
+        controller.dropThinkOnPane(thinkId, paneId, {
+          mode: 'load',
+          strategy: 'replace',
+          placement: 'replace',
+        });
+      }
+    },
+    [clearWorkingDropState, controller],
+  );
+
+  const handleWorkingDragOver = useCallback(
+    (e: React.DragEvent) => {
+      const types = e.dataTransfer.types;
+      const isPaneDrag = types.includes(PANE_DRAG_MIME);
+      const isThinkDrag = types.includes(THINK_DRAG_MIME);
+      if (!isPaneDrag && !isThinkDrag) return;
+      e.preventDefault();
+
+      if (isThinkDrag && e.altKey) {
+        const hoveredPaneEl = findElementUnderDrag(e, '.pscc-pane[data-pane-id]');
+        const hoveredPaneId = hoveredPaneEl?.getAttribute('data-pane-id') ?? null;
+        const hoveredPane = hoveredPaneId ? paneMap.get(hoveredPaneId) : null;
+        if (hoveredPane?.displayMode === 'Texteditor' && hoveredPane.doc) {
+          e.dataTransfer.dropEffect = 'link';
+          setIsWorkingDragShieldActive(false);
+          updateWorkingDropOverlay(null);
+          return;
+        }
+      }
+
+      e.dataTransfer.dropEffect = isPaneDrag ? 'move' : 'copy';
+      setIsWorkingDragShieldActive(true);
+      const overlay = resolveWorkingDropOverlay(
+        e,
+        isPaneDrag ? 'pane' : 'think',
+        isPaneDrag ? draggedPaneIdRef.current : null,
+      );
+      updateWorkingDropOverlay(overlay);
+    },
+    [paneMap, resolveWorkingDropOverlay, updateWorkingDropOverlay],
+  );
+
+  const handleWorkingDragLeave = useCallback((e: React.DragEvent) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      lastWorkingDropOverlayRef.current = null;
+      setWorkingDropOverlay(null);
+      setIsWorkingDragShieldActive(false);
+    }
+  }, []);
+
+  const handleWorkingDrop = useCallback(
+    (e: React.DragEvent) => {
+      const sourcePaneId = e.dataTransfer.getData(PANE_DRAG_MIME);
+      const thinkId = e.dataTransfer.getData(THINK_DRAG_MIME);
+      if (!sourcePaneId && !thinkId) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      const overlay =
+        resolveWorkingDropOverlay(
+          e,
+          sourcePaneId ? 'pane' : 'think',
+          sourcePaneId || draggedPaneIdRef.current,
+        ) ?? lastWorkingDropOverlayRef.current;
+      clearWorkingDropState();
+
+      if (sourcePaneId) {
+        if (!overlay) return;
+        if (overlay.action === 'replace' && overlay.targetPaneId) {
+          controller.movePane(sourcePaneId, overlay.targetPaneId, 'swap');
+        } else if (overlay.action === 'add') {
+          controller.movePaneToEdge(sourcePaneId, overlay.dir);
+        } else if (overlay.action === 'split' && overlay.targetPaneId) {
+          controller.movePane(sourcePaneId, overlay.targetPaneId, overlay.dir);
+        }
+        return;
+      }
+
+      if (thinkId) {
+        if (e.altKey) {
+          const hoveredPaneEl = findElementUnderDrag(e, '.pscc-pane[data-pane-id]');
+          const hoveredPaneId = hoveredPaneEl?.getAttribute('data-pane-id') ?? snap.focusedPane?.id;
+          const hoveredPane = hoveredPaneId ? paneMap.get(hoveredPaneId) : null;
+          if (hoveredPane?.displayMode === 'Texteditor' && hoveredPane.doc) {
+            controller.dropThinkOnPane(thinkId, hoveredPane.id, { mode: 'insert' });
+            return;
+          }
+        }
+        if (!overlay) return;
+        if (overlay.action === 'replace') {
+          controller.dropThinkOnPane(thinkId, overlay.targetPaneId, {
+            mode: 'load',
+            strategy: 'replace',
+            placement: 'replace',
+          });
+        } else if (overlay.action === 'add') {
+          controller.dropThinkOnPane(thinkId, overlay.targetPaneId, {
+            mode: 'load',
+            strategy: 'add',
+            placement: overlay.dir,
+          });
+        } else {
+          controller.dropThinkOnPane(thinkId, overlay.targetPaneId, {
+            mode: 'load',
+            strategy: 'split',
+            placement: overlay.dir,
+          });
+        }
+      }
+    },
+    [clearWorkingDropState, controller, paneMap, resolveWorkingDropOverlay, snap.focusedPane?.id],
+  );
+
+  const dropHeaderTargetPaneId =
+    workingDropOverlay?.ghost === 'replaced' ? (workingDropOverlay.targetPaneId ?? null) : null;
+
   return (
     <div
       ref={shellRef}
@@ -1351,9 +1612,14 @@ export function App({
             onResizePanel={handleResizePanel}
           />
           <section
+            ref={workingAreaRef}
             className="pscc-working"
             aria-label="Workingマルチペイン領域"
             data-working-width={responsiveLayout.workingWidth}
+            onDragEnter={handleWorkingDragOver}
+            onDragOver={handleWorkingDragOver}
+            onDragLeave={handleWorkingDragLeave}
+            onDrop={handleWorkingDrop}
           >
             <PaneGroupView
               group={snap.layout}
@@ -1361,8 +1627,35 @@ export function App({
               snap={snap}
               controller={controller}
               isDraggingSplitter={isDraggingSplitter}
+              dropHeaderTargetPaneId={dropHeaderTargetPaneId}
+              isDragShieldActive={isWorkingDragShieldActive}
+              onPaneDragStart={handlePaneDragStart}
+              onPaneDragEnd={clearWorkingDropState}
+              onPaneHeaderDragOver={handlePaneHeaderDragOver}
+              onPaneHeaderDrop={handlePaneHeaderDrop}
+              onClearWorkingDropState={clearWorkingDropState}
               onStartDrag={handleStartSplitterDrag}
             />
+            {workingDropOverlay && (
+              <div
+                className={`pscc-working-drop-overlay pscc-working-drop-overlay--${workingDropOverlay.ghost}`}
+                data-drop-ghost={workingDropOverlay.ghost}
+                data-drop-action={workingDropOverlay.action}
+                data-drop-dir={workingDropOverlay.dir}
+                data-drop-target-pane={workingDropOverlay.targetPaneId ?? ''}
+                style={{
+                  left: `${workingDropOverlay.rect.left}px`,
+                  top: `${workingDropOverlay.rect.top}px`,
+                  width: `${workingDropOverlay.rect.width}px`,
+                  height: `${workingDropOverlay.rect.height}px`,
+                }}
+                aria-hidden="true"
+              >
+                <span className="pscc-working-drop-badge">
+                  {getWorkingDropGhostLabel(workingDropOverlay)}
+                </span>
+              </div>
+            )}
           </section>
         </section>
 

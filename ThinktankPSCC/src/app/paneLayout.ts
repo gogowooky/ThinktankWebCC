@@ -408,14 +408,18 @@ function insertRelativeRecursive(
   );
   if (directIdx >= 0) {
     const anchor = group.children[directIdx] as PaneLeafNode;
-    if (group.orientation === desiredOrientation) {
+    if (group.orientation === desiredOrientation || (group.id === 'root' && group.children.length === 1)) {
       const half = Math.max(MIN_PANE_RATIO, anchor.ratio / 2);
       const nextChildren = [...group.children];
       nextChildren[directIdx] = { ...anchor, ratio: half };
       const newLeaf: PaneLeafNode = { type: 'pane', paneId: newPaneId, ratio: half };
       nextChildren.splice(before ? directIdx : directIdx + 1, 0, newLeaf);
       return {
-        node: { ...group, children: normalizeChildrenRatios(nextChildren) },
+        node: {
+          ...group,
+          orientation: desiredOrientation,
+          children: normalizeChildrenRatios(nextChildren),
+        },
         inserted: true,
       };
     }
@@ -525,6 +529,19 @@ export function insertPaneAtEdge(
     ratio: 100,
     children: normalizeChildrenRatios(before ? [edgeLeaf, wrappedOld] : [wrappedOld, edgeLeaf]),
   };
+}
+
+/** Move an existing pane (`sourcePaneId`) to the outer edge (`left` | `right` | `top` | `bottom`) of the root layout. */
+export function movePaneToEdgeInLayout(
+  root: PaneGroupNode,
+  sourcePaneId: string,
+  dir: PaneEdgeDirection,
+): PaneGroupNode {
+  if (!layoutContainsPane(root, sourcePaneId)) return root;
+  if (getLayoutPaneOrder(root).length <= 1) return root;
+  const withoutSource = removePaneFromLayout(root, sourcePaneId);
+  if (!withoutSource) return root;
+  return insertPaneAtEdge(withoutSource, sourcePaneId, dir);
 }
 
 /** Equalize ratios of all groups matching the requested orientation (`horizontal` for width, `vertical` for height). */

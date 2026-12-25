@@ -563,10 +563,16 @@ export const MonacoEditorView = React.memo(function MonacoEditorView({
   }, [fullWidthSpaceVisible, highlighterText, highlighterOptions, styleVersion]);
 
   const handleDragOver = (e: React.DragEvent) => {
-    if (
-      e.dataTransfer.types.includes(THINK_DRAG_MIME) ||
-      e.dataTransfer.types.includes('text/uri-list')
-    ) {
+    const types = e.dataTransfer.types;
+    if (types.includes(THINK_DRAG_MIME)) {
+      // Allow bubbling to WorkingPanel so split/add/replace ghosts & drops are handled centrally.
+      e.preventDefault();
+      if (e.altKey) {
+        e.dataTransfer.dropEffect = 'link';
+      }
+      return;
+    }
+    if (types.includes('text/uri-list')) {
       e.preventDefault();
       e.dataTransfer.dropEffect = e.altKey ? 'link' : 'copy';
     }
@@ -574,19 +580,23 @@ export const MonacoEditorView = React.memo(function MonacoEditorView({
 
   const handleDrop = (e: React.DragEvent) => {
     const thinkId = e.dataTransfer.getData(THINK_DRAG_MIME);
-    if (thinkId && onThinkDrop) {
-      e.preventDefault();
-      e.stopPropagation();
-      let offset = caretPos;
-      const editor = editorRef.current;
-      const model = editor?.getModel();
-      if (editor && model) {
-        const target = editor.getTargetAtClientPoint(e.clientX, e.clientY);
-        if (target?.position) {
-          offset = lineColumnToOffset(model.getValue(), target.position.lineNumber, target.position.column);
+    if (thinkId) {
+      // Only intercept Alt+ThinkFileDrag here so we can compute exact Monaco drop offset for tag insertion.
+      // Normal ThinkFileDrag must bubble up to WorkingPanel for pane split / add / replace.
+      if (e.altKey && onThinkDrop) {
+        e.preventDefault();
+        e.stopPropagation();
+        let offset = caretPos;
+        const editor = editorRef.current;
+        const model = editor?.getModel();
+        if (editor && model) {
+          const target = editor.getTargetAtClientPoint(e.clientX, e.clientY);
+          if (target?.position) {
+            offset = lineColumnToOffset(model.getValue(), target.position.lineNumber, target.position.column);
+          }
         }
+        onThinkDrop(thinkId, true, offset);
       }
-      onThinkDrop(thinkId, e.altKey, offset);
       return;
     }
 
@@ -605,6 +615,7 @@ export const MonacoEditorView = React.memo(function MonacoEditorView({
       data-focus-primary="true"
       data-monaco-bridge-id={bridgeId}
       tabIndex={-1}
+      onDragEnter={handleDragOver}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
     />
