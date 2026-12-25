@@ -1,0 +1,765 @@
+/**
+ * Pure TextEditor cursor navigation, heading/folding/style/highlighter/link operations,
+ * and per-pane Undo/Redo stack.
+ * Keeps keyboard-driven editor actions deterministic and testable in Node without a DOM,
+ * while sharing identical rules with the live Monaco Editor view.
+ */
+
+import { collectHeadings, findFrontmatterRange } from './markdownRenderer.ts';
+
+export interface EditorHistoryEntry {
+  readonly body: string;
+  readonly caretPos: number;
+}
+
+export interface EditorUndoState {
+  readonly undoStack: readonly EditorHistoryEntry[];
+  readonly redoStack: readonly EditorHistoryEntry[];
+}
+
+const MAX_UNDO_DEPTH = 100;
+
+export function createEmptyUndoState(): EditorUndoState {
+  return { undoStack: [], redoStack: [] };
+}
+
+export function pushUndoEntry(
+  state: EditorUndoState,
+  entry: EditorHistoryEntry,
+): EditorUndoState {
+  const nextUndo = [...state.undoStack, entry];
+  if (nextUndo.length > MAX_UNDO_DEPTH) {
+    nextUndo.splice(0, nextUndo.length - MAX_UNDO_DEPTH);
+  }
+  return { undoStack: nextUndo, redoStack: [] };
+}
+
+export function clampPos(text: string, pos: number): number {
+  if (!Number.isFinite(pos)) return 0;
+  return Math.max(0, Math.min(text.length, Math.floor(pos)));
+}
+
+export function getLineBounds(text: string, pos: number): { start: number; end: number } {
+  const p = clampPos(text, pos);
+  const prevNl = text.lastIndexOf('\n', p - 1);
+  const start = prevNl < 0 ? 0 : prevNl + 1;
+  const nextNl = text.indexOf('\n', p);
+  const end = nextNl < 0 ? text.length : nextNl;
+  return { start, end };
+}
+
+/** Convert 0-based character offset to 1-based `{ line, column }`. */
+export function offsetToLineColumn(text: string, offset: number): { line: number; column: number } {
+  const p = clampPos(text, offset);
+  let line = 1;
+  let lineStart = 0;
+  for (let i = 0; i < p; i++) {
+    if (text[i] === '\n') {
+      line += 1;
+      lineStart = i + 1;
+    }
+  }
+  return { line, column: p - lineStart + 1 };
+}
+
+/** Convert 1-based `{ line, column }` to 0-based character offset. */
+export function lineColumnToOffset(text: string, lineNumber: number, column = 1): number {
+  const lines = text.split('\n');
+  const clampedLine = Math.max(1, Math.min(lines.length, Math.floor(lineNumber)));
+  let offset = 0;
+  for (let i = 0; i < clampedLine - 1; i++) {
+    offset += lines[i].length + 1;
+  }
+  const maxCol = lines[clampedLine - 1].length + 1;
+  const clampedCol = Math.max(1, Math.min(maxCol, Math.floor(column)));
+  return offset + (clampedCol - 1);
+}
+
+function isWordChar(ch: string): boolean {
+  return /[\p{L}\p{N}_]/u.test(ch);
+}
+
+/** Move cursor by char, word, or line in direction next/prev. */
+export function moveCursor(
+  text: string,
+  pos: number,
+  unit: 'char' | 'word' | 'line',
+  dir: 'next' | 'prev',
+): number {
+  const p = clampPos(text, pos);
+  if (unit === 'char') {
+    return clampPos(text, dir === 'next' ? p + 1 : p - 1);
+  }
+
+  if (unit === 'word') {
+    if (dir === 'next') {
+      let i = p;
+      while (i < text.length && !isWordChar(text[i])) i++;
+      while (i < text.length && isWordChar(text[i])) i++;
+      return i;
+    }
+    let i = p;
+    while (i > 0 && !isWordChar(text[i - 1])) i--;
+    while (i > 0 && isWordChar(text[i - 1])) i--;
+    return i;
+  }
+
+  // unit === 'line'
+  const { start, end } = getLineBounds(text, p);
+  const col = p - start;
+  if (dir === 'prev') {
+    if (start === 0) return 0;
+    const prevEnd = start - 1;
+    const prevBounds = getLineBounds(text, prevEnd);
+    return Math.min(prevBounds.end, prevBounds.start + col);
+  }
+  if (end >= text.length) return text.length;
+  const nextStart = end + 1;
+  const nextBounds = getLineBounds(text, nextStart);
+  return Math.min(nextBounds.end, nextBounds.start + col);
+}
+
+/** Jump cursor to lineStart or lineEnd. */
+export function moveCursorTo(
+  text: string,
+  pos: number,
+  target: 'lineStart' | 'lineEnd',
+): number {
+  const { start, end } = getLineBounds(text, pos);
+  return target === 'lineStart' ? start : end;
+}
+
+/** Delete selection or 1 character before caret (`Ctrl+H` / EraseBackward). */
+export function eraseBackwardText(
+  text: string,
+  selStart: number,
+  selEnd: number,
+): { text: string; caret: number; changed: boolean } {
+  const a = clampPos(text, Math.min(selStart, selEnd));
+  const b = clampPos(text, Math.max(selStart, selEnd));
+  if (a !== b) {
+    return { text: text.slice(0, a) + text.slice(b), caret: a, changed: true };
+  }
+  if (a === 0) {
+    return { text, caret: 0, changed: false };
+  }
+  return { text: text.slice(0, a - 1) + text.slice(a), caret: a - 1, changed: true };
+}
+
+/** Delete selection or 1 character after caret (`Delete`). */
+export function deleteForwardText(
+  text: string,
+  selStart: number,
+  selEnd: number,
+): { text: string; caret: number; changed: boolean } {
+  const a = clampPos(text, Math.min(selStart, selEnd));
+  const b = clampPos(text, Math.max(selStart, selEnd));
+  if (a !== b) {
+    return { text: text.slice(0, a) + text.slice(b), caret: a, changed: true };
+  }
+  if (a >= text.length) {
+    return { text, caret: a, changed: false };
+  }
+  return { text: text.slice(0, a) + text.slice(a + 1), caret: a, changed: true };
+}
+
+/** Insert text at selection range (replacing selection if non-empty). */
+export function insertTextAtRange(
+  text: string,
+  selStart: number,
+  selEnd: number,
+  insertion: string,
+): { text: string; caret: number } {
+  const a = clampPos(text, Math.min(selStart, selEnd));
+  const b = clampPos(text, Math.max(selStart, selEnd));
+  const next = text.slice(0, a) + insertion + text.slice(b);
+  return { text: next, caret: a + insertion.length };
+}
+
+// ── Heading Level Step (`TextEditor.Heading.Level.Step`) ────────────────────
+
+export function getHeadingLevel(lineContent: string): number {
+  const m = lineContent.match(/^(\s{0,3})(#{1,6})\s/);
+  return m ? m[2].length : 0;
+}
+
+/** Increment (`# ` -> `## `) or decrement (`## ` -> `# `, `# ` -> plain) heading level for selected lines. */
+export function stepHeadingLevelInText(
+  text: string,
+  selStart: number,
+  selEnd: number,
+  dir: 'inc' | 'dec',
+): { text: string; caret: number; changed: boolean } {
+  const a = clampPos(text, Math.min(selStart, selEnd));
+  const b = clampPos(text, Math.max(selStart, selEnd));
+  const startLC = offsetToLineColumn(text, a);
+  const endLC = offsetToLineColumn(text, b);
+  const lines = text.split('\n');
+  let changed = false;
+  let firstDelta = 0;
+
+  for (let lineIdx = startLC.line - 1; lineIdx <= endLC.line - 1; lineIdx++) {
+    const line = lines[lineIdx];
+    const level = getHeadingLevel(line);
+    if (dir === 'inc') {
+      if (level === 0) {
+        const m = line.match(/^(\s*)(.*)$/);
+        const indent = m ? m[1] : '';
+        const rest = m ? m[2] : line;
+        lines[lineIdx] = `${indent}# ${rest}`;
+        changed = true;
+        if (lineIdx === startLC.line - 1) firstDelta = 2;
+      } else if (level < 6) {
+        const m = line.match(/^(\s*)(#+)(\s*)(.*)$/);
+        if (m) {
+          lines[lineIdx] = `${m[1]}${m[2]}#${m[3]}${m[4]}`;
+          changed = true;
+          if (lineIdx === startLC.line - 1) firstDelta = 1;
+        }
+      }
+    } else if (level > 0) {
+      const m = line.match(/^(\s*)(#+)(\s*)(.*)$/);
+      if (m) {
+        if (level === 1) {
+          const dropSpace = m[3].length > 0 ? m[3].slice(1) : '';
+          lines[lineIdx] = `${m[1]}${dropSpace}${m[4]}`;
+          if (lineIdx === startLC.line - 1) firstDelta = -(1 + (m[3].length > 0 ? 1 : 0));
+        } else {
+          lines[lineIdx] = `${m[1]}${m[2].slice(0, -1)}${m[3]}${m[4]}`;
+          if (lineIdx === startLC.line - 1) firstDelta = -1;
+        }
+        changed = true;
+      }
+    }
+  }
+
+  if (!changed) return { text, caret: a, changed: false };
+  const nextText = lines.join('\n');
+  return { text: nextText, caret: clampPos(nextText, a + firstDelta), changed: true };
+}
+
+// ── Bullet / Comment Style Cycling (`TextEditor.Style.Cycle`) ───────────────
+
+export function parseMarksCsv(csv: string): string[] {
+  return csv
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+}
+
+export function cycleLinePrefixStyle(
+  text: string,
+  selStart: number,
+  selEnd: number,
+  marks: readonly string[],
+  dir: 'next' | 'prev',
+  alignToPreviousLine: boolean,
+): { text: string; caret: number; changed: boolean } {
+  const styles = marks.filter(Boolean).map((m) => (m.endsWith(' ') ? m : `${m} `));
+  styles.push('');
+  if (styles.length <= 1) return { text, caret: clampPos(text, selStart), changed: false };
+
+  const sortedNonEmpty = styles.filter((s) => s !== '').sort((x, y) => y.length - x.length);
+  const a = clampPos(text, Math.min(selStart, selEnd));
+  const b = clampPos(text, Math.max(selStart, selEnd));
+  const startLC = offsetToLineColumn(text, a);
+  const endLC = offsetToLineColumn(text, b);
+  const lines = text.split('\n');
+  let changed = false;
+
+  for (let lineIdx = startLC.line - 1; lineIdx <= endLC.line - 1; lineIdx++) {
+    const lineContent = lines[lineIdx];
+    const currentIndent = alignToPreviousLine ? (lineContent.match(/^\s*/)?.[0] ?? '') : '';
+    const content = alignToPreviousLine ? lineContent.slice(currentIndent.length) : lineContent;
+    let indent = currentIndent;
+    if (alignToPreviousLine && lineIdx > 0) {
+      const prevLine = lines[lineIdx - 1];
+      const firstNonSpace = prevLine.search(/\S/);
+      if (firstNonSpace >= 0) indent = prevLine.slice(0, firstNonSpace);
+    }
+
+    const matched = sortedNonEmpty.find((s) => content.startsWith(s)) ?? null;
+    let nextLine: string;
+    if (matched !== null) {
+      const idx = Math.max(0, styles.indexOf(matched));
+      const nextIdx = dir === 'next' ? (idx + 1) % styles.length : (idx - 1 + styles.length) % styles.length;
+      nextLine = `${indent}${styles[nextIdx]}${content.slice(matched.length)}`;
+    } else {
+      const blankIdx = styles.indexOf('');
+      const idx = blankIdx >= 0 ? blankIdx : styles.length - 1;
+      const nextIdx = dir === 'next' ? (idx + 1) % styles.length : (idx - 1 + styles.length) % styles.length;
+      nextLine = `${indent}${styles[nextIdx]}${content}`;
+    }
+
+    if (nextLine !== lineContent) {
+      lines[lineIdx] = nextLine;
+      changed = true;
+    }
+  }
+
+  if (!changed) return { text, caret: a, changed: false };
+  const nextText = lines.join('\n');
+  const nextCaret = lineColumnToOffset(nextText, startLC.line, lines[startLC.line - 1].length + 1);
+  return { text: nextText, caret: nextCaret, changed: true };
+}
+
+// ── Heading Outline & Folding Logic ─────────────────────────────────────────
+
+export interface HeadingOutlineEntry {
+  readonly line: number; // 1-based
+  readonly level: number;
+  readonly offset: number; // 0-based
+  readonly headingNumber: string;
+  readonly isHidden: boolean;
+  readonly isFrontmatter?: boolean;
+  readonly scopeEndLine: number;
+}
+
+export function buildHeadingOutline(
+  text: string,
+  foldedLines: ReadonlySet<number> = new Set(),
+): HeadingOutlineEntry[] {
+  const lines = text.split('\n');
+  const lineCount = lines.length;
+  const rawEntries: Array<{
+    line: number;
+    level: number;
+    offset: number;
+    headingNumber: string;
+    isFrontmatter?: boolean;
+  }> = [];
+
+  const fm = findFrontmatterRange(text);
+  if (fm) {
+    rawEntries.push({
+      line: fm.start,
+      level: 1,
+      offset: 0,
+      headingNumber: '0',
+      isFrontmatter: true,
+    });
+  }
+
+  const counters = [0, 0, 0, 0, 0, 0];
+  for (const h of collectHeadings(text)) {
+    while (counters.length < h.level) counters.push(0);
+    counters[h.level - 1] += 1;
+    for (let k = h.level; k < counters.length; k++) counters[k] = 0;
+    rawEntries.push({
+      line: h.line,
+      level: h.level,
+      offset: lineColumnToOffset(text, h.line, 1),
+      headingNumber: counters.slice(0, h.level).join('.'),
+    });
+  }
+
+  const result: HeadingOutlineEntry[] = [];
+  let foldedParentLevel = -1;
+
+  for (let i = 0; i < rawEntries.length; i++) {
+    const entry = rawEntries[i];
+    let isHidden = false;
+    if (foldedParentLevel !== -1 && entry.level > foldedParentLevel) {
+      isHidden = true;
+    } else {
+      foldedParentLevel = -1;
+    }
+    if (foldedLines.has(entry.line) && !entry.isFrontmatter && foldedParentLevel === -1) {
+      foldedParentLevel = entry.level;
+    }
+
+    let scopeEndLine = lineCount;
+    if (entry.isFrontmatter) {
+      scopeEndLine = fm?.end ?? entry.line;
+    } else {
+      for (let j = i + 1; j < rawEntries.length; j++) {
+        if (rawEntries[j].level <= entry.level) {
+          scopeEndLine = rawEntries[j].line - 1;
+          break;
+        }
+      }
+    }
+
+    result.push({
+      ...entry,
+      isHidden,
+      scopeEndLine,
+    });
+  }
+
+  return result;
+}
+
+export function findCurrentHeadingEntry(
+  outline: readonly HeadingOutlineEntry[],
+  offset: number,
+): HeadingOutlineEntry | null {
+  let current: HeadingOutlineEntry | null = null;
+  for (const entry of outline) {
+    if (entry.offset <= offset) current = entry;
+    else break;
+  }
+  return current;
+}
+
+export type HeadingMoveTarget =
+  | 'parent'
+  | 'siblingNext'
+  | 'siblingPrev'
+  | 'siblingFirst'
+  | 'siblingLast'
+  | 'visibleNext'
+  | 'visiblePrev';
+
+export function resolveHeadingMove(
+  text: string,
+  caretOffset: number,
+  foldedLines: ReadonlySet<number>,
+  target: HeadingMoveTarget,
+): HeadingOutlineEntry | null {
+  const outline = buildHeadingOutline(text, foldedLines);
+  if (outline.length === 0) return null;
+
+  if (target === 'visibleNext') {
+    return outline.find((h) => h.offset > caretOffset && !h.isHidden) ?? null;
+  }
+  if (target === 'visiblePrev') {
+    return [...outline].reverse().find((h) => h.offset < caretOffset && !h.isHidden) ?? null;
+  }
+
+  const cur = findCurrentHeadingEntry(outline, caretOffset);
+  if (!cur) return null;
+
+  const parentPrefix = (num: string) => num.split('.').slice(0, -1).join('.');
+
+  if (target === 'parent') {
+    if (cur.level <= 1 || cur.isFrontmatter) return cur;
+    const pNum = parentPrefix(cur.headingNumber);
+    return outline.find((h) => !h.isFrontmatter && h.headingNumber === pNum) ?? null;
+  }
+
+  const pNum = parentPrefix(cur.headingNumber);
+  const siblings = outline.filter(
+    (h) => !h.isFrontmatter && h.level === cur.level && parentPrefix(h.headingNumber) === pNum,
+  );
+  if (siblings.length === 0) return null;
+
+  const curIdx = siblings.findIndex((s) => s.line === cur.line);
+  if (target === 'siblingFirst') return siblings[0];
+  if (target === 'siblingLast') return siblings[siblings.length - 1];
+  if (target === 'siblingNext') return curIdx >= 0 && curIdx + 1 < siblings.length ? siblings[curIdx + 1] : null;
+  if (target === 'siblingPrev') return curIdx > 0 ? siblings[curIdx - 1] : null;
+  return null;
+}
+
+/** Compute next set of folded heading lines for `TextEditor.Heading.Step` (open | close). */
+export function stepHeadingFoldState(
+  text: string,
+  caretOffset: number,
+  currentFolded: ReadonlySet<number>,
+  dir: 'open' | 'close',
+): { folded: Set<number>; changedLines: number[]; nextCaretOffset?: number } {
+  const outline = buildHeadingOutline(text, currentFolded);
+  const cur = findCurrentHeadingEntry(outline, caretOffset);
+  const next = new Set(currentFolded);
+  if (!cur) return { folded: next, changedLines: [] };
+
+  const descendantsOf = (parent: HeadingOutlineEntry) =>
+    outline.filter(
+      (d) => !d.isFrontmatter && d.line > parent.line && d.line <= parent.scopeEndLine && d.level > parent.level,
+    );
+
+  const parentPrefix = (num: string) => num.split('.').slice(0, -1).join('.');
+  const siblings = outline.filter(
+    (d) =>
+      !d.isFrontmatter &&
+      d.line !== cur.line &&
+      d.level === cur.level &&
+      parentPrefix(d.headingNumber) === parentPrefix(cur.headingNumber),
+  );
+
+  if (dir === 'open') {
+    if (next.has(cur.line)) {
+      next.delete(cur.line);
+      return { folded: next, changedLines: [cur.line] };
+    }
+    const closedDesc = descendantsOf(cur).filter((d) => next.has(d.line));
+    if (closedDesc.length > 0) {
+      const shallowest = Math.min(...closedDesc.map((d) => d.level));
+      const targets = closedDesc.filter((d) => d.level === shallowest);
+      for (const t of targets) next.delete(t.line);
+      return { folded: next, changedLines: targets.map((t) => t.line) };
+    }
+    const closedSibs = siblings.filter((s) => next.has(s.line));
+    if (closedSibs.length > 0) {
+      for (const s of closedSibs) next.delete(s.line);
+      return { folded: next, changedLines: closedSibs.map((s) => s.line) };
+    }
+    const closedSibDesc = siblings.flatMap(descendantsOf).filter((d) => next.has(d.line));
+    if (closedSibDesc.length > 0) {
+      const shallowest = Math.min(...closedSibDesc.map((d) => d.level));
+      const targets = closedSibDesc.filter((d) => d.level === shallowest);
+      for (const t of targets) next.delete(t.line);
+      return { folded: next, changedLines: targets.map((t) => t.line) };
+    }
+    return { folded: next, changedLines: [] };
+  }
+
+  // dir === 'close': deepest open descendants first, then current heading itself, then move to parent & close parent
+  const openDesc = descendantsOf(cur).filter((d) => d.scopeEndLine > d.line && !next.has(d.line));
+  if (openDesc.length > 0) {
+    const deepest = Math.max(...openDesc.map((d) => d.level));
+    const targets = openDesc.filter((d) => d.level === deepest);
+    for (const t of targets) next.add(t.line);
+    return { folded: next, changedLines: targets.map((t) => t.line) };
+  }
+  if (cur.scopeEndLine > cur.line && !next.has(cur.line)) {
+    next.add(cur.line);
+    return { folded: next, changedLines: [cur.line], nextCaretOffset: cur.offset };
+  }
+  // If already folded, close parent heading if any
+  if (cur.level > 1 && !cur.isFrontmatter) {
+    const pNum = parentPrefix(cur.headingNumber);
+    const parent = outline.find((h) => !h.isFrontmatter && h.headingNumber === pNum);
+    if (parent && parent.scopeEndLine > parent.line && !next.has(parent.line)) {
+      next.add(parent.line);
+      return { folded: next, changedLines: [parent.line], nextCaretOffset: parent.offset };
+    }
+  }
+  return { folded: next, changedLines: [] };
+}
+
+/** Compute next set of folded heading lines for `TextEditor.Folding.SetLevel` (`1` | `2` | `all` | `none`). */
+export function computeFoldingLevelState(
+  text: string,
+  caretOffset: number,
+  level: '1' | '2' | 'all' | 'none',
+): { folded: Set<number>; nextCaretOffset?: number } {
+  const outline = buildHeadingOutline(text);
+  const next = new Set<number>();
+
+  if (level === 'all') {
+    return { folded: next };
+  }
+
+  if (level === 'none') {
+    for (const h of outline) {
+      if (h.scopeEndLine > h.line) next.add(h.line);
+    }
+    const cur = findCurrentHeadingEntry(outline, caretOffset);
+    const top = cur
+      ? outline.find(
+          (h) => !h.isFrontmatter && h.level === 1 && h.line <= cur.line && cur.line <= h.scopeEndLine,
+        ) ?? outline[0]
+      : outline[0];
+    return { folded: next, nextCaretOffset: top?.offset };
+  }
+
+  const closeFromLevel = level === '1' ? 2 : 3;
+  for (let i = 0; i < outline.length; i++) {
+    const h = outline[i];
+    if (h.scopeEndLine <= h.line) continue;
+    const hasChildHeading = !h.isFrontmatter && i + 1 < outline.length && outline[i + 1].level > h.level;
+    if (h.level >= closeFromLevel || !hasChildHeading) {
+      next.add(h.line);
+    }
+  }
+
+  // Move caret out of closing scope to nearest open ancestor heading
+  const cur = findCurrentHeadingEntry(outline, caretOffset);
+  let nextCaretOffset: number | undefined;
+  if (cur && next.has(cur.line) && cur.level >= closeFromLevel) {
+    const ancestor = [...outline]
+      .reverse()
+      .find((h) => h.offset <= caretOffset && h.level < closeFromLevel && !h.isFrontmatter);
+    if (ancestor) nextCaretOffset = ancestor.offset;
+  }
+  return { folded: next, nextCaretOffset };
+}
+
+// ── Highlighter Pattern & Navigation ────────────────────────────────────────
+
+export interface HighlighterOptions {
+  readonly isCaseSensitive?: boolean;
+  readonly isRegex?: boolean;
+  readonly isWidthSensitive?: boolean;
+}
+
+export function splitHighlighterGroups(highlightText: string): string[] {
+  return highlightText.split(',').slice(0, 6);
+}
+
+export function splitHighlighterWords(groupStr: string): string[] {
+  return groupStr
+    .split(/[ \u3000]+/)
+    .map((w) => w.trim())
+    .filter((w) => w.length > 0);
+}
+
+export function expandZenHanAlphanumeric(text: string, matchCase = false): string {
+  let result = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const code = ch.charCodeAt(0);
+    if (code >= 0x30 && code <= 0x39) {
+      const zen = String.fromCharCode(code - 0x30 + 0xff10);
+      result += `[${ch}${zen}]`;
+    } else if (code >= 0xff10 && code <= 0xff19) {
+      const han = String.fromCharCode(code - 0xff10 + 0x30);
+      result += `[${han}${ch}]`;
+    } else if (code >= 0x41 && code <= 0x5a) {
+      const zenU = String.fromCharCode(code - 0x41 + 0xff21);
+      if (matchCase) result += `[${ch}${zenU}]`;
+      else result += `[${ch}${ch.toLowerCase()}${zenU}${String.fromCharCode(code - 0x41 + 0xff41)}]`;
+    } else if (code >= 0x61 && code <= 0x7a) {
+      const zenL = String.fromCharCode(code - 0x61 + 0xff41);
+      if (matchCase) result += `[${ch}${zenL}]`;
+      else result += `[${ch}${ch.toUpperCase()}${zenL}${String.fromCharCode(code - 0x61 + 0xff21)}]`;
+    } else if (code >= 0xff21 && code <= 0xff3a) {
+      const hanU = String.fromCharCode(code - 0xff21 + 0x41);
+      if (matchCase) result += `[${hanU}${ch}]`;
+      else result += `[${hanU}${hanU.toLowerCase()}${ch}${String.fromCharCode(code - 0xff21 + 0xff41)}]`;
+    } else if (code >= 0xff41 && code <= 0xff5a) {
+      const hanL = String.fromCharCode(code - 0xff41 + 0x61);
+      if (matchCase) result += `[${hanL}${ch}]`;
+      else result += `[${hanL}${hanL.toUpperCase()}${ch}${String.fromCharCode(code - 0xff41 + 0xff21)}]`;
+    } else {
+      result += ch;
+    }
+  }
+  return result;
+}
+
+export function buildHighlighterGroupRegex(
+  words: readonly string[],
+  options: HighlighterOptions = {},
+): RegExp | null {
+  if (words.length === 0) return null;
+  const patterns = words.map((w) => {
+    if (options.isRegex) return w;
+    const escaped = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return options.isWidthSensitive ? escaped : expandZenHanAlphanumeric(escaped, options.isCaseSensitive ?? false);
+  });
+  try {
+    return new RegExp(patterns.join('|'), options.isCaseSensitive ? 'g' : 'gi');
+  } catch {
+    return null;
+  }
+}
+
+export interface TextMatchRange {
+  readonly start: number;
+  readonly end: number;
+  readonly groupIndex: number;
+}
+
+export function findHighlighterMatchesInText(
+  text: string,
+  highlightText: string,
+  options: HighlighterOptions = {},
+): TextMatchRange[] {
+  const groups = splitHighlighterGroups(highlightText);
+  const matches: TextMatchRange[] = [];
+
+  groups.forEach((group, groupIndex) => {
+    const words = splitHighlighterWords(group);
+    const regex = buildHighlighterGroupRegex(words, options);
+    if (!regex) return;
+    let m: RegExpExecArray | null;
+    while ((m = regex.exec(text)) !== null) {
+      if (m[0].length === 0) {
+        regex.lastIndex += 1;
+        continue;
+      }
+      matches.push({ start: m.index, end: m.index + m[0].length, groupIndex });
+    }
+  });
+
+  matches.sort((a, b) => a.start - b.start || a.groupIndex - b.groupIndex);
+  return matches;
+}
+
+export interface HighlightedTextSegment {
+  readonly text: string;
+  /** 0-based highlighter group index when matched; undefined for plain text. */
+  readonly groupIndex?: number;
+}
+
+/**
+ * Split a string into plain and highlighted segments (earlier group takes precedence on overlap).
+ * Shared by ThinkListPanel rows and unit tests.
+ */
+export function splitTextByHighlighterMatches(
+  text: string,
+  highlightText: string,
+  options: HighlighterOptions = {},
+): HighlightedTextSegment[] {
+  if (!text || !highlightText.trim()) {
+    return text ? [{ text }] : [];
+  }
+  const matches = findHighlighterMatchesInText(text, highlightText, options);
+  if (matches.length === 0) return [{ text }];
+
+  const segments: HighlightedTextSegment[] = [];
+  let cursor = 0;
+  for (const m of matches) {
+    if (m.start < cursor) continue;
+    if (m.start > cursor) {
+      segments.push({ text: text.slice(cursor, m.start) });
+    }
+    segments.push({ text: text.slice(m.start, m.end), groupIndex: m.groupIndex });
+    cursor = m.end;
+  }
+  if (cursor < text.length) {
+    segments.push({ text: text.slice(cursor) });
+  }
+  return segments;
+}
+
+export function pickHighlighterMatchOffset(
+  matches: readonly TextMatchRange[],
+  caretOffset: number,
+  mode: 'next' | 'prev' | 'first' | 'last',
+): number | null {
+  if (matches.length === 0) return null;
+  if (mode === 'first') return matches[0].start;
+  if (mode === 'last') return matches[matches.length - 1].start;
+  if (mode === 'next') {
+    const found = matches.find((m) => m.start > caretOffset);
+    return found ? found.start : null;
+  }
+  const before = matches.filter((m) => m.start < caretOffset);
+  return before.length > 0 ? before[before.length - 1].start : null;
+}
+
+// ── Caret Link / Tag Detection (`TextEditor.CurrentEditor.ActOnCaret`) ──────
+
+export type CaretTarget =
+  | { readonly kind: 'url'; readonly target: string }
+  | { readonly kind: 'think'; readonly thinkid: string; readonly keyword?: string }
+  | { readonly kind: 'none' };
+
+export function detectTargetAtCaret(text: string, caretOffset: number): CaretTarget {
+  const { start, end } = getLineBounds(text, caretOffset);
+  const line = text.slice(start, end);
+  const col = clampPos(text, caretOffset) - start;
+
+  // Check Think tag `[memo:2026-...]` or `[2026-...]` or `[THINK:2026-...,word]`
+  const tagRe = /\[(?:[a-zA-Z0-9_-]+:)?(\d{4}-\d{2}-\d{2}-\d{6}(?:-\d+)?)(?:,([^\]]*))?\]/g;
+  let m: RegExpExecArray | null;
+  while ((m = tagRe.exec(line)) !== null) {
+    if (col >= m.index && col <= m.index + m[0].length) {
+      return { kind: 'think', thinkid: m[1], keyword: m[2]?.trim() || undefined };
+    }
+  }
+
+  // Check URL (`https://...` or `http://...`)
+  const urlRe = /https?:\/\/[^\s"'<>)\]]+/g;
+  while ((m = urlRe.exec(line)) !== null) {
+    if (col >= m.index && col <= m.index + m[0].length) {
+      return { kind: 'url', target: m[0] };
+    }
+  }
+
+  return { kind: 'none' };
+}

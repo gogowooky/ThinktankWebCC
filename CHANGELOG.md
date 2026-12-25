@@ -2,6 +2,40 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.73 fix(pscc): Windows PowerShell 5.1 キャッシュ読込時の TryGetValue [ref] 例外を修正
+
+- 日付: 2026-12-25
+
+- `host/VaultFiles.ps1` で2回目以降の起動時（キャッシュ存在時）に `$cache.TryGetValue($id, [ref]$cachedEntry)` が Windows PowerShell 5.1 で型不一致例外を起こし一覧取得が中断していた不具合を修正（`Hashtable.ContainsKey` 方式＋`.md` 厳密一致＋Base64 デコード保護へ変更）。
+- `host/Bridge.ps1` の `[Uri]::TryCreate` 用 `[ref]` 変数を `[Uri]` 型宣言し、`host/Window.ps1` のバックグラウンド Runspace スクリプトからヒアストリングを除去（`tiny/host/` と同じ行配列連結方式へ統一）、`host/VaultSearch.ps1` にも `.md` 厳密判定を追加。
+- Think 一覧読込中の「Think一覧を読み込み中…」表示と、エラー通知トーストの自動消去抑止を追加し、PowerShell 5.1 互換性の静的回帰テストを `tests/ps1-host-integrity.test.ts` へ追加（全86テスト通過）。
+
+### v2.7.72 fix(pscc): ThinkファイルのPaneエリアD&D分割表示と3種ゴースト（置換/分割/追加）出し分け
+
+- 日付: 2026-12-25
+
+- Working領域へのThinkファイルD&Dを3種ゴーストへ明確に分離: Paneタイトルバー（`.pscc-pane-header`）へのD&D時のみ置換ゴースト（`--ddghost-replaced`）を表示して内容置換、Working外縁15%では追加ゴースト（`--ddghost-added`）を表示してルート端へ新規Pane追加、Pane本文エリアでは分割ゴースト（`--ddghost-divided`）を表示して4方向へ分割するように修正。
+- `MonacoEditorView` が非AltのThinkドロップを置換として横取りしていた不具合を解消し、ドラッグシールド＋`onDragEnter`＋タイトルバー直接ハンドラにより、Monacoエディタ・HTML iframe・スプリッター上でも取りこぼしなく分割・追加・置換できるよう改善。
+- `PsccController` / `paneLayout.ts` に `strategy: 'replace' | 'split' | 'add'` と `movePaneToEdge` を追加し、新規分割・追加時にThink種別に応じた既定表示モード（`Html`/`Datagrid`/`Chat`/`Texteditor`）で開くよう対応（ユニットテスト5件追加、全85テスト通過）。
+
+### v2.7.71 fix(pscc): [ExApp]正本準拠化・Working>Think一覧縦タブ化・種別別表示モード・大規模Vault高速化
+
+- 日付: 2026-12-25
+
+- `[ExApp]` 正本準拠修正: Windows日本語IME（`Process`/229）やmacOS Option文字を `e.code` で解決し、`Alt+A` 起動・`Alt` 離上メニュー抑止・閉パネル含むパネル巡回・`[ExApp] Q` 開閉フォーカス維持・Working内 `[ExApp] W/S` 切替・セクション0件時の `N/P` フォールスルー・DOMフォーカス同期を復旧。
+- `Working>Think一覧` 縦並びタブ化: Working上部の横並びタブを置かず、`Working>Pane設定` の上に `Working>Think一覧`（`Filter`）を追加し、縦並びタブで切替・未保存 `●` 表示・`×` 閉じ確認・D&D・キーボード操作に対応。
+- 種別ごとの表示モード出し分け: `memo` / `aiview`（閲覧専用） / `skill` / `html` / `links`（リンク先表示） / `project` / `table`（DataGrid） / `chat` ごとに元アプリ準拠のモード切替とビュー表示を実装（`Card` / `Graph` 除外は維持）。
+- 6,000件規模 Vault 向け高速化: PowerShell ホストのバックグラウンド Runspace 非同期化＋`EnumerateFiles`＋ローカルメタデータキャッシュ＋バッチ `readThinks`＋HTML走査からの `thinks/` 除外、および Controller/UI の即時一覧表示・高速ソート・キャッシュ分離・初回仮想スクロール常時有効化を実装。
+
+### v2.7.70 fix(pscc): 元UI(TTWebCC261207NoHarness)忠実化・ボタン接続・動作高速化
+
+- 日付: 2026-12-24
+
+- スタイル忠実化: 元UIのカラーシステム・WCAGコントラスト文字色・縦タブ・リボン・スプリッター・フォントスケール・Markdown見出し配色を移植し、開発用仮文言を除去。
+- ボタン接続・フォーカス修正: クリック時の論理/DOMフォーカス分離、`Shift+クリック` 開閉、Harvest設定・WorkingSetting各タブの接続、ポップオーバー自動閉鎖とIME変換中の誤発火防止を追加。
+- 体感遅延の改善: `runBatched()` によるEmit集約、ステータス永続化と本文検索のデバウンス、保存・新規作成のO(1)一覧反映、`getSnapshot()`キャッシュとMonaco最適化を導入。
+- 2026-12-24判断点3件を反映: 狭幅時の自動パネル幅調整/折畳（`resolveResponsivePanelLayout`）、Workingペインヘッダーのアイコン化、パネル背景の無地8%ティント維持（回帰テスト追加）。
+
 ### v2.7.69 fix(tiny): 起動時の表示を Thinktank Tiny に修正
 
 - 日付: 2026-12-21
