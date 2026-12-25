@@ -568,6 +568,30 @@ export class PsccController {
     Thinktank: null,
     Seeds: null,
   };
+  private cachedPanelDisplayRows: Record<
+    ThinkListPanelId,
+    {
+      key: string;
+      population: ThinkListItem[];
+      items: ThinkListItem[];
+      treeRows: ThinkTreeRowMeta[] | null;
+    } | null
+  > = {
+    Thinktank: null,
+    Seeds: null,
+  };
+  private cachedHighlighterOptions: {
+    readonly isCaseSensitive: boolean;
+    readonly isRegex: boolean;
+    readonly isWidthSensitive: boolean;
+  } = {
+    isCaseSensitive: false,
+    isRegex: false,
+    isWidthSensitive: false,
+  };
+  private cachedSeedsPopRef: readonly ThinkListItem[] | null = null;
+  private cachedSeedsIncludedIds: readonly string[] = [];
+  private initPromise: Promise<void> | null = null;
 
   private lastNotice: OperationNotice | null = null;
   private toastNotice: OperationNotice | null = null;
@@ -2195,11 +2219,17 @@ export class PsccController {
   }
 
   private getHighlighterOptions() {
-    return {
-      isCaseSensitive: this.store.getBoolean('ToolBar.HighlighterMode.IsCaseSensitive'),
-      isRegex: this.store.getBoolean('ToolBar.HighlighterMode.IsRegex'),
-      isWidthSensitive: this.store.getBoolean('ToolBar.HighlighterMode.IsWidthSensitive'),
-    };
+    const isCaseSensitive = this.store.getBoolean('ToolBar.HighlighterMode.IsCaseSensitive');
+    const isRegex = this.store.getBoolean('ToolBar.HighlighterMode.IsRegex');
+    const isWidthSensitive = this.store.getBoolean('ToolBar.HighlighterMode.IsWidthSensitive');
+    if (
+      this.cachedHighlighterOptions.isCaseSensitive !== isCaseSensitive ||
+      this.cachedHighlighterOptions.isRegex !== isRegex ||
+      this.cachedHighlighterOptions.isWidthSensitive !== isWidthSensitive
+    ) {
+      this.cachedHighlighterOptions = { isCaseSensitive, isRegex, isWidthSensitive };
+    }
+    return this.cachedHighlighterOptions;
   }
 
   private updatePaneCaret(pane: InternalPane, caretPos: number, selectionEnd: number, emitNow: boolean): void {
@@ -2999,6 +3029,16 @@ export class PsccController {
   // ── Lifecycle & Vault operations ──
 
   async initialize(): Promise<void> {
+    if (this.initialized) return;
+    if (this.initPromise) return this.initPromise;
+    this.initPromise = this.runInitialize().catch((err) => {
+      this.initPromise = null;
+      throw err;
+    });
+    return this.initPromise;
+  }
+
+  private async runInitialize(): Promise<void> {
     this.hello = await this.host.hello();
     await this.loadPersistedScope('app');
     await this.loadPersistedScope('pc');
@@ -3058,7 +3098,14 @@ export class PsccController {
 
     await this.loadPersistedScope('vault');
     await this.refreshThinkList();
-    await this.refreshHtmlFileList();
+
+    // On WebView2, scan Vault HTML files asynchronously so initial Think list & panes never wait for subfolder traversal
+    if (this.host.kind === 'memory') {
+      await this.refreshHtmlFileList();
+    } else {
+      void this.refreshHtmlFileList();
+    }
+
     await this.syncLoadedProjectDoc('Thinktank', this.store.getString('ThinktankPanel.Project.ID'));
     await this.syncLoadedProjectDoc('Seeds', this.store.getString('SeedsPanel.Project.ID'));
 
@@ -3081,7 +3128,7 @@ export class PsccController {
 
     this.setNotice({
       kind: 'info',
-      message: `Vaultを開きました: ${info.root} (${this.thinks.length}件${info.isReadOnly ? '・閲覧専用' : ''} / HTML ${this.htmlFiles.length}件)`,
+      message: `Vaultを開きました: ${info.root} (${this.thinks.length}件${info.isReadOnly ? '・閲覧専用' : ''}${this.htmlFiles.length > 0 ? ` / HTML ${this.htmlFiles.length}件` : ''})`,
     });
     this.emit();
     return info;
@@ -3252,7 +3299,17 @@ export class PsccController {
     };
     const next = this.thinks.filter((t) => t.thinkid !== doc.thinkid);
     next.push(item);
-    next.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.thinkid.localeCompare(a.thinkid));
+    next.sort((a, b) =>
+      a.updatedAt !== b.updatedAt
+        ? a.updatedAt < b.updatedAt
+          ? 1
+          : -1
+        : a.thinkid < b.thinkid
+          ? 1
+          : a.thinkid > b.thinkid
+            ? -1
+            : 0,
+    );
     this.thinks = next;
     this.thinksVersion += 1;
 
@@ -3287,11 +3344,32 @@ export class PsccController {
         size: h.size,
       });
     }
-    list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.thinkid.localeCompare(a.thinkid));
+    list.sort((a, b) =>
+      a.updatedAt !== b.updatedAt
+        ? a.updatedAt < b.updatedAt
+          ? 1
+          : -1
+        : a.thinkid < b.thinkid
+          ? 1
+          : a.thinkid > b.thinkid
+            ? -1
+            : 0,
+    );
     this.thinks = list;
     this.thinksVersion += 1;
 
-    // Cache parsed project contents in parallel, reusing unchanged projects by mtimeMs
+    // Emit Think list immediately so UI renders rows right away before reading project bodies
+    this.runBatched(() => {
+      if (list.length > 0 && !this.store.getString('ThinktankPanel.Filter.CursorPosID')) {
+        this.store.setInternal('ThinktankPanel.Filter.CursorPos', 1);
+        this.store.setInternal('ThinktankPanel.Filter.CursorPosID', list[0].thinkid);
+        this.store.setInternal('ThinktankPanel.CurrentItem.ID', list[0].thinkid);
+      }
+      this.emit();
+    });
+
+    // Cache parsed project contents using a single batched readThinks IPC call when available,
+    // reusing unchanged projects by mtimeMs
     const projectItems = list.filter((item) => item.category === 'project');
     const nextProjects = new Map<string, ParsedProjectContent>();
     const nextMtimes = new Map<string, number>();
@@ -3307,46 +3385,62 @@ export class PsccController {
       }
     }
     if (toRead.length > 0) {
-      const loadedProjects = await Promise.all(
-        toRead.map(async (item) => {
-          const raw = await this.host.readThink(item.thinkid);
-          return raw ? { item, raw } : null;
-        }),
-      );
-      for (const entry of loadedProjects) {
-        if (!entry) continue;
-        const parsed = parseMdRecord(entry.raw.md, entry.item.thinkid);
-        nextProjects.set(entry.item.thinkid, parseProjectBody(parsed.body));
-        nextMtimes.set(entry.item.thinkid, entry.item.mtimeMs);
+      if (this.host.readThinks) {
+        const batch = await this.host.readThinks(toRead.map((item) => item.thinkid));
+        for (const item of toRead) {
+          const raw = batch[item.thinkid];
+          if (!raw) continue;
+          const parsed = parseMdRecord(raw.md, item.thinkid);
+          nextProjects.set(item.thinkid, parseProjectBody(parsed.body));
+          nextMtimes.set(item.thinkid, item.mtimeMs);
+        }
+      } else {
+        const loadedProjects = await Promise.all(
+          toRead.map(async (item) => {
+            const raw = await this.host.readThink(item.thinkid);
+            return raw ? { item, raw } : null;
+          }),
+        );
+        for (const entry of loadedProjects) {
+          if (!entry) continue;
+          const parsed = parseMdRecord(entry.raw.md, entry.item.thinkid);
+          nextProjects.set(entry.item.thinkid, parseProjectBody(parsed.body));
+          nextMtimes.set(entry.item.thinkid, entry.item.mtimeMs);
+        }
       }
     }
+    const projectsChanged =
+      toRead.length > 0 || nextProjects.size !== this.projectCache.size;
     this.projectCache = nextProjects;
     this.projectMtimeCache = nextMtimes;
-    this.projectCacheVersion += 1;
+    if (projectsChanged) {
+      this.projectCacheVersion += 1;
+    }
 
     // Refresh loaded project docs if they still exist and are not dirty
+    let projectDocUpdated = false;
     for (const panel of ['Thinktank', 'Seeds'] as const) {
       const curDoc = this.projectDocs[panel];
       const pid = this.store.getString(`${listStatusPrefix(panel)}.Project.ID`);
       if (pid && pid !== 'none') {
         if (!list.some((t) => t.thinkid === pid)) {
-          this.projectDocs[panel] = null;
+          if (curDoc !== null) {
+            this.projectDocs[panel] = null;
+            projectDocUpdated = true;
+          }
         } else if (!curDoc?.dirty) {
           this.projectDocs[panel] = await this.readParsedThink(pid);
+          projectDocUpdated = true;
         }
-      } else {
+      } else if (curDoc !== null) {
         this.projectDocs[panel] = null;
+        projectDocUpdated = true;
       }
     }
 
-    this.runBatched(() => {
-      if (list.length > 0 && !this.store.getString('ThinktankPanel.Filter.CursorPosID')) {
-        this.store.setInternal('ThinktankPanel.Filter.CursorPos', 1);
-        this.store.setInternal('ThinktankPanel.Filter.CursorPosID', list[0].thinkid);
-        this.store.setInternal('ThinktankPanel.CurrentItem.ID', list[0].thinkid);
-      }
+    if (projectsChanged || projectDocUpdated) {
       this.emit();
-    });
+    }
     return list;
   }
 
@@ -3380,7 +3474,7 @@ export class PsccController {
     this.bodySearchTimers[panel] = setTimeout(() => {
       this.bodySearchTimers[panel] = null;
       void this.runPanelBodySearch(panel, query);
-    }, 150);
+    }, 250);
   }
 
   private async runPanelBodySearch(panel: ThinkListPanelId, query: string): Promise<void> {
@@ -3442,14 +3536,14 @@ export class PsccController {
     const prefix = listStatusPrefix(panel);
     const projectId = this.store.getString(`${prefix}.Project.ID`);
     if (!projectId || projectId === 'none') {
-      return panel === 'Seeds' ? [] : [...this.thinks];
+      return panel === 'Seeds' ? [] : this.thinks;
     }
     const parsed = this.projectCache.get(projectId);
     if (!parsed) {
-      return panel === 'Seeds' ? [] : [...this.thinks];
+      return panel === 'Seeds' ? [] : this.thinks;
     }
     if (parsed.targetsAll) {
-      return [...this.thinks];
+      return this.thinks;
     }
     const memberSet = new Set<string>([...parsed.targetIds, ...parsed.referenceIds]);
     return this.thinks.filter((item) => memberSet.has(item.thinkid));
@@ -3461,31 +3555,70 @@ export class PsccController {
     treeRows: ThinkTreeRowMeta[] | null;
   } {
     const prefix = listStatusPrefix(panel);
+    const projectId = this.store.getString(`${prefix}.Project.ID`);
+    const contentTypesCsv = this.store.getString(`${prefix}.Filter.ContentTypes`);
+    const titleText = this.store.getString(`${prefix}.Filter.TitleText`);
+    const contentText = this.store.getString(`${prefix}.Filter.ContentText`);
+    const createdDate = this.store.getString(`${prefix}.Filter.CreatedDate`);
+    const createdRange = this.store.getString(`${prefix}.Filter.CreatedRange`);
+    const updatedDate = this.store.getString(`${prefix}.Filter.UpdatedDate`);
+    const updatedRange = this.store.getString(`${prefix}.Filter.UpdatedRange`);
+    const isCheckedOnly = this.store.getBoolean(`${prefix}.Filter.IsCheckedOnly`);
+    const checkedCsv = isCheckedOnly ? this.store.getString('Application.CheckedItem.IDs') : '';
+    const sortField = this.store.getString(`${prefix}.Filter.SortField`) as SortField;
+    const sortOrder = this.store.getString(`${prefix}.Filter.SortOrder`) as SortDir;
+
+    const displayKey = [
+      this.thinksVersion,
+      this.projectCacheVersion,
+      this.collapsedVersion,
+      this.bodySearchVersion,
+      projectId,
+      contentTypesCsv,
+      titleText,
+      contentText,
+      createdDate,
+      createdRange,
+      updatedDate,
+      updatedRange,
+      isCheckedOnly ? '1' : '0',
+      checkedCsv,
+      sortField,
+      sortOrder,
+    ].join('\u001f');
+
+    const cached = this.cachedPanelDisplayRows[panel];
+    if (cached && cached.key === displayKey) {
+      return cached;
+    }
+
     const population = this.getPanelPopulation(panel);
-    const contentTypes = parseContentTypesCsv(this.store.getString(`${prefix}.Filter.ContentTypes`));
-    const checkedIds = new Set(this.getCheckedIds());
-    const bundleNames = this.buildBundleNameMap();
+    const contentTypes = parseContentTypesCsv(contentTypesCsv);
+    const checkedIds = isCheckedOnly ? new Set(this.getCheckedIds()) : new Set<string>();
+    const bundleNames = sortField === 'Bundle' ? this.buildBundleNameMap() : undefined;
 
     const filtered = filterAndSortThinks(population, {
-      titleText: this.store.getString(`${prefix}.Filter.TitleText`),
-      contentText: this.store.getString(`${prefix}.Filter.ContentText`),
-      createdDate: this.store.getString(`${prefix}.Filter.CreatedDate`),
-      createdRange: this.store.getString(`${prefix}.Filter.CreatedRange`),
-      updatedDate: this.store.getString(`${prefix}.Filter.UpdatedDate`),
-      updatedRange: this.store.getString(`${prefix}.Filter.UpdatedRange`),
+      titleText,
+      contentText,
+      createdDate,
+      createdRange,
+      updatedDate,
+      updatedRange,
       contentTypes,
-      isCheckedOnly: this.store.getBoolean(`${prefix}.Filter.IsCheckedOnly`),
+      isCheckedOnly,
       checkedIds,
       bodySearchHits: this.bodySearchHitsByPanel[panel],
-      sortField: this.store.getString(`${prefix}.Filter.SortField`) as SortField,
-      sortOrder: this.store.getString(`${prefix}.Filter.SortOrder`) as SortDir,
+      sortField,
+      sortOrder,
       bundleNames,
     });
 
     // Enable project tree display when filtering exclusively to `project` category (matching TTWebCC)
     const isProjectOnlyView = contentTypes.size === 1 && contentTypes.has('project');
     if (!isProjectOnlyView) {
-      return { population, items: filtered, treeRows: null };
+      const result = { key: displayKey, population, items: filtered, treeRows: null };
+      this.cachedPanelDisplayRows[panel] = result;
+      return result;
     }
 
     const byId = new Map(this.thinks.map((t) => [t.thinkid, t]));
@@ -3511,7 +3644,14 @@ export class PsccController {
     const roots = filtered.filter((t) => !childSet.has(t.thinkid));
     const effectiveRoots = roots.length > 0 ? roots : filtered;
     const flat = flattenThinkTree(effectiveRoots, childrenOf, this.collapsedTreeKeysByPanel[panel]);
-    return { population, items: [...flat.items], treeRows: [...flat.rows] };
+    const result = {
+      key: displayKey,
+      population,
+      items: [...flat.items],
+      treeRows: [...flat.rows],
+    };
+    this.cachedPanelDisplayRows[panel] = result;
+    return result;
   }
 
   getFilteredThinks(panel: ThinkListPanelId = 'Thinktank'): ThinkListItem[] {
@@ -5246,7 +5386,11 @@ export class PsccController {
     const openThinkIds = [
       ...new Set(paneInfos.map((p) => p.thinkid).filter((id): id is string => Boolean(id))),
     ];
-    const seedsIncludedIds = panelLists.Seeds.population.map((t) => t.thinkid);
+    if (this.cachedSeedsPopRef !== panelLists.Seeds.population) {
+      this.cachedSeedsPopRef = panelLists.Seeds.population;
+      this.cachedSeedsIncludedIds = panelLists.Seeds.population.map((t) => t.thinkid);
+    }
+    const seedsIncludedIds = this.cachedSeedsIncludedIds;
 
     const statusSnapshot: Record<string, StatusValue> = {
       'Application.PanelDisplay.Mode': this.store.get('Application.PanelDisplay.Mode'),
@@ -5312,13 +5456,13 @@ export class PsccController {
       hostKind: this.host.kind,
       hello: this.hello,
       vault: this.vault,
-      thinks: [...this.thinks],
+      thinks: this.thinks,
       filteredThinks: panelLists.Thinktank.filteredThinks,
       panelLists,
       bundleNames,
       openThinkIds,
       seedsIncludedIds,
-      htmlFiles: [...this.htmlFiles],
+      htmlFiles: this.htmlFiles,
       filterQuery: this.filterQuery,
       editorDoc: primaryEditor?.doc ?? null,
       referenceDoc: firstReference?.doc ?? null,

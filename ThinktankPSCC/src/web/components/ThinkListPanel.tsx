@@ -184,16 +184,26 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
   const loadedProjectTitle = listState.projectDoc?.title ?? null;
 
   const totalItems = listState.filteredThinks.length;
-  const useVirtual = totalItems > VIRTUAL_THRESHOLD && viewportHeight > 0;
-  const startIdx = useVirtual ? Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - VIRTUAL_OVERSCAN) : 0;
+  const effectiveViewportHeight = viewportHeight > 0 ? viewportHeight : 720;
+  const useVirtual = totalItems > VIRTUAL_THRESHOLD;
+  const maxScrollTop = Math.max(0, totalItems * ROW_HEIGHT - effectiveViewportHeight);
+  const clampedScrollTop = useVirtual ? Math.min(scrollTop, maxScrollTop) : 0;
+  const startIdx = useVirtual ? Math.max(0, Math.floor(clampedScrollTop / ROW_HEIGHT) - VIRTUAL_OVERSCAN) : 0;
   const endIdx = useVirtual
-    ? Math.min(totalItems, Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT) + VIRTUAL_OVERSCAN)
+    ? Math.min(totalItems, Math.ceil((clampedScrollTop + effectiveViewportHeight) / ROW_HEIGHT) + VIRTUAL_OVERSCAN)
     : totalItems;
   const topSpacerPx = useVirtual ? startIdx * ROW_HEIGHT : 0;
   const bottomSpacerPx = useVirtual ? Math.max(0, (totalItems - endIdx) * ROW_HEIGHT) : 0;
   const visibleSlice = useVirtual
     ? listState.filteredThinks.slice(startIdx, endIdx)
     : listState.filteredThinks;
+
+  useEffect(() => {
+    if (scrollTop > maxScrollTop) {
+      setScrollTop(0);
+      if (listRef.current) listRef.current.scrollTop = 0;
+    }
+  }, [scrollTop, maxScrollTop]);
 
   return (
     <div className="pscc-thinklist-root" data-thinklist-panel={panel}>

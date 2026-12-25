@@ -111,7 +111,7 @@ try {
 
   $versionFile = Join-Path $pkgRoot 'version.txt'
   $version = if (Test-Path $versionFile) { (Get-Content -LiteralPath $versionFile -Raw).Trim() } else { 'pscc-stage1' }
-  Start-PsccWindow $webDir $dataDir $loaderDir $version $DevUrl
+  Start-PsccWindow $webDir $dataDir $loaderDir $version $DevUrl $here
 } catch {
   $detail = $_ | Out-String
   New-Item -ItemType Directory -Force -Path $dataDir | Out-Null

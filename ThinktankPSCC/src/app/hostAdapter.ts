@@ -56,6 +56,7 @@ export interface PsccHost {
   openVault(root: string, create?: boolean): Promise<PsccVaultInfo>;
   listThinks(): Promise<PsccThinkHead[]>;
   readThink(id: string): Promise<PsccThinkRaw | null>;
+  readThinks?(ids: readonly string[]): Promise<Record<string, PsccThinkRaw>>;
   writeThink(id: string, md: string, backupBeforeOverwrite?: boolean): Promise<PsccWriteResult>;
   stashThink(id: string, reason: string): Promise<string | null>;
   searchBodies(terms: readonly string[]): Promise<Record<string, number[]>>;
@@ -132,13 +133,26 @@ export function createWebView2PsccHost(bridge: WebViewBridge): PsccHost {
     setTitle: (title) => call<void>('setTitle', { title }),
     pickFolder: (initial) => call<string | null>('pickFolder', { initial }),
     openVault: (root, create = false) => call<PsccVaultInfo>('openVault', { root, create }),
-    listThinks: () => call<PsccThinkHead[]>('listThinks'),
+    listThinks: async () => {
+      const res = await call<PsccThinkHead[] | PsccThinkHead | null>('listThinks');
+      if (Array.isArray(res)) return res;
+      return res ? [res] : [];
+    },
     readThink: (id) => call<PsccThinkRaw | null>('readThink', { id }),
+    readThinks: async (ids) => {
+      if (ids.length === 0) return {};
+      const res = await call<Record<string, PsccThinkRaw> | null>('readThinks', { ids: [...ids] });
+      return res && typeof res === 'object' ? res : {};
+    },
     writeThink: (id, md, backupBeforeOverwrite = true) =>
       call<PsccWriteResult>('writeThink', { id, md, backupBeforeOverwrite }),
     stashThink: (id, reason) => call<string | null>('stashThink', { id, reason }),
     searchBodies: (terms) => call<Record<string, number[]>>('searchBodies', { terms }),
-    listHtmlFiles: () => call<PsccHtmlFileItem[]>('listHtmlFiles'),
+    listHtmlFiles: async () => {
+      const res = await call<PsccHtmlFileItem[] | PsccHtmlFileItem | null>('listHtmlFiles');
+      if (Array.isArray(res)) return res;
+      return res ? [res] : [];
+    },
     readHtmlFile: (relPath) => call<PsccHtmlRaw | null>('readHtmlFile', { path: relPath }),
     loadPersistedStatus: (scope) => call<string | null>('loadPersistedStatus', { scope }),
     savePersistedStatus: (scope, text) => call<void>('savePersistedStatus', { scope, text }),
@@ -330,6 +344,14 @@ export function createMemoryPsccHost(options: MemoryHostOptions = {}): MemoryPsc
     async readThink(id: string) {
       const entry = files.get(id);
       return entry ? { md: entry.md, mtimeMs: entry.mtimeMs } : null;
+    },
+    async readThinks(ids: readonly string[]) {
+      const out: Record<string, PsccThinkRaw> = {};
+      for (const id of ids) {
+        const entry = files.get(id);
+        if (entry) out[id] = { md: entry.md, mtimeMs: entry.mtimeMs };
+      }
+      return out;
     },
     async writeThink(id: string, md: string, backupBeforeOverwrite = true) {
       if (!currentVault) throw new Error('Vault is not open');

@@ -1,5 +1,5 @@
 ﻿# VaultSearch.ps1
-# ThinktankPSCC のローカル本文検索（frontmatter を除いた小文字照合）。
+# ThinktankPSCC のローカル本文検索（frontmatter を除いた高速大文字小文字無視照合）。
 
 Set-StrictMode -Version Latest
 
@@ -27,31 +27,51 @@ function Get-PsccBodyMatches {
   )
   $result = @{}
   $count = [Math]::Min($Terms.Count, 32)
-  if ($count -eq 0 -or -not (Test-Path -LiteralPath $ThinksDir -PathType Container)) { return $result }
+  if ($count -eq 0 -or -not [IO.Directory]::Exists($ThinksDir)) { return $result }
 
-  $lowered = New-Object 'string[]' $count
-  for ($k = 0; $k -lt $count; $k++) { $lowered[$k] = ("$($Terms[$k])").ToLowerInvariant() }
-  $nonEmpty = @($lowered | Where-Object { $_.Length -gt 0 })
-  if ($nonEmpty.Count -eq 0) { return $result }
-
-  $pattern = Join-Path $ThinksDir '*.md'
-  $candidates = @(
-    Select-String -Path $pattern -SimpleMatch -Pattern $nonEmpty -List -ErrorAction SilentlyContinue |
-      ForEach-Object { $_.Path }
-  )
+  $activeIdx = [System.Collections.Generic.List[int]]::new()
+  $activeTerms = [System.Collections.Generic.List[string]]::new()
+  for ($k = 0; $k -lt $count; $k++) {
+    $t = "$($Terms[$k])"
+    if ($t.Length -gt 0) {
+      $activeIdx.Add($k)
+      $activeTerms.Add($t)
+    }
+  }
+  $activeCount = $activeTerms.Count
+  if ($activeCount -eq 0) { return $result }
 
   $utf8 = [Text.UTF8Encoding]::new($false)
-  foreach ($path in $candidates) {
-    $id = [IO.Path]::GetFileNameWithoutExtension($path)
-    if (-not $script:SafeIdRe.IsMatch($id)) { continue }
+  $safeIdRe = $script:SafeIdRe
+  $cmp = [StringComparison]::OrdinalIgnoreCase
+  $dirInfo = [IO.DirectoryInfo]::new($ThinksDir)
+
+  foreach ($fi in $dirInfo.EnumerateFiles('*.md')) {
+    $name = $fi.Name
+    if ($name.Length -le 3) { continue }
+    $id = $name.Substring(0, $name.Length - 3)
+    if (-not $safeIdRe.IsMatch($id)) { continue }
+
     try {
-      $raw = [IO.File]::ReadAllText($path, $utf8)
+      $raw = [IO.File]::ReadAllText($fi.FullName, $utf8)
     } catch [IO.IOException] { continue } catch [UnauthorizedAccessException] { continue }
-    $body = (Remove-PsccFrontmatter $raw).ToLowerInvariant()
+
+    # Fast pre-filter before stripping frontmatter: skip files matching no term
+    $anyHit = $false
+    for ($j = 0; $j -lt $activeCount; $j++) {
+      if ($raw.IndexOf($activeTerms[$j], $cmp) -ge 0) {
+        $anyHit = $true
+        break
+      }
+    }
+    if (-not $anyHit) { continue }
+
+    $body = Remove-PsccFrontmatter $raw
     $hits = [System.Collections.Generic.List[int]]::new()
-    for ($k = 0; $k -lt $count; $k++) {
-      if ($lowered[$k].Length -eq 0) { continue }
-      if ($body.IndexOf($lowered[$k], [StringComparison]::Ordinal) -ge 0) { $hits.Add($k) }
+    for ($j = 0; $j -lt $activeCount; $j++) {
+      if ($body.IndexOf($activeTerms[$j], $cmp) -ge 0) {
+        $hits.Add($activeIdx[$j])
+      }
     }
     if ($hits.Count -gt 0) { $result[$id] = $hits.ToArray() }
   }

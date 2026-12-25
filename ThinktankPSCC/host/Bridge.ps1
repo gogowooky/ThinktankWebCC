@@ -5,7 +5,7 @@
 Set-StrictMode -Version Latest
 
 function New-PsccBridge([string]$dataDir, [string]$version) {
-  return [PSCustomObject]@{ DataDir = $dataDir; Version = $version; Vault = $null }
+  return [PSCustomObject]@{ DataDir = $dataDir; CacheDir = [IO.Path]::Combine($dataDir, 'cache'); Version = $version; Vault = $null }
 }
 
 function Get-PsccStatusFilePath($b, [string]$scope) {
@@ -65,10 +65,13 @@ function Invoke-PsccBridgeOp($b, [string]$op, $a) {
       }
     }
     'listThinks' {
-      return Get-PsccThinkList (Get-PsccBridgeVault $b)
+      return ,(Get-PsccThinkList (Get-PsccBridgeVault $b) $b.CacheDir)
     }
     'readThink' {
       return Read-PsccThinkMd (Get-PsccBridgeVault $b) (Get-PsccArgId $a)
+    }
+    'readThinks' {
+      return Read-PsccThinksBatch (Get-PsccBridgeVault $b) (Get-PsccArgStrList $a 'ids')
     }
     'writeThink' {
       $v = Get-PsccBridgeVault $b
@@ -84,7 +87,7 @@ function Invoke-PsccBridgeOp($b, [string]$op, $a) {
       return Get-PsccBodyMatches -ThinksDir (Get-PsccBridgeVault $b).ThinksDir -Terms (Get-PsccArgStrList $a 'terms')
     }
     'listHtmlFiles' {
-      return Get-PsccHtmlList (Get-PsccBridgeVault $b)
+      return ,(Get-PsccHtmlList (Get-PsccBridgeVault $b))
     }
     'readHtmlFile' {
       return Read-PsccHtmlFile (Get-PsccBridgeVault $b) (Get-PsccArgStr $a 'path')

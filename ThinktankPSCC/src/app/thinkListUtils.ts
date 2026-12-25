@@ -581,6 +581,12 @@ export interface ThinkFilterCriteria {
   readonly bundleNames?: ReadonlyMap<string, string>;
 }
 
+const JA_COLLATOR = new Intl.Collator('ja');
+
+function compareAscii(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 export function filterAndSortThinks<T extends FilterableThink>(
   population: readonly T[],
   criteria: ThinkFilterCriteria,
@@ -629,32 +635,52 @@ export function filterAndSortThinks<T extends FilterableThink>(
 
   if (criteria.sortField !== 'None') {
     const dir = criteria.sortOrder === 'asc' ? 1 : -1;
+    const field = criteria.sortField;
     const bundleNames = criteria.bundleNames;
-    list = [...list].sort((a, b) => {
-      const val = (item: T): string => {
-        switch (criteria.sortField) {
+
+    if (field === 'UpdatedAt') {
+      list = [...list].sort((a, b) => {
+        const va = a.updatedAt || a.thinkid;
+        const vb = b.updatedAt || b.thinkid;
+        if (va !== vb) return (va < vb ? -1 : 1) * dir;
+        return compareAscii(b.thinkid, a.thinkid);
+      });
+    } else if (field === 'ID') {
+      list = [...list].sort((a, b) => compareAscii(a.thinkid, b.thinkid) * dir);
+    } else {
+      list = [...list].sort((a, b) => {
+        let va: string;
+        let vb: string;
+        switch (field) {
           case 'Bundle':
-            return bundleNames?.get(item.thinkid) ?? '';
+            va = bundleNames?.get(a.thinkid) ?? '';
+            vb = bundleNames?.get(b.thinkid) ?? '';
+            break;
           case 'Name':
-            return item.title;
-          case 'ID':
-            return item.thinkid;
-          case 'UpdatedAt':
-            return item.updatedAt || item.thinkid;
+            va = a.title;
+            vb = b.title;
+            break;
           case 'ContentType':
-            return item.category;
+            va = a.category;
+            vb = b.category;
+            break;
           case 'Keywords':
-            return item.keywords;
+            va = a.keywords;
+            vb = b.keywords;
+            break;
           case 'RelatedIDs':
-            return item.relatedIds ?? '';
+            va = a.relatedIds ?? '';
+            vb = b.relatedIds ?? '';
+            break;
           default:
-            return '';
+            va = '';
+            vb = '';
         }
-      };
-      const cmp = val(a).localeCompare(val(b), 'ja');
-      if (cmp !== 0) return cmp * dir;
-      return b.thinkid.localeCompare(a.thinkid);
-    });
+        const cmp = JA_COLLATOR.compare(va, vb);
+        if (cmp !== 0) return cmp * dir;
+        return compareAscii(b.thinkid, a.thinkid);
+      });
+    }
   }
 
   return list;

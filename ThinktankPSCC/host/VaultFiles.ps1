@@ -1,12 +1,14 @@
 ﻿# VaultFiles.ps1
 # ThinktankPSCC ローカル Vault の .md 読み書きと書き換え前版保存（C# コンパイルなし）。
 # 上書きは P/Invoke を使わず .NET Framework の [IO.File]::Replace を使い、書きかけを残さない。
+# 6,000件規模の Vault でも高速に一覧取得できるよう EnumerateFiles + 4KB一括読込 + ローカルメタデータキャッシュを備える。
 
 Set-StrictMode -Version Latest
 
 $script:SafeIdRe = [regex]'^[A-Za-z0-9_-]{1,200}$'
 $script:Utf8NoBom = [Text.UTF8Encoding]::new($false)
 $script:Epoch = [datetime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+$script:EpochTicks = $script:Epoch.Ticks
 $script:HeadLimitChars = 32 * 1024
 
 function Test-SafeId([string]$id) {
@@ -14,7 +16,7 @@ function Test-SafeId([string]$id) {
 }
 
 function ConvertTo-EpochMs([datetime]$utc) {
-  return [Math]::Floor(($utc.ToUniversalTime() - $script:Epoch).TotalMilliseconds)
+  return [long][Math]::Floor(($utc.ToUniversalTime().Ticks - $script:EpochTicks) / 10000.0)
 }
 
 function Open-PsccVault([string]$root) {
@@ -76,24 +78,161 @@ function Read-ThinkHead([string]$path) {
   } finally { $r.Dispose() }
 }
 
-function Get-PsccThinkList($vault) {
-  if (-not [IO.Directory]::Exists($vault.ThinksDir)) { return @() }
-  $files = [IO.Directory]::GetFiles($vault.ThinksDir, '*.md')
-  $result = [System.Collections.ArrayList]::new()
-  foreach ($path in $files) {
-    $id = [IO.Path]::GetFileNameWithoutExtension($path)
-    if (-not (Test-SafeId $id)) { continue }
+function Read-ThinkHeadFast([string]$path, [byte[]]$buf) {
+  $fs = [IO.FileStream]::new($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+  try {
+    $n = $fs.Read($buf, 0, $buf.Length)
+  } finally {
+    $fs.Dispose()
+  }
+  if ($n -le 0) { return '' }
+
+  $off = 0
+  if ($n -ge 3 -and $buf[0] -eq 0xEF -and $buf[1] -eq 0xBB -and $buf[2] -eq 0xBF) {
+    $off = 3
+  }
+  if ($off -ge $n) { return '' }
+
+  $text = $script:Utf8NoBom.GetString($buf, $off, $n - $off)
+  $nl = $text.IndexOf("`n")
+  if ($nl -lt 0) {
+    if ($n -eq $buf.Length) { return Read-ThinkHead $path }
+    return $text + "`n"
+  }
+
+  $firstLine = $text.Substring(0, $nl)
+  if ($firstLine.EndsWith("`r", [StringComparison]::Ordinal)) {
+    $firstLine = $firstLine.Substring(0, $firstLine.Length - 1)
+  }
+  if ($firstLine -ne '---') {
+    return $firstLine + "`n"
+  }
+
+  # Scan for closing '---' plus one body line after it (matching Read-ThinkHead semantics)
+  $pos = $nl + 1
+  $closed = $false
+  while ($pos -lt $text.Length) {
+    $nextNl = $text.IndexOf("`n", $pos)
+    if ($nextNl -lt 0) {
+      if ($n -eq $buf.Length) { return Read-ThinkHead $path }
+      return $text + "`n"
+    }
+    if ($closed) {
+      return $text.Substring(0, $nextNl + 1)
+    }
+    $len = $nextNl - $pos
+    if ($len -gt 0 -and $text[$nextNl - 1] -eq "`r") { $len-- }
+    if ($len -eq 3 -and $text[$pos] -eq '-' -and $text[$pos + 1] -eq '-' -and $text[$pos + 2] -eq '-') {
+      $closed = $true
+    }
+    $pos = $nextNl + 1
+  }
+
+  if ($n -eq $buf.Length) { return Read-ThinkHead $path }
+  return $text
+}
+
+function Get-PsccVaultCachePath([string]$cacheDir, [string]$thinksDir) {
+  if ([string]::IsNullOrWhiteSpace($cacheDir)) { return '' }
+  $sha = [Security.Cryptography.SHA256]::Create()
+  try {
+    $bytes = $script:Utf8NoBom.GetBytes(([IO.Path]::GetFullPath($thinksDir)).ToLowerInvariant())
+    $hashBytes = $sha.ComputeHash($bytes)
+    $hex = ([BitConverter]::ToString($hashBytes)).Replace('-', '').Substring(0, 16).ToLowerInvariant()
+    return [IO.Path]::Combine($cacheDir, "think-index-v1-$hex.tsv")
+  } finally {
+    $sha.Dispose()
+  }
+}
+
+function Get-PsccThinkList($vault, [string]$cacheDir = '') {
+  if (-not [IO.Directory]::Exists($vault.ThinksDir)) { return ,@() }
+
+  $utf8 = $script:Utf8NoBom
+  $safeIdRe = $script:SafeIdRe
+  $epochTicks = $script:EpochTicks
+  $cachePath = Get-PsccVaultCachePath $cacheDir $vault.ThinksDir
+  $cache = [System.Collections.Generic.Dictionary[string, object[]]]::new([StringComparer]::Ordinal)
+
+  if ($cachePath -and [IO.File]::Exists($cachePath)) {
     try {
-      $fi = [IO.FileInfo]::new($path)
-      [void]$result.Add([ordered]@{
+      $sr = [IO.StreamReader]::new($cachePath, $utf8, $true)
+      try {
+        $header = $sr.ReadLine()
+        if ($header -eq '#v1') {
+          while ($null -ne ($line = $sr.ReadLine())) {
+            $t1 = $line.IndexOf("`t")
+            if ($t1 -le 0) { continue }
+            $t2 = $line.IndexOf("`t", $t1 + 1)
+            if ($t2 -le $t1) { continue }
+            $t3 = $line.IndexOf("`t", $t2 + 1)
+            if ($t3 -le $t2) { continue }
+            $cid = $line.Substring(0, $t1)
+            $cmtime = [long]$line.Substring($t1 + 1, $t2 - $t1 - 1)
+            $csize = [long]$line.Substring($t2 + 1, $t3 - $t2 - 1)
+            $cb64 = $line.Substring($t3 + 1)
+            $cache[$cid] = @($cmtime, $csize, $cb64)
+          }
+        }
+      } finally {
+        $sr.Dispose()
+      }
+    } catch {
+      $cache.Clear()
+    }
+  }
+
+  $result = [System.Collections.ArrayList]::new()
+  $cacheDirty = $false
+  $nextLines = if ($cachePath) { [System.Text.StringBuilder]::new(65536) } else { $null }
+  if ($null -ne $nextLines) { [void]$nextLines.Append("#v1`n") }
+  $buf = New-Object 'byte[]' 4096
+  $dirInfo = [IO.DirectoryInfo]::new($vault.ThinksDir)
+  $cachedEntry = $null
+
+  foreach ($fi in $dirInfo.EnumerateFiles('*.md')) {
+    $name = $fi.Name
+    if ($name.Length -le 3) { continue }
+    $id = $name.Substring(0, $name.Length - 3)
+    if (-not $safeIdRe.IsMatch($id)) { continue }
+
+    try {
+      $mtimeMs = [long][Math]::Floor(($fi.LastWriteTimeUtc.Ticks - $epochTicks) / 10000.0)
+      $size = [long]$fi.Length
+      $head = $null
+      $headB64 = $null
+
+      if ($cache.Count -gt 0 -and $cache.TryGetValue($id, [ref]$cachedEntry) -and $cachedEntry[0] -eq $mtimeMs -and $cachedEntry[1] -eq $size) {
+        $headB64 = [string]$cachedEntry[2]
+        $head = if ($headB64.Length -gt 0) { $utf8.GetString([Convert]::FromBase64String($headB64)) } else { '' }
+      } else {
+        $head = Read-ThinkHeadFast $fi.FullName $buf
+        $cacheDirty = $true
+        if ($null -ne $nextLines) {
+          $headB64 = if ($head.Length -gt 0) { [Convert]::ToBase64String($utf8.GetBytes($head)) } else { '' }
+        }
+      }
+
+      if ($null -ne $nextLines) {
+        [void]$nextLines.Append($id).Append("`t").Append($mtimeMs).Append("`t").Append($size).Append("`t").Append($headB64).Append("`n")
+      }
+
+      [void]$result.Add(@{
         id = $id
-        head = Read-ThinkHead $path
-        mtimeMs = ConvertTo-EpochMs $fi.LastWriteTimeUtc
-        size = $fi.Length
+        head = $head
+        mtimeMs = $mtimeMs
+        size = $size
       })
     } catch [IO.IOException] { } catch [UnauthorizedAccessException] { }
   }
-  return $result
+
+  if ($cachePath -and ($cacheDirty -or $result.Count -ne $cache.Count)) {
+    try {
+      Write-PsccAtomicFile $cachePath $nextLines.ToString()
+    } catch { }
+  }
+
+  return ,$result
 }
 
 function Get-MdPath($vault, [string]$id) {
@@ -117,6 +256,29 @@ function Read-PsccThinkMd($vault, [string]$id) {
     md = [IO.File]::ReadAllText($path, $script:Utf8NoBom)
     mtimeMs = ConvertTo-EpochMs ([IO.File]::GetLastWriteTimeUtc($path))
   }
+}
+
+function Read-PsccThinksBatch($vault, $ids) {
+  $out = @{}
+  if ($null -eq $ids) { return $out }
+  $utf8 = $script:Utf8NoBom
+  $safeIdRe = $script:SafeIdRe
+  $epochTicks = $script:EpochTicks
+  $baseFull = [IO.Path]::GetFullPath($vault.ThinksDir).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+  foreach ($rawId in $ids) {
+    $id = [string]$rawId
+    if (-not $safeIdRe.IsMatch($id)) { continue }
+    $candidate = [IO.Path]::GetFullPath([IO.Path]::Combine($vault.ThinksDir, "$id.md"))
+    if (-not $candidate.StartsWith($baseFull, [StringComparison]::OrdinalIgnoreCase)) { continue }
+    if (-not [IO.File]::Exists($candidate)) { continue }
+    try {
+      $out[$id] = @{
+        md = [IO.File]::ReadAllText($candidate, $utf8)
+        mtimeMs = [long][Math]::Floor(([IO.File]::GetLastWriteTimeUtc($candidate).Ticks - $epochTicks) / 10000.0)
+      }
+    } catch [IO.IOException] { } catch [UnauthorizedAccessException] { }
+  }
+  return $out
 }
 
 function Get-TrashPath($vault, [string]$id, [string]$reason, [string]$ext) {
@@ -206,41 +368,44 @@ function Get-HtmlPath($vault, [string]$relPath) {
 }
 
 function Get-PsccHtmlList($vault) {
-  if (-not [IO.Directory]::Exists($vault.Root)) { return @() }
+  if (-not [IO.Directory]::Exists($vault.Root)) { return ,@() }
   $fullBase = [IO.Path]::GetFullPath($vault.Root).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
   $result = [System.Collections.ArrayList]::new()
-  $skipDirs = @('trash', '.thinktank', '.thinktank-pscc', 'snapshots', 'system', 'node_modules', '.git')
+  # Skip Think .md directories (thinks/vault_ver2) and internal/backup dirs to avoid scanning thousands of .md files
+  $skipSet = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+  foreach ($s in @('thinks', 'vault_ver2', 'trash', '.thinktank', '.thinktank-pscc', 'snapshots', 'system', 'node_modules', '.git')) {
+    [void]$skipSet.Add($s)
+  }
+  $epochTicks = $script:EpochTicks
   $queue = [System.Collections.Generic.Queue[string]]::new()
   $queue.Enqueue($vault.Root)
   while ($queue.Count -gt 0) {
     $dir = $queue.Dequeue()
     try {
-      foreach ($sub in [IO.Directory]::GetDirectories($dir)) {
-        $name = [IO.Path]::GetFileName($sub).ToLowerInvariant()
-        if ($skipDirs -contains $name) { continue }
-        $di = [IO.DirectoryInfo]::new($sub)
-        if (($di.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
-        $queue.Enqueue($sub)
+      $diRoot = [IO.DirectoryInfo]::new($dir)
+      foreach ($sub in $diRoot.EnumerateDirectories()) {
+        if ($skipSet.Contains($sub.Name)) { continue }
+        if (($sub.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+        $queue.Enqueue($sub.FullName)
       }
-      foreach ($pattern in @('*.html', '*.htm')) {
-        foreach ($file in [IO.Directory]::GetFiles($dir, $pattern)) {
-          $fi = [IO.FileInfo]::new($file)
-          if (($fi.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
-          $full = [IO.Path]::GetFullPath($file)
-          if (-not $full.StartsWith($fullBase, [StringComparison]::OrdinalIgnoreCase)) { continue }
-          $rel = $full.Substring($fullBase.Length).Replace('\', '/')
-          if (-not (Test-SafeHtmlRelPath $rel)) { continue }
-          [void]$result.Add([ordered]@{
-            path = $rel
-            name = $fi.Name
-            size = $fi.Length
-            mtimeMs = ConvertTo-EpochMs $fi.LastWriteTimeUtc
-          })
-        }
+      foreach ($fi in $diRoot.EnumerateFiles()) {
+        $ext = $fi.Extension
+        if (-not ($ext.Equals('.html', [StringComparison]::OrdinalIgnoreCase) -or $ext.Equals('.htm', [StringComparison]::OrdinalIgnoreCase))) { continue }
+        if (($fi.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+        $full = [IO.Path]::GetFullPath($fi.FullName)
+        if (-not $full.StartsWith($fullBase, [StringComparison]::OrdinalIgnoreCase)) { continue }
+        $rel = $full.Substring($fullBase.Length).Replace('\', '/')
+        if (-not (Test-SafeHtmlRelPath $rel)) { continue }
+        [void]$result.Add(@{
+          path = $rel
+          name = $fi.Name
+          size = [long]$fi.Length
+          mtimeMs = [long][Math]::Floor(($fi.LastWriteTimeUtc.Ticks - $epochTicks) / 10000.0)
+        })
       }
     } catch [IO.IOException] { } catch [UnauthorizedAccessException] { }
   }
-  return $result
+  return ,$result
 }
 
 function Read-PsccHtmlFile($vault, [string]$relPath) {
