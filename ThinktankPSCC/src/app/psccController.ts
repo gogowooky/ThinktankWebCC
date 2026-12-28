@@ -33,22 +33,53 @@ import {
   createEmptyUndoState,
   cycleLinePrefixStyle,
   deleteForwardText,
-  detectTargetAtCaret,
+  detectRichCaretElement,
   eraseBackwardText,
   findCurrentHeadingEntry,
   findHighlighterMatchesInText,
   insertTextAtRange,
   moveCursor,
   moveCursorTo,
+  parentHeadingLevelAtOffset,
   parseMarksCsv,
   pickHighlighterMatchOffset,
   pushUndoEntry,
+  reparentPastedHeadings,
   resolveHeadingMove,
   stepHeadingFoldState,
   stepHeadingLevelInText,
   type EditorUndoState,
   type HeadingMoveTarget,
+  type RichCaretElement,
 } from './editorTextOps.ts';
+import {
+  cycleDateBaseFormat,
+  findDateAtOffset,
+  formatEditDate,
+  shiftEditDate,
+  toggleDateTime,
+  toggleDateWeekday,
+  type DateBaseFormat,
+  type DateStepUnit,
+  type DateWeekTimeSuffix,
+} from './editDateOps.ts';
+import {
+  baseNameOf,
+  captionOfLinkFile,
+  createLinkFile,
+  fileUriToPath,
+  formatLinkTagWithCaption,
+  inferUrlTitle,
+  isLocalPathTarget,
+  linkTagOfFile,
+  linkTargetKey,
+  linkTargetOfLinkContent,
+  parseLinkFile,
+  serializeLinkFile,
+  type LinkFile,
+  type LinkSource,
+  type LinkTagName,
+} from './linkFormat.ts';
 import {
   AI_CLI_PROVIDERS,
   buildAiChatPrompt,
@@ -343,6 +374,25 @@ export interface AiChatSessionState {
   readonly streamingText: string;
   readonly lastError: string | null;
   readonly savedThinkId: string | null;
+  readonly selectedIndex: number;
+}
+
+export interface CursorMenuOption {
+  readonly id: string;
+  readonly shortcutKey: string;
+  readonly label: string;
+  readonly actionType: 'cursorAct' | 'insertTag';
+  readonly expression?: string;
+  readonly tagId?: string;
+}
+
+export interface CursorMenuState {
+  readonly paneId: string;
+  readonly title: string;
+  readonly mode: 'element' | 'insertTag';
+  readonly targetRange: { readonly start: number; readonly end: number };
+  readonly targetText: string;
+  readonly items: readonly CursorMenuOption[];
 }
 
 export interface PsccSnapshot {
@@ -430,6 +480,7 @@ export interface PsccSnapshot {
   readonly toastNotice: OperationNotice | null;
   readonly cliStatuses: Readonly<Record<AiCliId, AiCliRuntimeStatus>>;
   readonly aiChats: Readonly<Record<CollapsiblePanelId, AiChatSessionState>>;
+  readonly cursorMenu: CursorMenuState | null;
   readonly statusSnapshot: Readonly<Record<string, StatusValue>>;
 }
 
@@ -659,10 +710,10 @@ export class PsccController {
     geminiNotebook: { cliId: 'geminiNotebook', provider: 'GNB', label: 'Gemini Notebook', exe: 'nlm', installed: false, runnable: false, login: 'unknown', checkedOnce: false },
   };
   private aiChats: Record<CollapsiblePanelId, AiChatSessionState> = {
-    Thinktank: { messages: [], running: false, activeJobId: null, activeCliId: null, streamingText: '', lastError: null, savedThinkId: null },
-    Seeds: { messages: [], running: false, activeJobId: null, activeCliId: null, streamingText: '', lastError: null, savedThinkId: null },
-    WorkingSetting: { messages: [], running: false, activeJobId: null, activeCliId: null, streamingText: '', lastError: null, savedThinkId: null },
-    Harvest: { messages: [], running: false, activeJobId: null, activeCliId: null, streamingText: '', lastError: null, savedThinkId: null },
+    Thinktank: { messages: [], running: false, activeJobId: null, activeCliId: null, streamingText: '', lastError: null, savedThinkId: null, selectedIndex: -1 },
+    Seeds: { messages: [], running: false, activeJobId: null, activeCliId: null, streamingText: '', lastError: null, savedThinkId: null, selectedIndex: -1 },
+    WorkingSetting: { messages: [], running: false, activeJobId: null, activeCliId: null, streamingText: '', lastError: null, savedThinkId: null, selectedIndex: -1 },
+    Harvest: { messages: [], running: false, activeJobId: null, activeCliId: null, streamingText: '', lastError: null, savedThinkId: null, selectedIndex: -1 },
   };
   private activeCliJobs = new Map<
     number,
@@ -670,10 +721,31 @@ export class PsccController {
   >();
   private aiTurnSeq = 1;
   private readonly disposeCliEvent: () => void;
+  private activeDateEdit: {
+    paneId: string;
+    originalText: string;
+    originalStartOffset: number;
+    originalLength: number;
+    currentDate: Date;
+    baseFormat: DateBaseFormat;
+    weekTimeSuffix: DateWeekTimeSuffix;
+  } | null = null;
+  private cursorMenu: CursorMenuState | null = null;
+  readonly autoSaveDelayMs: number;
+  private paneAutoSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private linkTargetCache = new Map<string, string>();
 
-  constructor(host: PsccHost, defaultKeyBindingsText = '') {
+  constructor(
+    host: PsccHost,
+    defaultKeyBindingsText = '',
+    options?: { readonly autoSaveDelayMs?: number },
+  ) {
     this.host = host;
     this.defaultKeyBindingsText = defaultKeyBindingsText;
+    this.autoSaveDelayMs =
+      typeof options?.autoSaveDelayMs === 'number' && options.autoSaveDelayMs >= 0
+        ? options.autoSaveDelayMs
+        : 10_000;
     this.registry = createDefaultRegistry();
     this.store = new StatusStore(this.registry);
     this.handlers = createDefaultHandlerRegistry(this.registry);
@@ -844,6 +916,7 @@ export class PsccController {
       if (event.statusId === 'Application.Status.ExMode' && event.nextValue === 'None') {
         this.exModeModKey = '';
         this.exModeEntryKey = null;
+        this.activeDateEdit = null;
       }
 
       // Canonical panel open/close focus behavior:
@@ -1003,6 +1076,10 @@ export class PsccController {
       clearTimeout(timer);
     }
     this.persistTimers.clear();
+    for (const timer of this.paneAutoSaveTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.paneAutoSaveTimers.clear();
     for (const panel of ['Thinktank', 'Seeds'] as const) {
       if (this.bodySearchTimers[panel]) {
         clearTimeout(this.bodySearchTimers[panel]!);
@@ -1285,7 +1362,7 @@ export class PsccController {
     if (!this.handlers.isImplemented(expr.actionId)) return false;
 
     if (expr.actionId === 'FocusedPanel.List.Move' || expr.actionId === 'FocusedPanel.List.Act') {
-      return expr.args.list === 'filter';
+      return expr.args.list === 'filter' || expr.args.list === 'aichat';
     }
     return true;
   }
@@ -1504,6 +1581,22 @@ export class PsccController {
     });
 
     this.handlers.bind('FocusedPanel.List.Move', ({ args }) => {
+      if (args.list === 'aichat') {
+        const panel = this.resolveFocusedAiPanel();
+        const session = this.aiChats[panel];
+        if (session.messages.length === 0) return -1;
+        const nextIdx =
+          session.selectedIndex < 0
+            ? args.dir === 'prev'
+              ? session.messages.length - 1
+              : 0
+            : args.dir === 'prev'
+              ? Math.max(0, session.selectedIndex - 1)
+              : Math.min(session.messages.length - 1, session.selectedIndex + 1);
+        this.aiChats[panel] = { ...session, selectedIndex: nextIdx };
+        this.emit();
+        return nextIdx;
+      }
       if (args.list !== 'filter') {
         throw new NotImplementedActionError('FocusedPanel.List.Move', args);
       }
@@ -1530,6 +1623,31 @@ export class PsccController {
     });
 
     this.handlers.bind('FocusedPanel.List.Act', ({ args }) => {
+      if (args.list === 'aichat') {
+        const panel = this.resolveFocusedAiPanel();
+        const session = this.aiChats[panel];
+        const msg =
+          session.selectedIndex >= 0 && session.selectedIndex < session.messages.length
+            ? session.messages[session.selectedIndex]
+            : session.messages[session.messages.length - 1];
+        if (!msg) {
+          this.setNotice({ kind: 'info', message: `${panel} AIChat にメッセージがありません` });
+          return null;
+        }
+        if (session.savedThinkId && this.thinks.some((t) => t.thinkid === session.savedThinkId)) {
+          void this.openThinkInFocusedOrEditorPane(session.savedThinkId);
+          return session.savedThinkId;
+        }
+        this.lastCopiedTag = msg.text;
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          void navigator.clipboard.writeText(msg.text).catch(() => {});
+        }
+        this.setNotice({
+          kind: 'ok',
+          message: `選択中の AI相談メッセージ（${msg.role === 'user' ? 'あなた' : msg.provider ?? 'AI'}）をコピーしました`,
+        });
+        return msg.id;
+      }
       if (args.list !== 'filter') {
         throw new NotImplementedActionError('FocusedPanel.List.Act', args);
       }
@@ -1836,6 +1954,10 @@ export class PsccController {
           return null;
         }
         const offset = payload?.insertOffset ?? targetPane.caretPos;
+        if (meta?.category === 'links') {
+          void this.insertExistingLinkThinkTag(targetPane.id, thinkid, offset);
+          return { mode: 'insert', paneId: targetPane.id, thinkid, tag, pendingLinkTag: true };
+        }
         const res = insertTextAtRange(targetPane.doc.body, offset, offset, tag);
         this.applyEditorBodyMutation(targetPane, res.text, res.caret);
         return { mode: 'insert', paneId: targetPane.id, thinkid, tag };
@@ -2079,13 +2201,12 @@ export class PsccController {
         (payload.targetPaneId ? this.panes.get(payload.targetPaneId) : null) ??
         this.getFocusedEditorOrFirstEditor();
       if (!pane || pane.kind !== 'editor' || !pane.doc || this.vault?.isReadOnly) return null;
+      if (args.mode === 'tag') {
+        void this.insertExternalDropAsLinkTag(pane.id, payload);
+        return { paneId: pane.id, mode: 'tag', pendingLinkTag: true };
+      }
       const label = payload.title?.trim() || payload.target;
-      const insertion =
-        args.mode === 'tag'
-          ? `[link:${payload.target}]`
-          : args.mode === 'link'
-            ? `[${label}](${payload.target})`
-            : `[${label}](${payload.target})`;
+      const insertion = `[${label}](${payload.target})`;
       const res = insertTextAtRange(pane.doc.body, pane.caretPos, pane.selectionEnd, insertion);
       this.applyEditorBodyMutation(pane, res.text, res.caret);
       return { paneId: pane.id, mode: args.mode, insertion };
@@ -2196,6 +2317,7 @@ export class PsccController {
       pane.foldedLines = res.folded;
       if (res.nextCaretOffset !== undefined) {
         this.updatePaneCaret(pane, res.nextCaretOffset, res.nextCaretOffset, false);
+        this.editorBridges.get(pane.id)?.revealOffset(res.nextCaretOffset);
       }
       this.editorBridges.get(pane.id)?.setFoldedLines(pane.foldedLines);
       this.emit();
@@ -2237,19 +2359,13 @@ export class PsccController {
     const actAtCaret = () => {
       const pane = this.getFocusedEditorPane();
       if (!pane || !pane.doc) return null;
-      const target = detectTargetAtCaret(pane.doc.body, pane.caretPos);
-      if (target.kind === 'url') {
-        void this.openExternalLink(target.target);
-        return target;
+      // Canonical ActOnCaret: when text is selected, open the Tag Insert menu to wrap selection
+      if (pane.caretPos !== pane.selectionEnd) {
+        return this.openCursorMenuForCaret();
       }
-      if (target.kind === 'think') {
-        if (target.keyword) {
-          this.store.set('ToolBar.HighlighterMode.Text', target.keyword);
-        }
-        void this.openThinkInPane(pane.id, target.thinkid);
-        return target;
-      }
-      return target;
+      const el = detectRichCaretElement(pane.doc.body, pane.caretPos);
+      if (el.kind === 'none') return { kind: 'none' };
+      return this.executeCursorElementAction(el.kind, 'open');
     };
 
     this.handlers.bind('TextEditor.CurrentEditor.ActOnCaret', actAtCaret);
@@ -2285,6 +2401,7 @@ export class PsccController {
       };
       pane.doc = { ...pane.doc, body: prev.body, dirty: true };
       this.updatePaneCaret(pane, prev.caretPos, prev.caretPos, false);
+      this.schedulePaneAutoSave(pane.id);
       this.emit();
       return true;
     });
@@ -2301,8 +2418,184 @@ export class PsccController {
       };
       pane.doc = { ...pane.doc, body: next.body, dirty: true };
       this.updatePaneCaret(pane, next.caretPos, next.caretPos, false);
+      this.schedulePaneAutoSave(pane.id);
       this.emit();
       return true;
+    });
+
+    this.handlers.bind('TextEditor.EditText.Paste', ({ args }) => {
+      const format: 'plain' | 'markdown' = args.format === 'markdown' ? 'markdown' : 'plain';
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+        void navigator.clipboard
+          .readText()
+          .then((clip) => {
+            if (!clip) {
+              this.setNotice({ kind: 'info', message: 'クリップボードが空です。' });
+              return;
+            }
+            this.pasteTextIntoFocusedEditor(clip, format);
+          })
+          .catch((err) => {
+            const msg = err instanceof Error ? err.message : String(err);
+            this.setNotice({ kind: 'error', message: `クリップボード読取エラー: ${msg}` });
+          });
+        return { format, pending: true };
+      }
+      if (this.lastCopiedTag !== null) {
+        return this.pasteTextIntoFocusedEditor(this.lastCopiedTag, format);
+      }
+      this.setNotice({ kind: 'info', message: 'クリップボードが空です。' });
+      return null;
+    });
+
+    this.handlers.bind('TextEditor.Cursor.Act', ({ args }) => {
+      const kind = String(args.kind ?? 'menu');
+      const verb = String(args.verb ?? 'menu');
+      if (kind === 'menu' || verb === 'menu') {
+        return this.openCursorMenuForCaret();
+      }
+      return this.executeCursorElementAction(kind, verb);
+    });
+
+    // ── TextEditor.EditDate.* (`Alt+T` & `[ExDate]` mode) ──
+
+    const modifyActiveDate = (
+      updateFn: (state: NonNullable<PsccController['activeDateEdit']>) => void,
+    ): string | null => {
+      const pane = this.getFocusedEditorPane();
+      if (!pane || !pane.doc || this.vault?.isReadOnly) return null;
+      if (!this.activeDateEdit || this.activeDateEdit.paneId !== pane.id) {
+        const match = findDateAtOffset(pane.doc.body, pane.caretPos);
+        if (!match) {
+          this.setNotice({ kind: 'info', message: 'カーソル位置に編集可能な日付がありません。' });
+          return null;
+        }
+        const suffix = `${match.hasWeek ? 'W' : ''}${match.hasTime ? 'T' : ''}` as DateWeekTimeSuffix;
+        this.activeDateEdit = {
+          paneId: pane.id,
+          originalText: match.value,
+          originalStartOffset: match.startOffset,
+          originalLength: match.value.length,
+          currentDate: match.date,
+          baseFormat: match.key,
+          weekTimeSuffix: suffix,
+        };
+      }
+      const match = findDateAtOffset(pane.doc.body, pane.caretPos);
+      if (!match) {
+        this.setNotice({ kind: 'info', message: 'カーソル位置の日付が見つかりません。' });
+        return null;
+      }
+      updateFn(this.activeDateEdit);
+      const nextText = formatEditDate(
+        this.activeDateEdit.currentDate,
+        this.activeDateEdit.baseFormat,
+        this.activeDateEdit.weekTimeSuffix,
+      );
+      const nextBody =
+        pane.doc.body.slice(0, match.startOffset) + nextText + pane.doc.body.slice(match.endOffset);
+      this.applyEditorBodyMutation(pane, nextBody, match.startOffset);
+      this.setNotice({ kind: 'ok', message: `[ExDate] ${nextText}` });
+      return nextText;
+    };
+
+    this.handlers.bind('TextEditor.EditDate.Insert', () => {
+      const pane = this.getFocusedEditorPane();
+      if (!pane || !pane.doc || this.vault?.isReadOnly) return null;
+      const match = findDateAtOffset(pane.doc.body, pane.caretPos);
+      if (match) {
+        const suffix = `${match.hasWeek ? 'W' : ''}${match.hasTime ? 'T' : ''}` as DateWeekTimeSuffix;
+        this.activeDateEdit = {
+          paneId: pane.id,
+          originalText: match.value,
+          originalStartOffset: match.startOffset,
+          originalLength: match.value.length,
+          currentDate: match.date,
+          baseFormat: match.key,
+          weekTimeSuffix: suffix,
+        };
+        this.updatePaneCaret(pane, match.startOffset, match.startOffset, false);
+        this.store.set('Application.Status.ExMode', 'ExDate');
+        this.setNotice({ kind: 'info', message: `[ExDate] 編集開始: ${match.value}` });
+        return match.value;
+      }
+      const now = new Date();
+      const initialText = formatEditDate(now, 'JDate', 'W');
+      const start = Math.min(pane.caretPos, pane.selectionEnd);
+      const end = Math.max(pane.caretPos, pane.selectionEnd);
+      const nextBody = pane.doc.body.slice(0, start) + initialText + pane.doc.body.slice(end);
+      this.applyEditorBodyMutation(pane, nextBody, start);
+      this.activeDateEdit = {
+        paneId: pane.id,
+        originalText: initialText,
+        originalStartOffset: start,
+        originalLength: initialText.length,
+        currentDate: now,
+        baseFormat: 'JDate',
+        weekTimeSuffix: 'W',
+      };
+      this.store.set('Application.Status.ExMode', 'ExDate');
+      this.setNotice({ kind: 'ok', message: `[ExDate] 新規挿入: ${initialText}` });
+      return initialText;
+    });
+
+    this.handlers.bind('TextEditor.EditDate.Format.Cycle', ({ args }) => {
+      const dir = args.dir === 'prev' ? 'prev' : 'next';
+      return modifyActiveDate((state) => {
+        state.baseFormat = cycleDateBaseFormat(state.baseFormat, dir);
+      });
+    });
+
+    this.handlers.bind('TextEditor.EditDate.Weekday.Toggle', () => {
+      return modifyActiveDate((state) => {
+        const next = toggleDateWeekday(state.baseFormat, state.weekTimeSuffix);
+        state.baseFormat = next.baseFormat;
+        state.weekTimeSuffix = next.suffix;
+      });
+    });
+
+    this.handlers.bind('TextEditor.EditDate.Time.Toggle', () => {
+      return modifyActiveDate((state) => {
+        const next = toggleDateTime(state.baseFormat, state.weekTimeSuffix);
+        state.baseFormat = next.baseFormat;
+        state.weekTimeSuffix = next.suffix;
+      });
+    });
+
+    this.handlers.bind('TextEditor.EditDate.Step', ({ args }) => {
+      const unit = (args.unit as DateStepUnit) || 'day';
+      const delta = args.dir === 'dec' ? -1 : 1;
+      return modifyActiveDate((state) => {
+        state.currentDate = shiftEditDate(state.currentDate, unit, delta);
+      });
+    });
+
+    this.handlers.bind('TextEditor.EditDate.Now.Apply', () => {
+      return modifyActiveDate((state) => {
+        state.currentDate = new Date();
+      });
+    });
+
+    this.handlers.bind('TextEditor.EditDate.Reset', () => {
+      const pane = this.getFocusedEditorPane();
+      const state = this.activeDateEdit;
+      if (!pane || !pane.doc || !state || state.paneId !== pane.id) {
+        this.activeDateEdit = null;
+        this.store.set('Application.Status.ExMode', 'None');
+        return null;
+      }
+      const match = findDateAtOffset(pane.doc.body, pane.caretPos);
+      const start = match ? match.startOffset : clampPos(pane.doc.body, state.originalStartOffset);
+      const end = match
+        ? match.endOffset
+        : clampPos(pane.doc.body, state.originalStartOffset + state.originalLength);
+      const nextBody =
+        pane.doc.body.slice(0, start) + state.originalText + pane.doc.body.slice(end);
+      this.applyEditorBodyMutation(pane, nextBody, start);
+      this.activeDateEdit = null;
+      this.store.set('Application.Status.ExMode', 'None');
+      this.setNotice({ kind: 'info', message: '[ExDate] 日付を元に戻しました' });
+      return state.originalText;
     });
 
     this.handlers.bind('TextEditor.Config.Load', ({ args }) => {
@@ -2332,7 +2625,13 @@ export class PsccController {
     return this.cachedHighlighterOptions;
   }
 
-  private updatePaneCaret(pane: InternalPane, caretPos: number, selectionEnd: number, emitNow: boolean): void {
+  private updatePaneCaret(
+    pane: InternalPane,
+    caretPos: number,
+    selectionEnd: number,
+    emitNow: boolean,
+    skipBridgeReveal = false,
+  ): void {
     if (!pane.doc) return;
     pane.caretPos = clampPos(pane.doc.body, caretPos);
     pane.selectionEnd = clampPos(pane.doc.body, selectionEnd);
@@ -2343,7 +2642,9 @@ export class PsccController {
       this.store.setInternal('TextEditor.CurrentFolding.HeadingOffset', curHeading?.offset ?? 0);
       this.store.setInternal('TextEditor.CurrentFolding.HeadingNumber', curHeading?.headingNumber ?? 'None');
     }
-    this.editorBridges.get(pane.id)?.revealOffset(pane.caretPos);
+    if (!skipBridgeReveal) {
+      this.editorBridges.get(pane.id)?.revealOffset(pane.caretPos);
+    }
     if (emitNow) this.emit();
   }
 
@@ -2354,7 +2655,9 @@ export class PsccController {
       caretPos: pane.caretPos,
     });
     pane.doc = { ...pane.doc, body: nextBody, dirty: true };
-    this.updatePaneCaret(pane, nextCaret, nextCaret, false);
+    // Let MonacoEditorView apply `value` and `caretPos` atomically on the new text
+    this.updatePaneCaret(pane, nextCaret, nextCaret, false, true);
+    this.schedulePaneAutoSave(pane.id);
     this.emit();
   }
 
@@ -2380,6 +2683,7 @@ export class PsccController {
     const order = this.getOrderedPaneIds();
     const closingIdx = order.indexOf(paneId);
 
+    this.cancelPaneAutoSave(paneId);
     this.panes.delete(paneId);
     const nextLayout = removePaneFromLayout(this.layout, paneId);
     const remainingOrder = this.getOrderedPaneIds();
@@ -2791,8 +3095,13 @@ export class PsccController {
         return { handled: true, passThrough: false };
       }
 
-      // Escape exits any active ExMode, or closes open pane/toolbar menus
+      // Escape exits any active ExMode, or closes open pane/toolbar/cursor menus
       if (normalized === 'escape') {
+        if (this.cursorMenu) {
+          this.cursorMenu = null;
+          this.emit();
+          return { handled: true, passThrough: false };
+        }
         if (exMode !== 'None') {
           this.executeExpression('set Application.Status.ExMode None', { key: 'Escape' });
           return { handled: true, passThrough: false };
@@ -2802,6 +3111,16 @@ export class PsccController {
           this.historyMenuOpenForId = null;
           this.searchMenuOpen = false;
           this.emit();
+          return { handled: true, passThrough: false };
+        }
+      }
+
+      // When cursor action / tag insert menu is open, single-letter shortcuts select immediately
+      if (this.cursorMenu && !input.ctrlKey && !input.altKey && !input.metaKey) {
+        const plainKey = normalized.toUpperCase();
+        const found = this.cursorMenu.items.find((it) => it.shortcutKey.toUpperCase() === plainKey);
+        if (found) {
+          this.runCursorMenuOption(found.id);
           return { handled: true, passThrough: false };
         }
       }
@@ -2860,25 +3179,26 @@ export class PsccController {
         outcome = this.executeExpression(matched.expression.raw, { key: matched.keySpec.raw });
       }
 
-      const isExModeSetter =
-        matched.expression.kind === 'status' &&
-        matched.expression.statusId === 'Application.Status.ExMode';
+      const nextMode = this.store.getString('Application.Status.ExMode');
+      const enteredExMode =
+        outcome.ok &&
+        nextMode !== 'None' &&
+        (exMode === 'None' ||
+          (matched.expression.kind === 'status' &&
+            matched.expression.statusId === 'Application.Status.ExMode'));
 
-      if (isExModeSetter && outcome.ok) {
-        const nextMode = this.store.getString('Application.Status.ExMode');
-        if (nextMode !== 'None') {
-          const mods = [
-            input.ctrlKey && 'ctrl',
-            input.altKey && 'alt',
-            input.shiftKey && 'shift',
-            input.metaKey && 'meta',
-          ]
-            .filter(Boolean)
-            .join('+');
-          this.exModeModKey = mods;
-          this.exModeEntryKey = normalized;
-          this.emit();
-        }
+      if (enteredExMode) {
+        const mods = [
+          input.ctrlKey && 'ctrl',
+          input.altKey && 'alt',
+          input.shiftKey && 'shift',
+          input.metaKey && 'meta',
+        ]
+          .filter(Boolean)
+          .join('+');
+        this.exModeModKey = mods;
+        this.exModeEntryKey = normalized;
+        this.emit();
       } else if (exMode !== 'None') {
         // Once another key is pressed in ExMode, stop suppressing repeats of the entry key
         this.exModeEntryKey = null;
@@ -3181,6 +3501,7 @@ export class PsccController {
 
     const info = await this.host.openVault(rootPath, create);
     this.vault = info;
+    this.linkTargetCache.clear();
     this.workingTabIds = [];
     this.workingTabCursorId = '';
     this.pendingCloseTabThinkId = null;
@@ -3378,7 +3699,7 @@ export class PsccController {
       relatedIds: parsed.relatedIds ?? '',
       createdAt: parsed.createdAt || fallbackIso,
       updatedAt: parsed.updatedAt || fallbackIso,
-      body: parsed.body,
+      body: parsed.body.replace(/\r\n/g, '\n'),
       mtimeMs: raw.mtimeMs,
       dirty: false,
     };
@@ -5211,7 +5532,29 @@ export class PsccController {
       ...(patch.category !== undefined ? { category: patch.category } : {}),
       dirty: true,
     };
+    this.schedulePaneAutoSave(paneId);
     this.emit();
+  }
+
+  private cancelPaneAutoSave(paneId: string): void {
+    const existing = this.paneAutoSaveTimers.get(paneId);
+    if (existing) {
+      clearTimeout(existing);
+      this.paneAutoSaveTimers.delete(paneId);
+    }
+  }
+
+  private schedulePaneAutoSave(paneId: string): void {
+    this.cancelPaneAutoSave(paneId);
+    if (!this.vault || this.vault.isReadOnly) return;
+    const timer = setTimeout(() => {
+      this.paneAutoSaveTimers.delete(paneId);
+      const pane = this.panes.get(paneId);
+      if (!pane || pane.kind !== 'editor' || !pane.doc?.dirty) return;
+      if (!this.vault || this.vault.isReadOnly) return;
+      void this.savePane(paneId, { autoSave: true });
+    }, this.autoSaveDelayMs);
+    this.paneAutoSaveTimers.set(paneId, timer);
   }
 
   /** Stage 1 compatible helper: edit the focused editor pane (or first editor pane). */
@@ -5222,7 +5565,8 @@ export class PsccController {
   }
 
   /** Save a specific editor pane's Think to local `.md` (creating pre-overwrite backup in `trash/`). */
-  async savePane(paneId: string): Promise<boolean> {
+  async savePane(paneId: string, opts: { autoSave?: boolean } = {}): Promise<boolean> {
+    this.cancelPaneAutoSave(paneId);
     const pane = this.panes.get(paneId);
     if (!pane || pane.kind !== 'editor' || !pane.doc || !this.vault) return false;
     if (this.vault.isReadOnly) {
@@ -5230,56 +5574,106 @@ export class PsccController {
       return false;
     }
 
+    const savingThinkId = pane.doc.thinkid;
+    const savingTitle = pane.doc.title;
+    const savingBody = pane.doc.body;
+    const savingKeywords = pane.doc.keywords;
+    const savingCategory = pane.doc.category;
+
     const nowIso = new Date().toISOString();
     const md = serializeMdRecord({
-      thinkid: pane.doc.thinkid,
-      category: pane.doc.category,
-      title: pane.doc.title,
-      keywords: pane.doc.keywords || null,
+      thinkid: savingThinkId,
+      category: savingCategory,
+      title: savingTitle,
+      keywords: savingKeywords || null,
       relatedIds: pane.doc.relatedIds || null,
       createdAt: pane.doc.createdAt || nowIso,
       updatedAt: nowIso,
-      body: pane.doc.body,
+      body: savingBody,
     });
 
-    const saved = await this.host.writeThink(pane.doc.thinkid, md, true);
+    const saved = await this.host.writeThink(savingThinkId, md, true);
     this.runBatched(() => {
-      if (!pane.doc) return;
+      if (!pane.doc || pane.doc.thinkid !== savingThinkId) return;
+      const editedDuringSave =
+        pane.doc.body !== savingBody ||
+        pane.doc.title !== savingTitle ||
+        pane.doc.keywords !== savingKeywords ||
+        pane.doc.category !== savingCategory;
+
       pane.doc = {
         ...pane.doc,
         updatedAt: nowIso,
         mtimeMs: saved.mtimeMs,
-        dirty: false,
+        dirty: editedDuringSave,
       };
+      if (editedDuringSave) {
+        this.schedulePaneAutoSave(paneId);
+      }
 
       // Sync any reference or Think-HTML panes displaying the same Think
       for (const other of this.panes.values()) {
         if (other.id === pane.id) continue;
-        if (other.doc?.thinkid === pane.doc.thinkid) {
-          other.doc = { ...pane.doc, dirty: false };
+        if (other.doc?.thinkid === savingThinkId) {
+          other.doc = {
+            ...pane.doc,
+            title: savingTitle,
+            body: savingBody,
+            keywords: savingKeywords,
+            category: savingCategory,
+            dirty: false,
+          };
           if (other.kind === 'html' && other.htmlSource === 'think') {
-            const extracted = extractHtmlFromThinkBody(pane.doc.body);
+            const extracted = extractHtmlFromThinkBody(savingBody);
             other.htmlRaw = extracted.html;
-            other.htmlPrepared = prepareSafeHtmlDocument(extracted.html, { title: pane.doc.title });
+            other.htmlPrepared = prepareSafeHtmlDocument(extracted.html, { title: savingTitle });
           }
         }
       }
 
-      if (pane.doc.category === 'project') {
-        this.projectCache.set(pane.doc.thinkid, parseProjectBody(pane.doc.body));
-        this.projectMtimeCache.set(pane.doc.thinkid, saved.mtimeMs);
+      if (savingCategory === 'links') {
+        const target = linkTargetOfLinkContent(savingBody);
+        if (target) {
+          this.linkTargetCache.set(savingThinkId, linkTargetKey(target));
+        } else {
+          this.linkTargetCache.delete(savingThinkId);
+        }
+      }
+
+      if (savingCategory === 'project') {
+        this.projectCache.set(savingThinkId, parseProjectBody(savingBody));
+        this.projectMtimeCache.set(savingThinkId, saved.mtimeMs);
         this.projectCacheVersion += 1;
         for (const panelId of ['Thinktank', 'Seeds'] as const) {
-          if (this.projectDocs[panelId]?.thinkid === pane.doc.thinkid) {
-            this.projectDocs[panelId] = { ...pane.doc, dirty: false };
+          if (this.projectDocs[panelId]?.thinkid === savingThinkId) {
+            this.projectDocs[panelId] = {
+              ...pane.doc,
+              title: savingTitle,
+              body: savingBody,
+              keywords: savingKeywords,
+              category: savingCategory,
+              dirty: false,
+            };
           }
         }
       }
 
-      this.upsertThinkInList(pane.doc, new TextEncoder().encode(md).byteLength);
+      this.upsertThinkInList(
+        {
+          ...pane.doc,
+          title: savingTitle,
+          body: savingBody,
+          keywords: savingKeywords,
+          category: savingCategory,
+          dirty: false,
+        },
+        new TextEncoder().encode(md).byteLength,
+      );
       this.setNotice({
         kind: 'ok',
-        message: `保存しました: ${pane.doc.thinkid}.md${saved.backupFile ? `（直前版を退避: ${saved.backupFile}）` : ''}`,
+        message: opts.autoSave
+          ? `自動保存しました: ${savingThinkId}.md`
+          : `保存しました: ${savingThinkId}.md${saved.backupFile ? `（直前版を退避: ${saved.backupFile}）` : ''}`,
       });
     });
     return true;
@@ -5661,6 +6055,7 @@ export class PsccController {
         WorkingSetting: { ...this.aiChats.WorkingSetting },
         Harvest: { ...this.aiChats.Harvest },
       },
+      cursorMenu: this.cursorMenu,
       statusSnapshot,
     };
   }
@@ -5860,6 +6255,7 @@ export class PsccController {
       streamingText: '',
       lastError: null,
       savedThinkId: null,
+      selectedIndex: -1,
     };
     this.emit();
   }
@@ -6073,5 +6469,617 @@ export class PsccController {
       lastError: null,
     };
     this.emit();
+  }
+
+  // ── Complete Keybinding Helpers (AIChat List / Markdown Paste / Cursor Menu) ──
+
+  private resolveFocusedAiPanel(): CollapsiblePanelId {
+    const focused = this.store.getString('Thinktank.KeyFocused.Panel');
+    if (
+      focused === 'Thinktank' ||
+      focused === 'Seeds' ||
+      focused === 'WorkingSetting' ||
+      focused === 'Harvest'
+    ) {
+      return focused;
+    }
+    return 'Harvest';
+  }
+
+  pasteTextIntoFocusedEditor(
+    rawText: string,
+    format: 'plain' | 'markdown' = 'plain',
+  ): { format: 'plain' | 'markdown'; insertedLength: number } | null {
+    const pane = this.getFocusedEditorPane();
+    if (!pane || !pane.doc || this.vault?.isReadOnly) return null;
+    const start = Math.min(pane.caretPos, pane.selectionEnd);
+    const end = Math.max(pane.caretPos, pane.selectionEnd);
+    const textToInsert =
+      format === 'markdown'
+        ? reparentPastedHeadings(rawText, parentHeadingLevelAtOffset(pane.doc.body, start))
+        : rawText;
+    const nextBody = pane.doc.body.slice(0, start) + textToInsert + pane.doc.body.slice(end);
+    const nextCaret = start + textToInsert.length;
+    this.applyEditorBodyMutation(pane, nextBody, nextCaret);
+    this.setNotice({
+      kind: 'ok',
+      message:
+        format === 'markdown'
+          ? 'Markdown 見出しレベルを調整して貼り付けました'
+          : 'クリップボードから貼り付けました',
+    });
+    return { format, insertedLength: textToInsert.length };
+  }
+
+  closeCursorMenu(): void {
+    if (!this.cursorMenu) return;
+    this.cursorMenu = null;
+    this.emit();
+  }
+
+  private buildTagInsertOptions(): CursorMenuOption[] {
+    const defs: readonly [string, string, string][] = [
+      ['J', 'Google検索J [Google:]', 'Google'],
+      ['E', 'Google検索E [GoogleE:]', 'GoogleE'],
+      ['W', 'Wikipedia [Wikipedia:]', 'Wikipedia'],
+      ['M', 'Googleマップ [GoogleMap:]', 'GoogleMap'],
+      ['R', 'Googleルート [GoogleRoute:]', 'GoogleRoute'],
+      ['Y', 'Yahoo乗換案内 [YahooTransfer:]', 'YahooTransfer'],
+      ['V', 'YouTube [Youtube:]', 'Youtube'],
+      ['P', 'PubMed [Pubmed:]', 'Pubmed'],
+      ['A', 'Jump [:>]', 'Jump'],
+      ['F', '参照先 [:]', 'Reference'],
+      ['I', 'QueryID [ThinkID:]', 'ThinkID'],
+      ['T', 'QueryTitle [ThinkTitle:]', 'ThinkTitle'],
+      ['K', 'QueryContent [ThinkContents:]', 'ThinkContents'],
+      ['C', 'ChatTitle検索 [ChatTitle:]', 'ChatTitle'],
+      ['H', 'ChatContent検索 [ChatContents:]', 'ChatContents'],
+    ];
+    return defs.map(([shortcutKey, label, tagId]) => ({
+      id: `tag:${tagId}`,
+      shortcutKey,
+      label,
+      actionType: 'insertTag',
+      tagId,
+    }));
+  }
+
+  openCursorMenuForCaret(forceTagInsert?: { start: number; end: number; text: string }): CursorMenuState | null {
+    const pane = this.getFocusedEditorPane();
+    if (!pane || !pane.doc) return null;
+
+    if (forceTagInsert) {
+      this.cursorMenu = {
+        paneId: pane.id,
+        title: 'タグを選びなおす',
+        mode: 'insertTag',
+        targetRange: { start: forceTagInsert.start, end: forceTagInsert.end },
+        targetText: forceTagInsert.text,
+        items: this.buildTagInsertOptions(),
+      };
+      this.emit();
+      return this.cursorMenu;
+    }
+
+    const selStart = Math.min(pane.caretPos, pane.selectionEnd);
+    const selEnd = Math.max(pane.caretPos, pane.selectionEnd);
+    const hasSelection = selEnd > selStart;
+
+    if (hasSelection) {
+      const selectedText = pane.doc.body.slice(selStart, selEnd);
+      this.cursorMenu = {
+        paneId: pane.id,
+        title: `タグ挿入: 「${selectedText.slice(0, 24)}」`,
+        mode: 'insertTag',
+        targetRange: { start: selStart, end: selEnd },
+        targetText: selectedText,
+        items: this.buildTagInsertOptions(),
+      };
+      this.emit();
+      return this.cursorMenu;
+    }
+
+    const el = detectRichCaretElement(pane.doc.body, pane.caretPos);
+    if (el.kind === 'none') {
+      this.cursorMenu = {
+        paneId: pane.id,
+        title: 'タグ挿入',
+        mode: 'insertTag',
+        targetRange: { start: pane.caretPos, end: pane.caretPos },
+        targetText: '',
+        items: this.buildTagInsertOptions(),
+      };
+      this.emit();
+      return this.cursorMenu;
+    }
+
+    const items: CursorMenuOption[] = [];
+    if (el.kind === 'url') {
+      items.push(
+        { id: 'url:open', shortcutKey: 'O', label: 'ブラウザで開く', actionType: 'cursorAct', expression: 'TextEditor.Cursor.Act kind=url verb=open' },
+        { id: 'url:toTag', shortcutKey: 'T', label: 'タグ化する', actionType: 'cursorAct', expression: 'TextEditor.Cursor.Act kind=url verb=toTag' },
+      );
+    } else if (el.kind === 'file') {
+      items.push(
+        { id: 'file:open', shortcutKey: 'O', label: '既定のアプリで開く', actionType: 'cursorAct', expression: 'TextEditor.Cursor.Act kind=file verb=open' },
+        { id: 'file:toTag', shortcutKey: 'T', label: 'タグ化する', actionType: 'cursorAct', expression: 'TextEditor.Cursor.Act kind=file verb=toTag' },
+      );
+    } else if (el.kind === 'link') {
+      items.push(
+        { id: 'link:open', shortcutKey: 'O', label: 'リンク先を開く', actionType: 'cursorAct', expression: 'TextEditor.Cursor.Act kind=link verb=open' },
+        { id: 'linkfile:open', shortcutKey: 'L', label: 'linkファイルを開く', actionType: 'cursorAct', expression: 'TextEditor.Cursor.Act kind=linkfile verb=open' },
+        { id: 'link:fromTag', shortcutKey: 'U', label: 'リンク先（URL・パス）に置き換える', actionType: 'cursorAct', expression: 'TextEditor.Cursor.Act kind=link verb=fromTag' },
+        { id: 'tag:deTag', shortcutKey: 'D', label: 'タグを除く', actionType: 'cursorAct', expression: 'TextEditor.Cursor.Act kind=tag verb=deTag' },
+      );
+    } else if (el.kind === 'think') {
+      items.push(
+        { id: 'think:open', shortcutKey: 'O', label: 'Thinkを開く・検索', actionType: 'cursorAct', expression: 'TextEditor.Cursor.Act kind=think verb=open' },
+        { id: 'tag:deTag', shortcutKey: 'D', label: 'タグを除く', actionType: 'cursorAct', expression: 'TextEditor.Cursor.Act kind=tag verb=deTag' },
+        { id: 'tag:reTag', shortcutKey: 'R', label: 'タグを選びなおす', actionType: 'cursorAct', expression: 'TextEditor.Cursor.Act kind=tag verb=reTag' },
+      );
+    } else if (el.kind === 'anchor') {
+      items.push(
+        { id: 'anchor:open', shortcutKey: 'O', label: 'アンカーへ移動・Highlighter設定', actionType: 'cursorAct', expression: 'TextEditor.Cursor.Act kind=anchor verb=open' },
+      );
+    } else {
+      const openKind =
+        el.kind === 'googleroute'
+          ? 'googleroute'
+          : el.kind === 'yahootransfer'
+            ? 'yahootransfer'
+            : el.kind === 'chat'
+              ? 'chat'
+              : el.kind === 'ai'
+                ? 'ai'
+                : 'websearch';
+      items.push(
+        { id: `${openKind}:open`, shortcutKey: 'O', label: '対象を開く・検索', actionType: 'cursorAct', expression: `TextEditor.Cursor.Act kind=${openKind} verb=open` },
+        { id: 'tag:deTag', shortcutKey: 'D', label: 'タグを除く', actionType: 'cursorAct', expression: 'TextEditor.Cursor.Act kind=tag verb=deTag' },
+        { id: 'tag:reTag', shortcutKey: 'R', label: 'タグを選びなおす', actionType: 'cursorAct', expression: 'TextEditor.Cursor.Act kind=tag verb=reTag' },
+      );
+    }
+
+    this.cursorMenu = {
+      paneId: pane.id,
+      title: `${el.kind}: ${el.raw.slice(0, 36)}`,
+      mode: 'element',
+      targetRange: { start: el.startOffset, end: el.endOffset },
+      targetText: el.raw,
+      items,
+    };
+    this.emit();
+    return this.cursorMenu;
+  }
+
+  runCursorMenuOption(optionId: string): unknown {
+    const menu = this.cursorMenu;
+    if (!menu) return null;
+    const opt = menu.items.find((it) => it.id === optionId);
+    this.cursorMenu = null;
+    this.emit();
+    if (!opt) return null;
+
+    if (opt.actionType === 'cursorAct' && opt.expression) {
+      return this.executeExpression(opt.expression);
+    }
+
+    if (opt.actionType === 'insertTag' && opt.tagId) {
+      const pane = this.panes.get(menu.paneId) ?? this.getFocusedEditorPane();
+      if (!pane || !pane.doc || this.vault?.isReadOnly) return null;
+      const tagTemplate =
+        opt.tagId === 'Jump' ? '[:>]' : opt.tagId === 'Reference' ? '[:]' : `[${opt.tagId}:]`;
+      const caretInsertPos = tagTemplate.length - 1;
+      const replacement =
+        tagTemplate.slice(0, caretInsertPos) + menu.targetText + tagTemplate.slice(caretInsertPos);
+      const start = clampPos(pane.doc.body, menu.targetRange.start);
+      const end = clampPos(pane.doc.body, menu.targetRange.end);
+      const nextBody = pane.doc.body.slice(0, start) + replacement + pane.doc.body.slice(end);
+      const nextCaret = start + caretInsertPos + menu.targetText.length;
+      this.applyEditorBodyMutation(pane, nextBody, nextCaret);
+      this.setNotice({ kind: 'ok', message: `タグ ${tagTemplate} を挿入しました` });
+      return replacement;
+    }
+    return null;
+  }
+
+  private executeCursorElementAction(kind: string, verb: string): unknown {
+    const pane = this.getFocusedEditorPane();
+    if (!pane || !pane.doc) return null;
+    const el: RichCaretElement = detectRichCaretElement(pane.doc.body, pane.caretPos);
+
+    if (verb === 'deTag') {
+      if (el.kind === 'none' || !el.raw.startsWith('[')) return null;
+      if (this.vault?.isReadOnly) return null;
+      const nextBody =
+        pane.doc.body.slice(0, el.startOffset) + el.value + pane.doc.body.slice(el.endOffset);
+      this.applyEditorBodyMutation(pane, nextBody, el.startOffset);
+      this.setNotice({ kind: 'ok', message: `タグを解除しました: ${el.value}` });
+      return el.value;
+    }
+
+    if (verb === 'reTag') {
+      if (el.kind === 'none' || !el.raw.startsWith('[')) return null;
+      return this.openCursorMenuForCaret({
+        start: el.startOffset,
+        end: el.endOffset,
+        text: el.value,
+      });
+    }
+
+    if (verb === 'toTag' && (kind === 'url' || kind === 'file')) {
+      if (this.vault?.isReadOnly || (el.kind !== 'url' && el.kind !== 'file')) return null;
+      void this.convertCaretTargetToLinkTag(pane.id, el);
+      return { pending: true, kind: el.kind, target: el.value };
+    }
+
+    if (verb === 'fromTag' && kind === 'link') {
+      if (this.vault?.isReadOnly || el.kind !== 'link' || !el.thinkid) return null;
+      void this.expandLinkTagToTarget(pane.id, el);
+      return { pending: true, thinkid: el.thinkid };
+    }
+
+    if (kind === 'url' || (kind === 'file' && verb === 'open')) {
+      const target = el.value || (el.kind === 'url' ? el.raw : '');
+      if (!target) return null;
+      void this.openExternalLink(target);
+      return target;
+    }
+
+    if (kind === 'link' && verb === 'open') {
+      if (el.thinkid) {
+        void this.openLinkTagTarget(el.thinkid);
+        return { pending: true, thinkid: el.thinkid };
+      }
+      if (el.value.startsWith('http://') || el.value.startsWith('https://')) {
+        void this.openExternalLink(el.value);
+        return el.value;
+      }
+      return null;
+    }
+
+    if (kind === 'linkfile' && verb === 'open') {
+      if (!el.thinkid) return null;
+      void this.openThinkInPane(pane.id, el.thinkid);
+      return el.thinkid;
+    }
+
+    if (kind === 'think') {
+      if (el.thinkid) {
+        if (el.keyword) {
+          this.store.set('ToolBar.HighlighterMode.Text', el.keyword);
+        }
+        void this.openThinkInPane(pane.id, el.thinkid);
+        return el.thinkid;
+      }
+      if (el.value.startsWith('>')) {
+        const keywords = el.value.slice(1).trim();
+        this.store.set('ThinktankPanel.Filter.Contents', keywords);
+        this.setNotice({ kind: 'info', message: `コンテンツ絞込: ${keywords}` });
+        return keywords;
+      }
+      if (el.value) {
+        this.store.set('ThinktankPanel.Filter.Title', el.value);
+        this.setNotice({ kind: 'info', message: `Think一覧で検索: ${el.value}` });
+        return el.value;
+      }
+      return null;
+    }
+
+    if (kind === 'anchor') {
+      const anchorText = el.value.replace(/^>/, '').trim();
+      if (!anchorText) return null;
+      if (el.value.startsWith('>')) {
+        const targetNeedle = `[:${anchorText}]`;
+        const idx = pane.doc.body.indexOf(targetNeedle);
+        if (idx >= 0) {
+          this.updatePaneCaret(pane, idx, idx, false);
+          this.editorBridges.get(pane.id)?.revealOffset(idx);
+          this.setNotice({ kind: 'ok', message: `アンカーへ移動: ${anchorText}` });
+          return idx;
+        }
+      }
+      this.store.set('ToolBar.HighlighterMode.Text', anchorText);
+      this.setNotice({ kind: 'info', message: `Highlighter に設定: ${anchorText}` });
+      return anchorText;
+    }
+
+    if (kind === 'chat') {
+      if (el.value) {
+        this.store.set('ThinktankPanel.Filter.Title', el.value);
+        this.setNotice({ kind: 'info', message: `Chat検索: ${el.value}` });
+        return el.value;
+      }
+      return null;
+    }
+
+    if (kind === 'ai') {
+      this.store.set('HarvestPanel.Mode.Name', 'Aichat');
+      this.store.set('HarvestPanel.Area.IsOpen', true);
+      this.setNotice({ kind: 'info', message: 'Harvest AIChat を開きました' });
+      return 'Aichat';
+    }
+
+    if (kind === 'websearch' || kind === 'googleroute' || kind === 'yahootransfer') {
+      const siteId =
+        kind === 'googleroute'
+          ? 'GoogleRoute'
+          : kind === 'yahootransfer'
+            ? 'YahooTransfer'
+            : el.tagName || 'Google';
+      const built = buildKeywordSearchUrl(this.searchTags, siteId, el.value);
+      if (built.ok) {
+        void this.openExternalLink(built.url);
+        return built.url;
+      }
+      this.setNotice({ kind: 'info', message: built.error });
+      return null;
+    }
+
+    return null;
+  }
+
+  // ── Canonical Link File (`links` Think) Creation, Reuse, Open, and Expansion ──
+
+  /**
+   * Find an existing `links` Think matching `target` (using canonical `linkTargetKey` comparison)
+   * or create a new canonical `links` Think file (`# Caption` / `# Link` / `# Affiliation` / `# Abstract`),
+   * returning its ThinkID, parsed LinkFile, canonical tag name (`gmail`/`gdrive`/`gphoto`/`gnb`/`file`/`dir`/`link`),
+   * and formatted reference tag with caption.
+   */
+  async getOrCreateLinkThink(source: LinkSource): Promise<{
+    readonly thinkid: string;
+    readonly file: LinkFile;
+    readonly tag: LinkTagName;
+    readonly formattedTag: string;
+    readonly reused: boolean;
+  } | null> {
+    if (!this.vault) return null;
+    const cleanTarget = isLocalPathTarget(source.target)
+      ? fileUriToPath(source.target)
+      : source.target.trim();
+    if (!cleanTarget) return null;
+
+    const wantedKey = linkTargetKey(cleanTarget);
+    const linkThinks = this.thinks.filter((t) => t.category === 'links');
+
+    // Batch-populate linkTargetCache for any uncached `links` Thinks
+    const uncachedIds = linkThinks
+      .map((t) => t.thinkid)
+      .filter((id) => !this.linkTargetCache.has(id));
+    if (uncachedIds.length > 0) {
+      const batch: Record<string, { md: string; mtimeMs: number }> = this.host.readThinks
+        ? await this.host.readThinks(uncachedIds)
+        : Object.fromEntries(
+            (
+              await Promise.all(
+                uncachedIds.map(async (id) => [id, await this.host.readThink(id)] as const),
+              )
+            ).filter((e): e is readonly [string, { md: string; mtimeMs: number }] => Boolean(e[1])),
+          );
+      for (const id of uncachedIds) {
+        const raw = batch[id];
+        if (!raw) {
+          this.linkTargetCache.set(id, '');
+          continue;
+        }
+        const parsed = parseMdRecord(raw.md, id);
+        const t = linkTargetOfLinkContent(parsed.body);
+        this.linkTargetCache.set(id, t ? linkTargetKey(t) : '');
+      }
+    }
+
+    // Confirm match against actual file `# Link` (canonical stale-cache guard)
+    for (const item of linkThinks) {
+      if (this.linkTargetCache.get(item.thinkid) !== wantedKey) continue;
+      const doc = await this.readParsedThink(item.thinkid);
+      if (!doc) continue;
+      const parsedFile = parseLinkFile(doc.body);
+      if (!parsedFile) continue;
+      if (linkTargetKey(parsedFile.link) !== wantedKey) {
+        this.linkTargetCache.set(item.thinkid, linkTargetKey(parsedFile.link));
+        continue;
+      }
+      const tag = linkTagOfFile(parsedFile);
+      const formattedTag = formatLinkTagWithCaption(tag, item.thinkid, captionOfLinkFile(parsedFile));
+      return { thinkid: item.thinkid, file: parsedFile, tag, formattedTag, reused: true };
+    }
+
+    if (this.vault.isReadOnly) {
+      this.setNotice({ kind: 'error', message: '閲覧専用Vaultではlinkファイルを作成できません。' });
+      return null;
+    }
+
+    const pcName = this.hello?.machineName || 'unknown';
+    const file = createLinkFile({ ...source, target: cleanTarget }, pcName);
+    const body = serializeLinkFile(file);
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const existingIds = new Set(this.thinks.map((t) => t.thinkid));
+    let thinkid = generateThinkId(now);
+    let seq = 1;
+    while (existingIds.has(thinkid)) {
+      thinkid = `${generateThinkId(now)}-${seq++}`;
+    }
+
+    const md = serializeMdRecord({
+      thinkid,
+      category: 'links',
+      title: file.title,
+      keywords: null,
+      relatedIds: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      body,
+    });
+    const saved = await this.host.writeThink(thinkid, md, false);
+    this.linkTargetCache.set(thinkid, wantedKey);
+    this.upsertThinkInList(
+      {
+        thinkid,
+        category: 'links',
+        title: file.title,
+        keywords: '',
+        relatedIds: '',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        body,
+        mtimeMs: saved.mtimeMs,
+        dirty: false,
+      },
+      new TextEncoder().encode(md).byteLength,
+    );
+
+    const tag = linkTagOfFile(file);
+    const formattedTag = formatLinkTagWithCaption(tag, thinkid, captionOfLinkFile(file));
+    return { thinkid, file, tag, formattedTag, reused: false };
+  }
+
+  private async convertCaretTargetToLinkTag(paneId: string, el: RichCaretElement): Promise<string | null> {
+    const cleanTarget =
+      el.kind === 'file' ? fileUriToPath(el.value) : el.value.trim();
+    const source: LinkSource =
+      el.kind === 'file'
+        ? {
+            target: cleanTarget,
+            title: baseNameOf(cleanTarget),
+            isDirectory: /[\\/]$/.test(cleanTarget),
+          }
+        : {
+            target: cleanTarget,
+            title: inferUrlTitle(cleanTarget),
+          };
+    const created = await this.getOrCreateLinkThink(source);
+    if (!created) return null;
+
+    const pane = this.panes.get(paneId);
+    if (!pane || pane.kind !== 'editor' || !pane.doc || this.vault?.isReadOnly) return null;
+    const body = pane.doc.body;
+    const start = clampPos(body, el.startOffset);
+    const end = clampPos(body, el.endOffset);
+    if (body.slice(start, end) !== el.raw) return null;
+
+    const nextBody = body.slice(0, start) + created.formattedTag + body.slice(end);
+    const nextCaret = start + created.formattedTag.length;
+    this.applyEditorBodyMutation(pane, nextBody, nextCaret);
+    this.setNotice({
+      kind: 'ok',
+      message: `タグ化: ${created.formattedTag}${created.reused ? '（既存linkファイル再利用）' : '（linkファイル作成）'}`,
+    });
+    return created.formattedTag;
+  }
+
+  private async openLinkTagTarget(thinkid: string): Promise<string | null> {
+    const doc = await this.readParsedThink(thinkid);
+    if (!doc) {
+      this.setNotice({ kind: 'error', message: `linkファイル [${thinkid}] が見つかりません。` });
+      return null;
+    }
+    const file = parseLinkFile(doc.body);
+    if (!file || !file.link) {
+      this.setNotice({ kind: 'error', message: `linkファイル [${thinkid}] にリンク先が記載されていません。` });
+      return null;
+    }
+    const target = file.link;
+    if (isLocalPathTarget(target) || /^https?:\/\//i.test(target)) {
+      await this.openExternalLink(target);
+      return target;
+    }
+    this.setNotice({ kind: 'error', message: `リンク先 [${target}] は開けない形式です。` });
+    return null;
+  }
+
+  private async expandLinkTagToTarget(paneId: string, el: RichCaretElement): Promise<string | null> {
+    if (!el.thinkid) return null;
+    const doc = await this.readParsedThink(el.thinkid);
+    if (!doc) {
+      this.setNotice({ kind: 'error', message: `linkファイル [${el.thinkid}] が見つかりません。` });
+      return null;
+    }
+    const file = parseLinkFile(doc.body);
+    if (!file || !file.link) {
+      this.setNotice({ kind: 'error', message: `linkファイル [${el.thinkid}] にリンク先がありません。` });
+      return null;
+    }
+    const pane = this.panes.get(paneId);
+    if (!pane || pane.kind !== 'editor' || !pane.doc || this.vault?.isReadOnly) return null;
+
+    const body = pane.doc.body;
+    const start = clampPos(body, el.startOffset);
+    let end = clampPos(body, el.endOffset);
+    if (body.slice(start, end) !== el.raw) return null;
+
+    // Also remove trailing ` <caption>` if it immediately follows the Link tag (canonical Link:FromTag)
+    const tag = linkTagOfFile(file);
+    const rawCaption = captionOfLinkFile(file);
+    const displayCaption =
+      tag === 'file' || tag === 'dir'
+        ? rawCaption.replace(/^(?:File|Folder)\s*:\s*/i, '').trim()
+        : rawCaption.trim();
+    const after = body.slice(end);
+    for (const candidate of [displayCaption, rawCaption.trim()]) {
+      if (candidate && after.startsWith(` ${candidate}`)) {
+        end += 1 + candidate.length;
+        break;
+      }
+    }
+
+    const replacement = isLocalPathTarget(file.link)
+      ? `"${file.link.replace(/"/g, '""')}"`
+      : file.link;
+    const nextBody = body.slice(0, start) + replacement + body.slice(end);
+    const nextCaret = start + replacement.length;
+    this.applyEditorBodyMutation(pane, nextBody, nextCaret);
+    this.setNotice({ kind: 'ok', message: `リンク先に置換: ${replacement}` });
+    return replacement;
+  }
+
+  private async insertExternalDropAsLinkTag(
+    paneId: string,
+    payload: PendingExternalDropPayload,
+  ): Promise<string | null> {
+    const cleanTarget = isLocalPathTarget(payload.target)
+      ? fileUriToPath(payload.target)
+      : payload.target.trim();
+    const source: LinkSource = isLocalPathTarget(cleanTarget)
+      ? {
+          target: cleanTarget,
+          title: payload.title?.trim() || baseNameOf(cleanTarget),
+          isDirectory: /[\\/]$/.test(cleanTarget),
+        }
+      : {
+          target: cleanTarget,
+          title: inferUrlTitle(cleanTarget),
+          pageTitle: payload.title?.trim() || undefined,
+        };
+    const created = await this.getOrCreateLinkThink(source);
+    if (!created) return null;
+
+    const pane = this.panes.get(paneId);
+    if (!pane || pane.kind !== 'editor' || !pane.doc || this.vault?.isReadOnly) return null;
+    const res = insertTextAtRange(pane.doc.body, pane.caretPos, pane.selectionEnd, created.formattedTag);
+    this.applyEditorBodyMutation(pane, res.text, res.caret);
+    this.setNotice({
+      kind: 'ok',
+      message: `linkタグ挿入: ${created.formattedTag}${created.reused ? '（既存再利用）' : '（linkファイル作成）'}`,
+    });
+    return created.formattedTag;
+  }
+
+  private async insertExistingLinkThinkTag(
+    paneId: string,
+    thinkid: string,
+    offset: number,
+  ): Promise<string | null> {
+    const doc = await this.readParsedThink(thinkid);
+    const file = doc ? parseLinkFile(doc.body) : null;
+    const tagText = file
+      ? formatLinkTagWithCaption(linkTagOfFile(file), thinkid, captionOfLinkFile(file))
+      : formatThinkReferenceTag({ thinkid, category: 'links', title: doc?.title });
+    const pane = this.panes.get(paneId);
+    if (!pane || pane.kind !== 'editor' || !pane.doc || this.vault?.isReadOnly) return null;
+    const safeOffset = clampPos(pane.doc.body, offset);
+    const res = insertTextAtRange(pane.doc.body, safeOffset, safeOffset, tagText);
+    this.applyEditorBodyMutation(pane, res.text, res.caret);
+    return tagText;
   }
 }

@@ -26,6 +26,8 @@ export * from './app/htmlSanitizer.ts';
 export * from './app/markdownRenderer.ts';
 export * from './app/thinkListUtils.ts';
 export * from './app/editorTextOps.ts';
+export * from './app/editDateOps.ts';
+export * from './app/linkFormat.ts';
 export * from './app/searchTags.ts';
 export * from './app/styleCss.ts';
 export * from './app/psccController.ts';

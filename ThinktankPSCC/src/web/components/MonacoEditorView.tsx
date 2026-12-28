@@ -338,8 +338,9 @@ export const MonacoEditorView = React.memo(function MonacoEditorView({
       applyTheme(getEditorThemePalette(controller.store));
 
       const lineHeight = Math.max(16, Math.round(fontSize * (20 / 13)));
+      const initialLf = value.replace(/\r\n/g, '\n');
       const editor = monaco.editor.create(containerRef.current, {
-        value,
+        value: initialLf,
         language,
         theme: 'pscc-editor-theme',
         readOnly,
@@ -367,6 +368,8 @@ export const MonacoEditorView = React.memo(function MonacoEditorView({
         tabSize: 2,
       });
 
+      editor.getModel()?.setEOL(monaco.editor.EndOfLineSequence.LF);
+
       editorRef.current = editor;
       decorationsRef.current = editor.createDecorationsCollection([]);
       refreshDecorations.current();
@@ -376,7 +379,7 @@ export const MonacoEditorView = React.memo(function MonacoEditorView({
           if (suppressChangeRef.current) return;
           const model = editor.getModel();
           if (!model) return;
-          const nextVal = model.getValue();
+          const nextVal = model.getValue(monaco.editor.EndOfLinePreference.LF);
           callbacksRef.current.onChange(nextVal);
           scheduleDecorations.current();
         }),
@@ -384,6 +387,7 @@ export const MonacoEditorView = React.memo(function MonacoEditorView({
 
       disposables.push(
         editor.onDidChangeCursorSelection((e) => {
+          if (suppressChangeRef.current) return;
           const model = editor.getModel();
           if (!model) return;
           const startOff = model.getOffsetAt({
@@ -449,9 +453,15 @@ export const MonacoEditorView = React.memo(function MonacoEditorView({
         revealOffset(offset) {
           const model = editor.getModel();
           if (!model) return;
-          const lc = offsetToLineColumn(model.getValue(), offset);
-          editor.setPosition({ lineNumber: lc.line, column: lc.column });
-          editor.revealPositionInCenterIfOutsideViewport({ lineNumber: lc.line, column: lc.column });
+          const lc = offsetToLineColumn(model.getValue(monaco.editor.EndOfLinePreference.LF), offset);
+          suppressChangeRef.current = true;
+          try {
+            lastReportedSelectionRef.current = { start: offset, end: offset };
+            editor.setPosition({ lineNumber: lc.line, column: lc.column });
+            editor.revealPositionInCenterIfOutsideViewport({ lineNumber: lc.line, column: lc.column });
+          } finally {
+            suppressChangeRef.current = false;
+          }
         },
         focus() {
           editor.focus();
@@ -495,21 +505,29 @@ export const MonacoEditorView = React.memo(function MonacoEditorView({
     applyThemeRef.current(getEditorThemePalette(controller.store));
   }, [controller, styleVersion]);
 
-  // Sync external value changes (e.g. Action edits, Undo/Redo, opening another Think)
+  // Sync external value changes (e.g. Action edits, Ctrl+I, Undo/Redo, ExDate stepping, opening another Think)
   useEffect(() => {
     const editor = editorRef.current;
+    const monaco = monacoRef.current;
     const model = editor?.getModel();
-    if (!editor || !model) return;
-    if (model.getValue() !== value) {
+    if (!editor || !monaco || !model) return;
+    const lfValue = value.replace(/\r\n/g, '\n');
+    if (model.getValue(monaco.editor.EndOfLinePreference.LF) !== lfValue) {
       suppressChangeRef.current = true;
       try {
-        model.setValue(value);
+        lastReportedSelectionRef.current = { start: caretPos, end: selectionEnd };
+        model.setEOL(monaco.editor.EndOfLineSequence.LF);
+        model.setValue(lfValue);
+        const startLC = offsetToLineColumn(lfValue, caretPos);
+        const endLC = offsetToLineColumn(lfValue, selectionEnd);
+        editor.setSelection(new monaco.Range(startLC.line, startLC.column, endLC.line, endLC.column));
+        editor.revealPositionInCenterIfOutsideViewport({ lineNumber: startLC.line, column: startLC.column });
       } finally {
         suppressChangeRef.current = false;
       }
       refreshDecorations.current();
     }
-  }, [value]);
+  }, [value, caretPos, selectionEnd]);
 
   // Sync caret / selection pushed from controller actions
   useEffect(() => {
@@ -518,16 +536,22 @@ export const MonacoEditorView = React.memo(function MonacoEditorView({
     const model = editor?.getModel();
     if (!editor || !monaco || !model) return;
     const curSel = editor.getSelection();
-    const text = model.getValue();
+    const text = model.getValue(monaco.editor.EndOfLinePreference.LF);
     const curStart = curSel ? model.getOffsetAt({ lineNumber: curSel.startLineNumber, column: curSel.startColumn }) : 0;
     const curEnd = curSel ? model.getOffsetAt({ lineNumber: curSel.endLineNumber, column: curSel.endColumn }) : 0;
     if (curStart !== caretPos || curEnd !== selectionEnd) {
-      const startLC = offsetToLineColumn(text, caretPos);
-      const endLC = offsetToLineColumn(text, selectionEnd);
-      lastReportedSelectionRef.current = { start: caretPos, end: selectionEnd };
-      editor.setSelection(new monaco.Range(startLC.line, startLC.column, endLC.line, endLC.column));
+      suppressChangeRef.current = true;
+      try {
+        const startLC = offsetToLineColumn(text, caretPos);
+        const endLC = offsetToLineColumn(text, selectionEnd);
+        lastReportedSelectionRef.current = { start: caretPos, end: selectionEnd };
+        editor.setSelection(new monaco.Range(startLC.line, startLC.column, endLC.line, endLC.column));
+        editor.revealPositionInCenterIfOutsideViewport({ lineNumber: startLC.line, column: startLC.column });
+      } finally {
+        suppressChangeRef.current = false;
+      }
     }
-  }, [caretPos, selectionEnd]);
+  }, [value, caretPos, selectionEnd]);
 
   // Sync live Monaco editor options
   useEffect(() => {

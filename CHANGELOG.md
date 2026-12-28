@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.75 feat(pscc): 全キーバインド実装・見出し折畳み/レベル操作改善・10秒自動保存・Linkファイルタグ連携
+
+- 日付: 2026-12-28
+
+- 未実装だった残り21件のキー操作（`TextEditor.EditDate.*` 7種と `[ExDate]` モード、Markdown見出し階層補正ペースト `Shift+Ctrl+V`、AIChat履歴選択 `[ExApp] N/P/Enter`、カーソルメニュー `TextEditor.Cursor.Act`）を実装し、全154/154キーバインドを有効化（`src/app/editDateOps.ts`・`tests/all-bindings-implemented.test.ts` 追加）。
+- 見出し折畳み（Close）時に「自見出しの子孫→自見出し→兄弟見出しの子孫→兄弟見出し→親見出し」の順で閉じるよう変更し、見出し行頭 `Ctrl+I` での新規見出し挿入・それ以外の位置でのレベル増・`Shift+Ctrl+I` でのレベル減、および Windows 環境での Monaco CRLF/LF オフセットずれを修正。
+- Working Pane の編集・Undo/Redo 後に10秒間無操作で自動保存するデバウンス自動保存機能（手動保存・Pane閉鎖時のタイマー解除および非同期書込競合保護付き）を実装。
+- URL・ローカルパス・Google系URLのタグ化時に `category: links` のLinkファイルを作成・再利用し、7種タグ（`gmail` / `gdrive` / `gphoto` / `gnb` / `file` / `dir` / `link`）への置換・展開・起動・D&D挿入を行う正本準拠フローを実装（`src/app/linkFormat.ts`・`tests/link-file-tags.test.ts`・`tests/heading-fold-and-level.test.ts` 追加、全111テスト通過）。
+
 ### v2.7.74 feat(pscc): 段階D-1 ローカル AI CLI 接続・AIChat 単発相談・CLI 状態確認
 
 - 日付: 2026-12-25

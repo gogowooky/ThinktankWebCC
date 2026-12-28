@@ -266,8 +266,8 @@ describe('Stage B: Think list, Project (AbstractView), Monaco editor actions, Ma
     expect(ctrl.getSnapshot().panes[0].findWidgetMode).toBe('replace');
     expect(bridgeCalls).toContain('showReplace');
 
-    // 4. Heading level step (Ctrl+I inc / Shift+Ctrl+I dec) & Style cycle (Ctrl+/ bullet, Ctrl+. comment)
-    ctrl.setPaneSelection(pane1.id, 0, 0);
+    // 4. Heading level step (Ctrl+I inc inside heading / Shift+Ctrl+I dec) & Style cycle (Ctrl+/ bullet, Ctrl+. comment)
+    ctrl.setPaneSelection(pane1.id, 2, 2);
     ctrl.handleKeyInput({ key: 'i', ctrlKey: true });
     expect(ctrl.getSnapshot().panes[0].doc?.body.startsWith('## 見出し1')).toBe(true);
     ctrl.handleKeyInput({ key: 'i', ctrlKey: true, shiftKey: true });

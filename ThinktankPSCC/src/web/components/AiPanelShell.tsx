@@ -399,11 +399,12 @@ export function AiPanelShell({ panel, mode, snap, controller }: AiPanelShellProp
           </>
         ) : (
           <>
-            {session.messages.map((msg) => (
+            {session.messages.map((msg, idx) => (
               <div
                 key={msg.id}
-                className={`pscc-ai-msg ${msg.role}`}
+                className={`pscc-ai-msg ${msg.role}${session.selectedIndex === idx ? ' selected' : ''}`}
                 data-ai-msg-role={msg.role}
+                data-ai-msg-selected={session.selectedIndex === idx ? 'true' : undefined}
               >
                 <div className="pscc-ai-msg-role">
                   {msg.role === 'user' ? 'あなた' : msg.provider ?? meta.label}

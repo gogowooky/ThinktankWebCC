@@ -65,13 +65,18 @@ describe('PsccController (Stage 1 minimal app, Action/Status routing, KeyBinding
     expect(ctrl.getSnapshot().lineNumbersVisible).toBe(true);
     expect(ctrl.getSnapshot().exMode).toBe('None');
 
-    // Press Alt+T in TextEditor -> TextEditor.EditDate.Insert (still unimplemented in Stage B)
-    const unimpl = ctrl.handleKeyInput({ key: 't', altKey: true });
-    expect(unimpl.handled).toBe(true);
-    expect(unimpl.unimplemented).toBe(true);
+    // Press Alt+T in TextEditor -> TextEditor.EditDate.Insert enters ExDate mode (implemented)
+    const enterExDate = ctrl.handleKeyInput({ key: 't', altKey: true });
+    expect(enterExDate.handled).toBe(true);
+    expect(enterExDate.unimplemented).toBe(false);
+    expect(ctrl.getSnapshot().exMode).toBe('ExDate');
+    ctrl.handleKeyInput({ key: 'q', altKey: true }); // reset & exit ExDate
+    expect(ctrl.getSnapshot().exMode).toBe('None');
+
+    // Explicit unimplemented reporting never fails silently
+    ctrl.notifyUnimplemented('AIView 要約生成', 'Stage D-2');
     expect(ctrl.getSnapshot().lastNotice?.kind).toBe('unimplemented');
-    expect(ctrl.getSnapshot().lastNotice?.actionId).toBe('TextEditor.EditDate.Insert');
-    expect(ctrl.getSnapshot().lastNotice?.message).toContain('未実装');
+    expect(ctrl.getSnapshot().lastNotice?.message).toContain('AIView 要約生成');
 
     // Stage 2 pane controls: open Reference pane + HTML pane (3 panes), then close them back to 1
     const openRef = ctrl.executeExpression('WorkingPanel.Pane.Add kind=reference');

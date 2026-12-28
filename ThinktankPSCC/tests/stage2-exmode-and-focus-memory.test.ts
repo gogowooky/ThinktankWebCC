@@ -129,20 +129,26 @@ describe('Stage 2 Editor-centric KeyBindings, ExMode (ExApp / ExOpt), and FocusM
     ctrl.handleKeyInput({ key: 'y', ctrlKey: true }); // Redo -> back to 'secon line'
     expect(ctrl.getSnapshot().panes[0].doc?.body).toBe('hello world\nsecon line');
 
-    // Unimplemented binding reports honestly (e.g. Alt+T date edit insert, Stage C+)
-    const unimpl = ctrl.handleKeyInput({ key: 't', altKey: true });
-    expect(unimpl.handled).toBe(true);
-    expect(unimpl.unimplemented).toBe(true);
-    expect(ctrl.getSnapshot().lastNotice?.kind).toBe('unimplemented');
+    // Alt+T date edit insert is implemented and enters ExDate mode cleanly
+    const enterDate = ctrl.handleKeyInput({ key: 't', altKey: true });
+    expect(enterDate.handled).toBe(true);
+    expect(enterDate.unimplemented).toBe(false);
+    expect(ctrl.getSnapshot().exMode).toBe('ExDate');
+    ctrl.handleKeyInput({ key: 'q', altKey: true });
+    expect(ctrl.getSnapshot().exMode).toBe('None');
 
-    // Verify listKeyBindingsWithStatus accurately classifies partial-arg actions as unimplemented
+    // Verify listKeyBindingsWithStatus classifies all implemented actions accurately
     const entries = ctrl.listKeyBindingsWithStatus();
     const aichatMove = entries.find((e) => e.binding.expression.raw === 'FocusedPanel.List.Move list=aichat dir=next');
-    expect(aichatMove?.status).toBe('unimplemented');
+    expect(aichatMove?.status).toBe('implemented');
     const highlighterMove = entries.find((e) => e.binding.expression.raw === 'TextEditor.Cursor.Move unit=highlighter dir=prev');
     expect(highlighterMove?.status).toBe('implemented');
     const lineMove = entries.find((e) => e.binding.expression.raw === 'TextEditor.Cursor.Move unit=line dir=next');
     expect(lineMove?.status).toBe('implemented');
+
+    // Unimplemented action notice contract remains intact
+    ctrl.notifyUnimplemented('未実装機能テスト');
+    expect(ctrl.getSnapshot().lastNotice?.kind).toBe('unimplemented');
 
     ctrl.dispose();
   });

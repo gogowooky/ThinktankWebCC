@@ -5,6 +5,7 @@
  * while sharing identical rules with the live Monaco Editor view.
  */
 
+import { parseLinkTag, unquoteLinkValue } from './linkFormat.ts';
 import { collectHeadings, findFrontmatterRange } from './markdownRenderer.ts';
 
 export interface EditorHistoryEntry {
@@ -183,7 +184,17 @@ export function getHeadingLevel(lineContent: string): number {
   return m ? m[2].length : 0;
 }
 
-/** Increment (`# ` -> `## `) or decrement (`## ` -> `# `, `# ` -> plain) heading level for selected lines. */
+/**
+ * Step heading level for `TextEditor.Heading.Level.Step` (`Ctrl+I` inc / `Shift+Ctrl+I` dec):
+ * - `dir='inc'` with empty selection:
+ *   - At line start (column 1) of an existing heading (or non-empty plain line): inserts a new `# ` heading line
+ *     directly above and places caret at column 3 (`# |`). On an empty line, turns it into `# |`.
+ *   - Elsewhere on an existing heading (`level > 0`): increments level (`# ` -> `## `, up to 6) and keeps caret tracking text.
+ *   - Elsewhere on a non-heading line (`level === 0`): turns the line into `# <line>` and keeps caret tracking text.
+ * - `dir='inc'` with non-empty selection: increments all existing heading lines (`1..5`) in selection.
+ * - `dir='dec'` (`Shift+Ctrl+I`): decrements heading level (`## ` -> `# `, `# ` -> plain) for all heading lines
+ *   in cursor/selection range while keeping caret safely on the same line (never drifting to previous line).
+ */
 export function stepHeadingLevelInText(
   text: string,
   selStart: number,
@@ -192,41 +203,102 @@ export function stepHeadingLevelInText(
 ): { text: string; caret: number; changed: boolean } {
   const a = clampPos(text, Math.min(selStart, selEnd));
   const b = clampPos(text, Math.max(selStart, selEnd));
+  const isSelectionEmpty = a === b;
   const startLC = offsetToLineColumn(text, a);
   const endLC = offsetToLineColumn(text, b);
   const lines = text.split('\n');
+
+  if (dir === 'inc' && isSelectionEmpty) {
+    const lineIdx = startLC.line - 1;
+    const line = lines[lineIdx];
+    const level = getHeadingLevel(line);
+    const isAtLineStart = startLC.column === 1;
+
+    if (isAtLineStart) {
+      if (level === 0 && line.trim() === '') {
+        // Empty line at column 1 -> turn directly into `# `
+        lines[lineIdx] = '# ';
+      } else {
+        // Existing heading (or non-empty plain line) at column 1 -> insert a new `# ` heading line above
+        lines.splice(lineIdx, 0, '# ');
+      }
+      const nextText = lines.join('\n');
+      return {
+        text: nextText,
+        caret: lineColumnToOffset(nextText, startLC.line, 3),
+        changed: true,
+      };
+    }
+
+    if (level > 0) {
+      if (level >= 6) return { text, caret: a, changed: false };
+      const m = line.match(/^(\s*)(#+)(\s*)(.*)$/);
+      if (!m) return { text, caret: a, changed: false };
+      const insertCol = m[1].length + m[2].length + 1;
+      lines[lineIdx] = `${m[1]}${m[2]}#${m[3]}${m[4]}`;
+      const nextCol = startLC.column >= insertCol ? startLC.column + 1 : startLC.column;
+      const nextText = lines.join('\n');
+      return {
+        text: nextText,
+        caret: lineColumnToOffset(nextText, startLC.line, nextCol),
+        changed: true,
+      };
+    }
+
+    // Non-heading line, caret not at line start -> prepend `# `
+    const m = line.match(/^(\s*)(.*)$/);
+    const indent = m ? m[1] : '';
+    const rest = m ? m[2] : line;
+    const insertCol = indent.length + 1;
+    lines[lineIdx] = `${indent}# ${rest}`;
+    const nextCol = startLC.column >= insertCol ? startLC.column + 2 : startLC.column;
+    const nextText = lines.join('\n');
+    return {
+      text: nextText,
+      caret: lineColumnToOffset(nextText, startLC.line, nextCol),
+      changed: true,
+    };
+  }
+
   let changed = false;
-  let firstDelta = 0;
+  let nextStartCol = startLC.column;
 
   for (let lineIdx = startLC.line - 1; lineIdx <= endLC.line - 1; lineIdx++) {
     const line = lines[lineIdx];
     const level = getHeadingLevel(line);
     if (dir === 'inc') {
-      if (level === 0) {
-        const m = line.match(/^(\s*)(.*)$/);
-        const indent = m ? m[1] : '';
-        const rest = m ? m[2] : line;
-        lines[lineIdx] = `${indent}# ${rest}`;
-        changed = true;
-        if (lineIdx === startLC.line - 1) firstDelta = 2;
-      } else if (level < 6) {
+      // Non-empty selection: increment existing heading lines (matches canonical textEditorFoldingActions.ts)
+      if (level > 0 && level < 6) {
         const m = line.match(/^(\s*)(#+)(\s*)(.*)$/);
         if (m) {
+          const insertCol = m[1].length + m[2].length + 1;
           lines[lineIdx] = `${m[1]}${m[2]}#${m[3]}${m[4]}`;
           changed = true;
-          if (lineIdx === startLC.line - 1) firstDelta = 1;
+          if (lineIdx === startLC.line - 1 && startLC.column >= insertCol) {
+            nextStartCol = startLC.column + 1;
+          }
         }
       }
     } else if (level > 0) {
       const m = line.match(/^(\s*)(#+)(\s*)(.*)$/);
       if (m) {
         if (level === 1) {
+          const dropCount = 1 + (m[3].length > 0 ? 1 : 0);
+          const delStartCol = m[1].length + 1;
           const dropSpace = m[3].length > 0 ? m[3].slice(1) : '';
           lines[lineIdx] = `${m[1]}${dropSpace}${m[4]}`;
-          if (lineIdx === startLC.line - 1) firstDelta = -(1 + (m[3].length > 0 ? 1 : 0));
+          if (lineIdx === startLC.line - 1) {
+            if (startLC.column <= delStartCol) nextStartCol = startLC.column;
+            else if (startLC.column >= delStartCol + dropCount) nextStartCol = startLC.column - dropCount;
+            else nextStartCol = delStartCol;
+          }
         } else {
+          const delStartCol = m[1].length + m[2].length;
           lines[lineIdx] = `${m[1]}${m[2].slice(0, -1)}${m[3]}${m[4]}`;
-          if (lineIdx === startLC.line - 1) firstDelta = -1;
+          if (lineIdx === startLC.line - 1) {
+            if (startLC.column <= delStartCol) nextStartCol = startLC.column;
+            else nextStartCol = startLC.column - 1;
+          }
         }
         changed = true;
       }
@@ -235,7 +307,11 @@ export function stepHeadingLevelInText(
 
   if (!changed) return { text, caret: a, changed: false };
   const nextText = lines.join('\n');
-  return { text: nextText, caret: clampPos(nextText, a + firstDelta), changed: true };
+  return {
+    text: nextText,
+    caret: lineColumnToOffset(nextText, startLC.line, nextStartCol),
+    changed: true,
+  };
 }
 
 // ── Bullet / Comment Style Cycling (`TextEditor.Style.Cycle`) ───────────────
@@ -505,19 +581,47 @@ export function stepHeadingFoldState(
     return { folded: next, changedLines: [] };
   }
 
-  // dir === 'close': deepest open descendants first, then current heading itself, then move to parent & close parent
+  // dir === 'close':
+  // 1. Deepest open descendants of current heading
+  // 2. Current heading itself (moving caret safely to cur.offset)
+  // 3. After current heading is closed: deepest open descendants of all open sibling headings
+  // 4. All remaining open sibling headings themselves
+  // 5. Parent heading if all siblings and their descendants are already closed
+  const caretLine = offsetToLineColumn(text, caretOffset).line;
+  const safeCaretOnCur = caretLine !== cur.line ? cur.offset : undefined;
+
   const openDesc = descendantsOf(cur).filter((d) => d.scopeEndLine > d.line && !next.has(d.line));
   if (openDesc.length > 0) {
     const deepest = Math.max(...openDesc.map((d) => d.level));
     const targets = openDesc.filter((d) => d.level === deepest);
     for (const t of targets) next.add(t.line);
-    return { folded: next, changedLines: targets.map((t) => t.line) };
+    return { folded: next, changedLines: targets.map((t) => t.line), nextCaretOffset: safeCaretOnCur };
   }
   if (cur.scopeEndLine > cur.line && !next.has(cur.line)) {
     next.add(cur.line);
     return { folded: next, changedLines: [cur.line], nextCaretOffset: cur.offset };
   }
-  // If already folded, close parent heading if any
+
+  // Current heading is already closed -> close all sibling headings' descendants from deepest level first
+  const openSiblings = siblings.filter((s) => !next.has(s.line));
+  const openSibDesc = openSiblings
+    .flatMap(descendantsOf)
+    .filter((d) => d.scopeEndLine > d.line && !next.has(d.line));
+  if (openSibDesc.length > 0) {
+    const deepest = Math.max(...openSibDesc.map((d) => d.level));
+    const targets = openSibDesc.filter((d) => d.level === deepest);
+    for (const t of targets) next.add(t.line);
+    return { folded: next, changedLines: targets.map((t) => t.line), nextCaretOffset: safeCaretOnCur };
+  }
+
+  // All sibling descendants closed -> close all remaining open sibling headings themselves
+  const foldableSibs = openSiblings.filter((s) => s.scopeEndLine > s.line);
+  if (foldableSibs.length > 0) {
+    for (const s of foldableSibs) next.add(s.line);
+    return { folded: next, changedLines: foldableSibs.map((s) => s.line), nextCaretOffset: safeCaretOnCur };
+  }
+
+  // All siblings and their descendants are closed -> close parent heading if any
   if (cur.level > 1 && !cur.isFrontmatter) {
     const pNum = parentPrefix(cur.headingNumber);
     const parent = outline.find((h) => !h.isFrontmatter && h.headingNumber === pNum);
@@ -763,3 +867,272 @@ export function detectTargetAtCaret(text: string, caretOffset: number): CaretTar
 
   return { kind: 'none' };
 }
+
+// ── Markdown Paste Heading Reparenting (`TextEditor.EditText.Paste format=markdown`) ──
+
+export interface AtxHeadingEntry {
+  readonly line: number; // 1-based
+  readonly level: number; // 1..6
+}
+
+/** Collect ATX headings (`# `..`###### `) skipping fenced code blocks (``` / ~~~). */
+export function collectAtxHeadings(text: string): AtxHeadingEntry[] {
+  const lines = text.split(/\r?\n/);
+  const result: AtxHeadingEntry[] = [];
+  let inFence = false;
+  let fenceChar = '';
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const fenceMatch = /^(`{3,}|~{3,})/.exec(line.trimStart());
+    if (fenceMatch) {
+      if (!inFence) {
+        inFence = true;
+        fenceChar = fenceMatch[1][0];
+      } else if (fenceMatch[1][0] === fenceChar) {
+        inFence = false;
+        fenceChar = '';
+      }
+      continue;
+    }
+    if (inFence) continue;
+    const h = /^(#{1,6})(?=\s)/.exec(line);
+    if (h) {
+      result.push({ line: i + 1, level: h[1].length });
+    }
+  }
+  return result;
+}
+
+/** Find the ATX heading level enclosing `caretOffset` (0 if before any heading). */
+export function parentHeadingLevelAtOffset(docBody: string, caretOffset: number): number {
+  const { line: cursorLine } = offsetToLineColumn(docBody, caretOffset);
+  let level = 0;
+  for (const h of collectAtxHeadings(docBody)) {
+    if (h.line <= cursorLine) level = h.level;
+    else break;
+  }
+  return level;
+}
+
+/**
+ * Shift all ATX headings in `pasteText` so the shallowest heading becomes `parentLevel + 1`
+ * (clamped to 1..6). Leaves fenced code blocks and heading-less text untouched.
+ */
+export function reparentPastedHeadings(pasteText: string, parentLevel: number): string {
+  const headings = collectAtxHeadings(pasteText);
+  if (headings.length === 0) return pasteText;
+
+  const minLevel = Math.min(...headings.map((h) => h.level));
+  const shift = parentLevel + 1 - minLevel;
+  if (shift === 0) return pasteText;
+
+  const headingLines = new Set(headings.map((h) => h.line));
+  const eol = pasteText.includes('\r\n') ? '\r\n' : '\n';
+  const lines = pasteText.split(/\r?\n/);
+  return lines
+    .map((line, idx) => {
+      if (!headingLines.has(idx + 1)) return line;
+      const m = /^(#+)(?=\s)/.exec(line);
+      if (!m) return line;
+      const nextLevel = Math.min(6, Math.max(1, m[1].length + shift));
+      return '#'.repeat(nextLevel) + line.slice(m[1].length);
+    })
+    .join(eol);
+}
+
+// ── Rich Caret Element Detection (`TextEditor.Cursor.Act`) ──────────────────
+
+export type CursorElementKind =
+  | 'url'
+  | 'file'
+  | 'think'
+  | 'link'
+  | 'websearch'
+  | 'googleroute'
+  | 'yahootransfer'
+  | 'chat'
+  | 'ai'
+  | 'anchor'
+  | 'tag'
+  | 'none';
+
+export interface RichCaretElement {
+  readonly kind: CursorElementKind;
+  readonly raw: string;
+  readonly startOffset: number;
+  readonly endOffset: number;
+  readonly tagName?: string;
+  readonly value: string;
+  readonly thinkid?: string;
+  readonly keyword?: string;
+}
+
+function classifyBracketTag(rawBracket: string, tagName: string, value: string): CursorElementKind {
+  // Canonical rule: [gmail|gdrive|gphoto|gnb|file|dir|link:<ThinkID>] is a Link tag referencing a links Think file.
+  if (parseLinkTag(rawBracket)) return 'link';
+  const lower = tagName.toLowerCase();
+  if (tagName === '') return 'anchor';
+  if (lower === 'googleroute') return 'googleroute';
+  if (lower === 'yahootransfer') return 'yahootransfer';
+  const possibleId = value.split(',')[0].trim();
+  const isThinkIdVal = /^\d{4}-\d{2}-\d{2}-\d{6}(?:-\d+)?$/.test(possibleId);
+  // [chat:ID] opens that chat Think directly; [chat:keyword] / [ChatTitle:...] / [ChatContents:...] searches chats
+  if (lower === 'chat') return isThinkIdVal ? 'think' : 'chat';
+  if (lower === 'chattitle' || lower === 'chatcontents') return 'chat';
+  if (
+    lower === 'ai' ||
+    lower === 'gemini' ||
+    lower === 'chatgpt' ||
+    lower === 'claude' ||
+    lower === 'gpt' ||
+    lower === 'gnb'
+  ) {
+    return 'ai';
+  }
+  if (
+    lower === 'think' ||
+    lower === 'thinktank' ||
+    lower === 'thinkid' ||
+    lower === 'thinktitle' ||
+    lower === 'thinkcontents' ||
+    lower === 'memo' ||
+    lower === 'project' ||
+    lower === 'skill' ||
+    lower === 'table' ||
+    lower === 'html' ||
+    lower === 'aiview' ||
+    lower === 'aiwork' ||
+    isThinkIdVal
+  ) {
+    return 'think';
+  }
+  return 'websearch';
+}
+
+/** Detect URL, bracket tag (`[Tag:Value]`, `[:anchor]`, `[[thinkid]]`), or Windows/Unix/quoted file path at caret. */
+export function detectRichCaretElement(text: string, caretOffset: number): RichCaretElement {
+  const { start, end } = getLineBounds(text, caretOffset);
+  const line = text.slice(start, end);
+  const col = clampPos(text, caretOffset) - start;
+
+  // 1. Wiki link `[[2026-12-25-100000]]`
+  const wikiRe = /\[\[(\d{4}-\d{2}-\d{2}-\d{6}(?:-\d+)?)\]\]/g;
+  let m: RegExpExecArray | null;
+  while ((m = wikiRe.exec(line)) !== null) {
+    if (col >= m.index && col <= m.index + m[0].length) {
+      return {
+        kind: 'think',
+        raw: m[0],
+        startOffset: start + m.index,
+        endOffset: start + m.index + m[0].length,
+        tagName: 'Think',
+        value: m[1],
+        thinkid: m[1],
+      };
+    }
+  }
+
+  // 2. Bracket tag `[Tag:Value]` or `[:>anchor]` or `[:anchor]` or `[2026-12-25-100000]`
+  const bracketRe = /\[([^[\]]+)\]/g;
+  while ((m = bracketRe.exec(line)) !== null) {
+    if (col >= m.index && col <= m.index + m[0].length) {
+      const linkTag = parseLinkTag(m[0]);
+      if (linkTag) {
+        return {
+          kind: 'link',
+          raw: m[0],
+          startOffset: start + m.index,
+          endOffset: start + m.index + m[0].length,
+          tagName: linkTag.tag,
+          value: linkTag.thinkId,
+          thinkid: linkTag.thinkId,
+        };
+      }
+      const inner = m[1];
+      const colonIdx = inner.indexOf(':');
+      if (colonIdx >= 0) {
+        const tagName = inner.slice(0, colonIdx).trim();
+        const value = inner.slice(colonIdx + 1).trim();
+        const kind = classifyBracketTag(m[0], tagName, value);
+        const idParts = value.split(',');
+        const possibleId = idParts[0].trim();
+        const thinkid = /^\d{4}-\d{2}-\d{2}-\d{6}(?:-\d+)?$/.test(possibleId) ? possibleId : undefined;
+        return {
+          kind,
+          raw: m[0],
+          startOffset: start + m.index,
+          endOffset: start + m.index + m[0].length,
+          tagName,
+          value,
+          thinkid,
+          keyword: idParts.slice(1).join(',').trim() || undefined,
+        };
+      }
+      const idParts = inner.split(',');
+      const possibleId = idParts[0].trim();
+      if (/^\d{4}-\d{2}-\d{2}-\d{6}(?:-\d+)?$/.test(possibleId)) {
+        return {
+          kind: 'think',
+          raw: m[0],
+          startOffset: start + m.index,
+          endOffset: start + m.index + m[0].length,
+          value: inner.trim(),
+          thinkid: possibleId,
+          keyword: idParts.slice(1).join(',').trim() || undefined,
+        };
+      }
+    }
+  }
+
+  // 3. URL (`https://...` or `http://...`)
+  const urlRe = /https?:\/\/[^\s"'<>)\]]+/g;
+  while ((m = urlRe.exec(line)) !== null) {
+    if (col >= m.index && col <= m.index + m[0].length) {
+      return {
+        kind: 'url',
+        raw: m[0],
+        startOffset: start + m.index,
+        endOffset: start + m.index + m[0].length,
+        value: m[0],
+      };
+    }
+  }
+
+  // 4. Quoted local file path (`"C:\Users\me\My Doc.pdf"`, `"\\server\share\dir"`, `"/path/with space"`)
+  const quotedFileRe = /"((?:[A-Za-z]:[\\/]|\\\\|\/|file:\/\/)[^"]+)"/gi;
+  while ((m = quotedFileRe.exec(line)) !== null) {
+    if (col >= m.index && col <= m.index + m[0].length) {
+      return {
+        kind: 'file',
+        raw: m[0],
+        startOffset: start + m.index,
+        endOffset: start + m.index + m[0].length,
+        value: unquoteLinkValue(m[0]),
+      };
+    }
+  }
+
+  // 5. Unquoted local file path (Windows `C:\...` / UNC `\\...` / `file://...` / Unix `/.../...`)
+  const fileRe =
+    /(?:file:\/\/[^\s"'<>)\]]+|[A-Za-z]:[\\/][^\s"'<>|*?]+|\\\\[^\s"'<>|*?]+|(?:^|(?<=\s))\/[^\s"'<>()[\]]+\/[^\s"'<>()[\]]+)/gi;
+  while ((m = fileRe.exec(line)) !== null) {
+    if (col >= m.index && col <= m.index + m[0].length) {
+      return {
+        kind: 'file',
+        raw: m[0],
+        startOffset: start + m.index,
+        endOffset: start + m.index + m[0].length,
+        value: m[0],
+      };
+    }
+  }
+
+  return {
+    kind: 'none',
+    raw: '',
+    startOffset: clampPos(text, caretOffset),
+    endOffset: clampPos(text, caretOffset),
+    value: '',
+  };
+}
+

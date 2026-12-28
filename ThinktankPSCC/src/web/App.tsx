@@ -1693,6 +1693,47 @@ export function App({
         </div>
       )}
 
+      {snap.cursorMenu && (
+        <div
+          className="pscc-cursor-menu-backdrop"
+          data-cursor-menu="true"
+          onMouseDown={() => controller.closeCursorMenu()}
+        >
+          <div
+            className="pscc-cursor-menu"
+            role="menu"
+            aria-label={snap.cursorMenu.title}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <div className="pscc-cursor-menu-header">
+              <span>{snap.cursorMenu.title}</span>
+              <button
+                type="button"
+                className="pscc-btn mini"
+                onClick={() => controller.closeCursorMenu()}
+              >
+                Esc
+              </button>
+            </div>
+            <div className="pscc-cursor-menu-list">
+              {snap.cursorMenu.items.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="menuitem"
+                  className="pscc-cursor-menu-item"
+                  data-cursor-menu-opt={opt.id}
+                  onClick={() => controller.runCursorMenuOption(opt.id)}
+                >
+                  <kbd className="pscc-cursor-menu-key">{opt.shortcutKey}</kbd>
+                  <span>{opt.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ── Bottom 7-Mode ToolBar (28px, always visible) ── */}
       <ToolBar
         snap={snap}
