@@ -62,10 +62,25 @@ const CODE_KEY_MAP: Readonly<Record<string, string>> = {
 const MODIFIER_ONLY_KEYS = new Set(['control', 'shift', 'alt', 'meta']);
 const IME_NON_CHAR_KEYS = new Set(['process', 'unidentified', 'dead']);
 
-function keyNameFromCode(code: string | undefined): string | null {
+const JIS_SHIFTED_DIGIT_MAP: Readonly<Record<string, string>> = {
+  Digit1: '!',
+  Digit2: '"',
+  Digit3: '#',
+  Digit4: '$',
+  Digit5: '%',
+  Digit6: '&',
+  Digit7: "'",
+  Digit8: '(',
+  Digit9: ')',
+};
+
+function keyNameFromCode(code: string | undefined, shiftKey = false): string | null {
   if (!code) return null;
   if (/^Key([A-Z])$/.test(code)) return code.slice(3).toLowerCase();
-  if (/^Digit([0-9])$/.test(code)) return code.slice(5);
+  if (/^Digit([0-9])$/.test(code)) {
+    if (shiftKey && JIS_SHIFTED_DIGIT_MAP[code]) return JIS_SHIFTED_DIGIT_MAP[code];
+    return code.slice(5);
+  }
   if (/^F([1-9]|1[0-2])$/.test(code)) return code.toLowerCase();
   return CODE_KEY_MAP[code] ?? null;
 }
@@ -82,7 +97,7 @@ export function normalizeKeyInput(input: KeyInputLike): string | null {
   const hasShortcutMod = Boolean(input.ctrlKey || input.altKey || input.metaKey);
   const isNonAsciiSingle = lower.length === 1 && lower.charCodeAt(0) > 0x7f;
   if (IME_NON_CHAR_KEYS.has(lower) || (hasShortcutMod && isNonAsciiSingle)) {
-    const fromCode = keyNameFromCode(input.code);
+    const fromCode = keyNameFromCode(input.code, Boolean(input.shiftKey));
     if (fromCode) {
       lower = fromCode;
     } else if (IME_NON_CHAR_KEYS.has(lower)) {
@@ -99,6 +114,40 @@ export function normalizeKeyInput(input: KeyInputLike): string | null {
   const orderedMods = MODIFIER_ORDER.filter((m) => mods.includes(m));
   const keyName = KEY_NAME_MAP[lower] ?? lower;
   return [...orderedMods, keyName].join('+');
+}
+
+export interface ModifierInputLike {
+  readonly ctrlKey?: boolean;
+  readonly altKey?: boolean;
+  readonly shiftKey?: boolean;
+  readonly metaKey?: boolean;
+}
+
+/** Normalize a mouse event (`click` -> `left1`, `dblclick` -> `left2`, `contextmenu` -> `right1`) with modifiers. */
+export function normalizeMouseInput(
+  type: 'click' | 'dblclick' | 'contextmenu',
+  mods: ModifierInputLike = {},
+): string {
+  const keyPart = type === 'dblclick' ? 'left2' : type === 'contextmenu' ? 'right1' : 'left1';
+  const active: string[] = [];
+  if (mods.ctrlKey) active.push('ctrl');
+  if (mods.altKey) active.push('alt');
+  if (mods.shiftKey) active.push('shift');
+  if (mods.metaKey) active.push('meta');
+  const ordered = MODIFIER_ORDER.filter((m) => active.includes(m));
+  return [...ordered, keyPart].join('+');
+}
+
+/** Normalize a drag pseudo-key (`LocalFileDrag`, `ThinkFileDrag`) with modifiers (e.g. `alt+localfiledrag`). */
+export function normalizeDragInput(dragType: string, mods: ModifierInputLike = {}): string {
+  const keyPart = dragType.trim().toLowerCase();
+  const active: string[] = [];
+  if (mods.ctrlKey) active.push('ctrl');
+  if (mods.altKey) active.push('alt');
+  if (mods.shiftKey) active.push('shift');
+  if (mods.metaKey) active.push('meta');
+  const ordered = MODIFIER_ORDER.filter((m) => active.includes(m));
+  return [...ordered, keyPart].join('+');
 }
 
 function specificityScore(binding: KeyBinding): number {

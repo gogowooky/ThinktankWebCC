@@ -125,6 +125,7 @@ export function AbstractProjectView({
           <div className="pscc-abstract-monaco-slot">
             <MonacoEditorView
               bridgeId={`Project:${panel}`}
+              docKey={`Project:${panel}:${projectDoc.thinkid}`}
               controller={controller}
               value={projectDoc.body}
               language="markdown"
@@ -139,11 +140,15 @@ export function AbstractProjectView({
               highlighterText={snap.highlighterText}
               highlighterOptions={snap.highlighterOptions}
               styleVersion={snap.styleVersion}
-              caretPos={0}
-              selectionEnd={0}
+              caretPos={snap.projectEditors[panel].caretPos}
+              selectionEnd={snap.projectEditors[panel].selectionEnd}
               onChange={(nextBody) => controller.editProjectDoc(panel, { body: nextBody })}
+              onSelectionChange={(start, end) => controller.setPaneSelection(`Project:${panel}`, start, end)}
               onFocus={onFocusArea}
               onThinkDrop={(thinkid) => void controller.dropThinkOnProjectPanel(panel, thinkid)}
+              onExternalDrop={(targets, mods, insertOffset) => {
+                controller.handleExternalDropInPane(`Project:${panel}`, targets, mods, { insertOffset });
+              }}
             />
           </div>
         </div>

@@ -117,17 +117,17 @@ describe('Stage 2 Editor-centric KeyBindings, ExMode (ExApp / ExOpt), and FocusM
     ctrl.handleKeyInput({ key: 'n', ctrlKey: true }); // next line -> pos 12 ('s' of 'second')
     expect(ctrl.store.get('TextEditor.CurrentEditor.CursorPos')).toBe(12);
 
-    ctrl.handleKeyInput({ key: 'f', ctrlKey: true }); // next word -> pos 18 (end of 'second')
-    expect(ctrl.store.get('TextEditor.CurrentEditor.CursorPos')).toBe(18);
+    ctrl.handleKeyInput({ key: 'f', ctrlKey: true }); // next word -> pos 19 (start of 'line', after space)
+    expect(ctrl.store.get('TextEditor.CurrentEditor.CursorPos')).toBe(19);
 
-    ctrl.handleKeyInput({ key: 'h', ctrlKey: true }); // EraseBackward -> deletes 'd' -> 'secon line'
-    expect(ctrl.getSnapshot().panes[0].doc?.body).toBe('hello world\nsecon line');
+    ctrl.handleKeyInput({ key: 'h', ctrlKey: true }); // EraseBackward -> deletes space -> 'secondline'
+    expect(ctrl.getSnapshot().panes[0].doc?.body).toBe('hello world\nsecondline');
 
     ctrl.handleKeyInput({ key: 'z', ctrlKey: true }); // Undo -> restores 'second line'
     expect(ctrl.getSnapshot().panes[0].doc?.body).toBe('hello world\nsecond line');
 
-    ctrl.handleKeyInput({ key: 'y', ctrlKey: true }); // Redo -> back to 'secon line'
-    expect(ctrl.getSnapshot().panes[0].doc?.body).toBe('hello world\nsecon line');
+    ctrl.handleKeyInput({ key: 'y', ctrlKey: true }); // Redo -> back to 'secondline'
+    expect(ctrl.getSnapshot().panes[0].doc?.body).toBe('hello world\nsecondline');
 
     // Alt+T date edit insert is implemented and enters ExDate mode cleanly
     const enterDate = ctrl.handleKeyInput({ key: 't', altKey: true });

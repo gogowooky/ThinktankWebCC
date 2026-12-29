@@ -39,7 +39,8 @@ import {
   findHighlighterMatchesInText,
   insertTextAtRange,
   moveCursor,
-  moveCursorTo,
+  moveCursorToRange,
+  offsetToLineColumn,
   parentHeadingLevelAtOffset,
   parseMarksCsv,
   pickHighlighterMatchOffset,
@@ -104,7 +105,14 @@ import {
   prepareSafeHtmlDocument,
   type PreparedHtmlResult,
 } from './htmlSanitizer.ts';
-import { matchKeyBindings, normalizeKeyInput, type KeyInputLike } from './keyMatcher.ts';
+import {
+  matchKeyBindings,
+  normalizeDragInput,
+  normalizeKeyInput,
+  normalizeMouseInput,
+  type KeyInputLike,
+  type ModifierInputLike,
+} from './keyMatcher.ts';
 import {
   createHorizontalPaneLayout,
   createSinglePaneLayout,
@@ -228,6 +236,21 @@ export interface MonacoEditorBridge {
   setFoldedLines(lines: ReadonlySet<number>): void;
   revealOffset(offset: number): void;
   focus(): void;
+  /** Run Monaco native undo (keeps cursor / folding / edit grouping like the original app). */
+  undo?(): void;
+  /** Run Monaco native redo. */
+  redo?(): void;
+  /**
+   * Run a Monaco native cursor command (`cursorUp` / `cursorDown` / `cursorLeft` / `cursorRight`)
+   * so folding, word-wrap and column memory behave like the original app. Returns resulting caret offset.
+   */
+  runCursorCommand?(command: 'cursorUp' | 'cursorDown' | 'cursorLeft' | 'cursorRight'): number | null;
+  /** Unfold any collapsed region hiding the given 1-based line. */
+  unfoldLine?(lineNumber: number): void;
+  /** Fold all regions in Monaco (works for both Markdown and HTML documents). */
+  foldAll?(): void;
+  /** Unfold all regions in Monaco (works for both Markdown and HTML documents). */
+  unfoldAll?(): void;
 }
 
 export interface WorkingThinkTabItem {
@@ -344,6 +367,7 @@ interface PendingExternalDropPayload {
   readonly target: string;
   readonly title?: string;
   readonly targetPaneId?: string;
+  readonly insertOffset?: number;
 }
 
 export interface AiCliRuntimeStatus {
@@ -480,6 +504,7 @@ export interface PsccSnapshot {
   readonly toastNotice: OperationNotice | null;
   readonly cliStatuses: Readonly<Record<AiCliId, AiCliRuntimeStatus>>;
   readonly aiChats: Readonly<Record<CollapsiblePanelId, AiChatSessionState>>;
+  readonly projectEditors: Readonly<Record<ThinkListPanelId, { readonly caretPos: number; readonly selectionEnd: number }>>;
   readonly cursorMenu: CursorMenuState | null;
   readonly statusSnapshot: Readonly<Record<string, StatusValue>>;
 }
@@ -2198,16 +2223,62 @@ export class PsccController {
       this.pendingExternalDrop = null;
       if (!payload?.target) return null;
       const pane =
-        (payload.targetPaneId ? this.panes.get(payload.targetPaneId) : null) ??
+        (payload.targetPaneId ? this.resolveEditorPaneById(payload.targetPaneId) : null) ??
         this.getFocusedEditorOrFirstEditor();
       if (!pane || pane.kind !== 'editor' || !pane.doc || this.vault?.isReadOnly) return null;
+      const dropStart =
+        payload.insertOffset !== undefined
+          ? clampPos(pane.doc.body, payload.insertOffset)
+          : Math.min(pane.caretPos, pane.selectionEnd);
+      const dropEnd =
+        payload.insertOffset !== undefined ? dropStart : Math.max(pane.caretPos, pane.selectionEnd);
+
+      if (args.mode === 'menu') {
+        this.pendingExternalDrop = {
+          ...payload,
+          targetPaneId: pane.id,
+          insertOffset: dropStart,
+        };
+        this.cursorMenu = {
+          paneId: pane.id,
+          title: `LINK.D&D: ${payload.target.slice(0, 44)}`,
+          mode: 'element',
+          targetRange: { start: dropStart, end: dropEnd },
+          targetText: payload.target,
+          items: [
+            {
+              id: 'drop:link',
+              shortcutKey: 'L',
+              label: 'Linkをそのまま挿入',
+              actionType: 'cursorAct',
+              expression: 'TextEditor.DropInsert mode=link',
+            },
+            {
+              id: 'drop:tag',
+              shortcutKey: 'T',
+              label: 'タグを挿入',
+              actionType: 'cursorAct',
+              expression: 'TextEditor.DropInsert mode=tag',
+            },
+          ],
+        };
+        this.emit();
+        return { paneId: pane.id, mode: 'menu', menu: this.cursorMenu };
+      }
+
       if (args.mode === 'tag') {
-        void this.insertExternalDropAsLinkTag(pane.id, payload);
+        void this.insertExternalDropAsLinkTag(pane.id, { ...payload, insertOffset: dropStart });
         return { paneId: pane.id, mode: 'tag', pendingLinkTag: true };
       }
-      const label = payload.title?.trim() || payload.target;
-      const insertion = `[${label}](${payload.target})`;
-      const res = insertTextAtRange(pane.doc.body, pane.caretPos, pane.selectionEnd, insertion);
+
+      // Canonical DDInsert:Link: quote local file/dir paths, insert URLs verbatim
+      const cleanTarget = isLocalPathTarget(payload.target)
+        ? fileUriToPath(payload.target)
+        : payload.target.trim();
+      const insertion = isLocalPathTarget(cleanTarget)
+        ? `"${cleanTarget.replace(/"/g, '""')}"`
+        : cleanTarget;
+      const res = insertTextAtRange(pane.doc.body, dropStart, dropEnd, insertion);
       this.applyEditorBodyMutation(pane, res.text, res.caret);
       return { paneId: pane.id, mode: args.mode, insertion };
     });
@@ -2227,12 +2298,39 @@ export class PsccController {
         this.updatePaneCaret(pane, nextOffset, nextOffset, true);
         return nextOffset;
       }
-      const next = moveCursor(
-        pane.doc.body,
-        pane.caretPos,
-        args.unit as 'char' | 'word' | 'line',
-        args.dir as 'next' | 'prev',
-      );
+
+      const unit = args.unit as 'char' | 'word' | 'line';
+      const dir = args.dir as 'next' | 'prev';
+      const bridge = this.editorBridges.get(pane.id);
+
+      if (unit === 'line') {
+        const lc = offsetToLineColumn(pane.doc.body, pane.caretPos);
+        const totalLines = pane.doc.body.split('\n').length;
+        if (dir === 'prev' && lc.line <= 1) {
+          this.updatePaneCaret(pane, 0, 0, true);
+          return 0;
+        }
+        if (dir === 'next' && lc.line >= totalLines) {
+          const end = pane.doc.body.length;
+          this.updatePaneCaret(pane, end, end, true);
+          return end;
+        }
+        if (bridge?.runCursorCommand) {
+          const moved = bridge.runCursorCommand(dir === 'prev' ? 'cursorUp' : 'cursorDown');
+          if (moved !== null) {
+            this.updatePaneCaret(pane, moved, moved, true, true);
+            return moved;
+          }
+        }
+      } else if (unit === 'char' && bridge?.runCursorCommand) {
+        const moved = bridge.runCursorCommand(dir === 'prev' ? 'cursorLeft' : 'cursorRight');
+        if (moved !== null) {
+          this.updatePaneCaret(pane, moved, moved, true, true);
+          return moved;
+        }
+      }
+
+      const next = moveCursor(pane.doc.body, pane.caretPos, unit, dir, pane.foldedLines);
       this.updatePaneCaret(pane, next, next, true);
       return next;
     });
@@ -2252,9 +2350,18 @@ export class PsccController {
         this.updatePaneCaret(pane, nextOffset, nextOffset, true);
         return nextOffset;
       }
-      const next = moveCursorTo(pane.doc.body, pane.caretPos, args.target as 'lineStart' | 'lineEnd');
-      this.updatePaneCaret(pane, next, next, true);
-      return next;
+      const res = moveCursorToRange(
+        pane.doc.body,
+        pane.caretPos,
+        args.target as 'lineStart' | 'lineEnd',
+      );
+      if (res.unfoldLastLine) {
+        const totalLines = pane.doc.body.split('\n').length;
+        this.editorBridges.get(pane.id)?.unfoldLine?.(totalLines);
+      }
+      const isSelectAll = res.caretPos !== res.selectionEnd;
+      this.updatePaneCaret(pane, res.caretPos, res.selectionEnd, true, isSelectAll);
+      return res.caretPos;
     });
 
     this.handlers.bind('TextEditor.Heading.Level.Step', ({ args }) => {
@@ -2328,12 +2435,19 @@ export class PsccController {
       const pane = this.getFocusedEditorPane();
       if (!pane || !pane.doc) return null;
       const level = args.level as '1' | '2' | 'all' | 'none';
+      const bridge = this.editorBridges.get(pane.id);
       const res = computeFoldingLevelState(pane.doc.body, pane.caretPos, level);
       pane.foldedLines = res.folded;
       if (res.nextCaretOffset !== undefined) {
         this.updatePaneCaret(pane, res.nextCaretOffset, res.nextCaretOffset, false);
       }
-      this.editorBridges.get(pane.id)?.setFoldedLines(pane.foldedLines);
+      if (level === 'all' && bridge?.unfoldAll) {
+        bridge.unfoldAll();
+      } else if (level === 'none' && bridge?.foldAll) {
+        bridge.foldAll();
+      } else {
+        bridge?.setFoldedLines(pane.foldedLines);
+      }
       this.emit();
       return { level, foldedLines: [...pane.foldedLines] };
     });
@@ -2392,6 +2506,12 @@ export class PsccController {
     this.handlers.bind('TextEditor.EditText.Undo', () => {
       const pane = this.getFocusedEditorPane();
       if (!pane || !pane.doc || this.vault?.isReadOnly) return false;
+      // Original app: editor.trigger('keyboard', 'undo') — Monaco groups typing, restores caret & keeps folding.
+      const bridge = this.editorBridges.get(pane.id);
+      if (bridge?.undo) {
+        bridge.undo();
+        return true;
+      }
       const stack = pane.undoState.undoStack;
       if (stack.length === 0) return false;
       const prev = stack[stack.length - 1];
@@ -2409,6 +2529,11 @@ export class PsccController {
     this.handlers.bind('TextEditor.EditText.Redo', () => {
       const pane = this.getFocusedEditorPane();
       if (!pane || !pane.doc || this.vault?.isReadOnly) return false;
+      const bridge = this.editorBridges.get(pane.id);
+      if (bridge?.redo) {
+        bridge.redo();
+        return true;
+      }
       const stack = pane.undoState.redoStack;
       if (stack.length === 0) return false;
       const next = stack[stack.length - 1];
@@ -2521,14 +2646,14 @@ export class PsccController {
       }
       const now = new Date();
       const initialText = formatEditDate(now, 'JDate', 'W');
-      const start = Math.min(pane.caretPos, pane.selectionEnd);
-      const end = Math.max(pane.caretPos, pane.selectionEnd);
-      const nextBody = pane.doc.body.slice(0, start) + initialText + pane.doc.body.slice(end);
-      this.applyEditorBodyMutation(pane, nextBody, start);
+      // Canonical InsertExDate inserts at active caret position without replacing selected text
+      const insertPos = clampPos(pane.doc.body, pane.caretPos);
+      const nextBody = pane.doc.body.slice(0, insertPos) + initialText + pane.doc.body.slice(insertPos);
+      this.applyEditorBodyMutation(pane, nextBody, insertPos);
       this.activeDateEdit = {
         paneId: pane.id,
         originalText: initialText,
-        originalStartOffset: start,
+        originalStartOffset: insertPos,
         originalLength: initialText.length,
         currentDate: now,
         baseFormat: 'JDate',
@@ -2625,6 +2750,77 @@ export class PsccController {
     return this.cachedHighlighterOptions;
   }
 
+  private projectVirtualPanes: Partial<Record<ThinkListPanelId, InternalPane>> = {};
+
+  private getProjectVirtualPane(panel: ThinkListPanelId): InternalPane {
+    let vp = this.projectVirtualPanes[panel];
+    if (!vp) {
+      const self = this;
+      let findWidgetMode: 'none' | 'find' | 'replace' = 'none';
+      vp = {
+        id: `Project:${panel}`,
+        kind: 'editor',
+        displayMode: 'Texteditor',
+        get doc() {
+          return self.projectDocs[panel];
+        },
+        set doc(val: OpenThinkDoc | null) {
+          self.projectDocs[panel] = val;
+          if (val) {
+            self.projectCache.set(val.thinkid, parseProjectBody(val.body));
+            self.projectCacheVersion += 1;
+          }
+        },
+        htmlSource: 'file',
+        htmlPath: null,
+        htmlRaw: '',
+        htmlPrepared: null,
+        fileHistory: [],
+        fileHistoryPos: 0,
+        get caretPos() {
+          return self.projectEditorState[panel].caretPos;
+        },
+        set caretPos(v: number) {
+          self.projectEditorState[panel].caretPos = v;
+        },
+        get selectionEnd() {
+          return self.projectEditorState[panel].selectionEnd;
+        },
+        set selectionEnd(v: number) {
+          self.projectEditorState[panel].selectionEnd = v;
+        },
+        get foldedLines() {
+          return self.projectEditorState[panel].foldedLines;
+        },
+        set foldedLines(v: Set<number>) {
+          self.projectEditorState[panel].foldedLines = v;
+        },
+        get findWidgetMode() {
+          return findWidgetMode;
+        },
+        set findWidgetMode(v: 'none' | 'find' | 'replace') {
+          findWidgetMode = v;
+        },
+        get undoState() {
+          return self.projectEditorState[panel].undoState;
+        },
+        set undoState(v: EditorUndoState) {
+          self.projectEditorState[panel].undoState = v;
+        },
+      };
+      this.projectVirtualPanes[panel] = vp;
+    }
+    return vp;
+  }
+
+  private resolveEditorPaneById(paneId: string): InternalPane | null {
+    const direct = this.panes.get(paneId);
+    if (direct) return direct;
+    if (paneId === 'Project:Thinktank') return this.getProjectVirtualPane('Thinktank');
+    if (paneId === 'Project:Seeds') return this.getProjectVirtualPane('Seeds');
+    return null;
+  }
+
   private updatePaneCaret(
     pane: InternalPane,
     caretPos: number,
@@ -2635,7 +2831,12 @@ export class PsccController {
     if (!pane.doc) return;
     pane.caretPos = clampPos(pane.doc.body, caretPos);
     pane.selectionEnd = clampPos(pane.doc.body, selectionEnd);
-    if (pane.id === this.focusedPaneId) {
+    const focus = this.focusMemory.getCurrentFocus();
+    const isActiveEditor =
+      pane.id === this.focusedPaneId ||
+      (pane.id === 'Project:Thinktank' && focus.panel === 'Thinktank' && focus.subPanel === 'Project') ||
+      (pane.id === 'Project:Seeds' && focus.panel === 'Seeds' && focus.subPanel === 'Project');
+    if (isActiveEditor) {
       this.store.setInternal('TextEditor.CurrentEditor.CursorPos', pane.caretPos);
       const outline = buildHeadingOutline(pane.doc.body, pane.foldedLines);
       const curHeading = findCurrentHeadingEntry(outline, pane.caretPos);
@@ -2670,6 +2871,15 @@ export class PsccController {
   }
 
   private getFocusedEditorPane(): InternalPane | null {
+    const focus = this.focusMemory.getCurrentFocus();
+    if (
+      (focus.panel === 'Thinktank' || focus.panel === 'Seeds') &&
+      focus.subPanel === 'Project' &&
+      focus.uiComponent === 'TextEditor'
+    ) {
+      const vp = this.getProjectVirtualPane(focus.panel);
+      if (vp.doc) return vp;
+    }
     const p = this.getFocusedPaneInternal();
     return p?.kind === 'editor' ? p : null;
   }
@@ -2981,14 +3191,19 @@ export class PsccController {
 
   /** Sync caret/selection from Monaco editor into the pane state without triggering full UI re-render. */
   setPaneSelection(paneId: string, caretPos: number, selectionEnd = caretPos): void {
-    const pane = this.panes.get(paneId);
+    const pane = this.resolveEditorPaneById(paneId);
     if (!pane || !pane.doc) return;
     const nextCaret = clampPos(pane.doc.body, caretPos);
     const nextSelEnd = clampPos(pane.doc.body, selectionEnd);
     if (pane.caretPos === nextCaret && pane.selectionEnd === nextSelEnd) return;
     pane.caretPos = nextCaret;
     pane.selectionEnd = nextSelEnd;
-    if (pane.id === this.focusedPaneId) {
+    const focus = this.focusMemory.getCurrentFocus();
+    const isActive =
+      pane.id === this.focusedPaneId ||
+      (pane.id === 'Project:Thinktank' && focus.panel === 'Thinktank' && focus.subPanel === 'Project') ||
+      (pane.id === 'Project:Seeds' && focus.panel === 'Seeds' && focus.subPanel === 'Project');
+    if (isActive) {
       this.store.setInternal('TextEditor.CurrentEditor.CursorPos', pane.caretPos);
     }
   }
@@ -3099,6 +3314,7 @@ export class PsccController {
       if (normalized === 'escape') {
         if (this.cursorMenu) {
           this.cursorMenu = null;
+          this.pendingExternalDrop = null;
           this.emit();
           return { handled: true, passThrough: false };
         }
@@ -3209,6 +3425,100 @@ export class PsccController {
         if (exMode === 'ExOpt' && !modHeld) {
           this.store.set('Application.Status.ExMode', 'None');
         }
+      }
+
+      return {
+        handled: true,
+        passThrough: false,
+        binding: matched,
+        unimplemented: !outcome.ok && outcome.unimplemented,
+      };
+    });
+  }
+
+  /** Return true if a mouse event (`click` / `dblclick` / `contextmenu`) has an active non-default binding. */
+  willHandleMouseInput(
+    type: 'click' | 'dblclick' | 'contextmenu',
+    mods: ModifierInputLike = {},
+    focusOverride?: KeyFocusState,
+  ): boolean {
+    const normalized = normalizeMouseInput(type, mods);
+    const focus = focusOverride ?? this.focusMemory.getCurrentFocus();
+    const exMode = this.store.getString('Application.Status.ExMode');
+    const candidates = matchKeyBindings(
+      this.bindings,
+      focus,
+      exMode,
+      normalized,
+      this.exModeModKey || 'alt',
+    );
+    if (candidates.length === 0) return false;
+    return !candidates.some(
+      (b) =>
+        b.expression.kind === 'action' &&
+        b.expression.actionId === 'TextEditor.CurrentEditor.ActDefault',
+    );
+  }
+
+  /**
+   * Dispatch a mouse binding (`LEFT1` / `LEFT2` / `RIGHT1` with modifiers) through the KeyBindings table,
+   * matching canonical `TTShortcutManager.handleMouseEvent`.
+   */
+  handleMouseInput(
+    type: 'click' | 'dblclick' | 'contextmenu',
+    mods: ModifierInputLike = {},
+    opts: { isEditableTarget?: boolean; focusOverride?: KeyFocusState } = {},
+  ): {
+    handled: boolean;
+    passThrough: boolean;
+    binding?: KeyBinding;
+    unimplemented?: boolean;
+  } {
+    return this.runBatched(() => {
+      const normalized = normalizeMouseInput(type, mods);
+      const focus = opts.focusOverride ?? this.focusMemory.getCurrentFocus();
+      const exMode = this.store.getString('Application.Status.ExMode');
+      let candidates = matchKeyBindings(
+        this.bindings,
+        focus,
+        exMode,
+        normalized,
+        this.exModeModKey || 'alt',
+      );
+      if (opts.isEditableTarget && exMode === 'None') {
+        candidates = candidates.filter(
+          (b) =>
+            b.focus.panel !== '*' ||
+            b.focus.subPanel !== '*' ||
+            b.focus.uiComponent !== '*' ||
+            b.expression.raw.startsWith('TextEditor.'),
+        );
+      }
+      if (candidates.length === 0) {
+        return { handled: false, passThrough: false };
+      }
+
+      const defaultCandidate = candidates.find(
+        (b) =>
+          b.expression.kind === 'action' &&
+          b.expression.actionId === 'TextEditor.CurrentEditor.ActDefault',
+      );
+      if (defaultCandidate) {
+        return { handled: false, passThrough: true, binding: defaultCandidate };
+      }
+
+      let matched = candidates[0];
+      let outcome = this.executeExpression(matched.expression.raw, { key: matched.keySpec.raw });
+      for (let i = 1; i < candidates.length; i++) {
+        const yielded =
+          outcome.ok &&
+          outcome.result.kind === 'action' &&
+          typeof outcome.result.result === 'object' &&
+          outcome.result.result !== null &&
+          (outcome.result.result as { allowFallthrough?: boolean }).allowFallthrough === true;
+        if (!yielded) break;
+        matched = candidates[i];
+        outcome = this.executeExpression(matched.expression.raw, { key: matched.keySpec.raw });
       }
 
       return {
@@ -4541,10 +4851,25 @@ export class PsccController {
   }
 
   setPaneFoldedLines(paneId: string, lines: ReadonlySet<number>): void {
-    const pane = this.panes.get(paneId);
+    const pane = this.resolveEditorPaneById(paneId);
     if (!pane) return;
     pane.foldedLines = new Set(lines);
     this.emit();
+  }
+
+  /**
+   * Called by MonacoEditorView whenever Monaco's folding model changes (gutter click, edits, Heading.Step).
+   * Keeps `pane.foldedLines` identical to what Monaco actually shows, without forcing a re-render.
+   */
+  syncPaneFoldedLinesFromEditor(paneId: string, lines: ReadonlySet<number>): void {
+    const pane = this.resolveEditorPaneById(paneId);
+    if (!pane) return;
+    pane.foldedLines = new Set(lines);
+  }
+
+  /** Current folded heading lines for a pane (used by MonacoEditorView on mount). */
+  getPaneFoldedLines(paneId: string): ReadonlySet<number> {
+    return this.resolveEditorPaneById(paneId)?.foldedLines ?? new Set();
   }
 
   setPaneFindWidgetMode(paneId: string, mode: 'none' | 'find' | 'replace'): void {
@@ -5220,10 +5545,54 @@ export class PsccController {
   dropExternalLinkInPane(
     targetPaneId: string,
     target: string,
-    opts: { title?: string; mode?: 'link' | 'tag' | 'menu' } = {},
+    opts: { title?: string; mode?: 'link' | 'tag' | 'menu'; insertOffset?: number } = {},
   ): void {
-    this.pendingExternalDrop = { target, title: opts.title, targetPaneId };
+    this.pendingExternalDrop = {
+      target,
+      title: opts.title,
+      targetPaneId,
+      insertOffset: opts.insertOffset,
+    };
     this.executeExpression(`TextEditor.DropInsert mode=${opts.mode ?? 'link'}`);
+  }
+
+  /**
+   * Resolve an external URL / OS local file drop against `LocalFileDrag` / `Alt+LocalFileDrag`
+   * in the KeyBindings table (matching canonical `TTShortcutManager.resolveDragAction('LocalFileDrag', e)`).
+   */
+  handleExternalDropInPane(
+    targetPaneId: string,
+    targets: readonly string[],
+    mods: ModifierInputLike = {},
+    opts: { insertOffset?: number; title?: string } = {},
+  ): boolean {
+    const cleanTargets = targets.map((t) => t.trim()).filter(Boolean);
+    if (cleanTargets.length === 0) return false;
+    if (targetPaneId.startsWith('Project:')) {
+      const panel = targetPaneId === 'Project:Seeds' ? 'Seeds' : 'Thinktank';
+      this.focusMemory.setFocus({ panel, subPanel: 'Project', uiComponent: 'TextEditor' });
+    } else if (this.panes.has(targetPaneId)) {
+      this.focusPaneById(targetPaneId, { syncDomFocus: false });
+    }
+    const focus = this.focusMemory.getCurrentFocus();
+    const exMode = this.store.getString('Application.Status.ExMode');
+    const dragKey = normalizeDragInput('LocalFileDrag', mods);
+    const candidates = matchKeyBindings(
+      this.bindings,
+      focus,
+      exMode,
+      dragKey,
+      this.exModeModKey || 'alt',
+    );
+    const expr = candidates[0]?.expression.raw ?? (mods.altKey ? 'TextEditor.DropInsert mode=tag' : 'TextEditor.DropInsert mode=menu');
+    this.pendingExternalDrop = {
+      target: cleanTargets[0],
+      title: opts.title,
+      targetPaneId,
+      insertOffset: opts.insertOffset,
+    };
+    const res = this.executeExpression(expr, { key: candidates[0]?.keySpec.raw ?? dragKey });
+    return res.ok;
   }
 
   /** Open any external URL in the user's external browser (never inside an in-app preview). */
@@ -5290,6 +5659,7 @@ export class PsccController {
       pane.doc = loaded;
       pane.caretPos = 0;
       pane.selectionEnd = 0;
+      pane.foldedLines = new Set();
       pane.undoState = createEmptyUndoState();
       this.paneMenuOpenForId = null;
       this.historyMenuOpenForId = null;
@@ -5549,9 +5919,16 @@ export class PsccController {
     if (!this.vault || this.vault.isReadOnly) return;
     const timer = setTimeout(() => {
       this.paneAutoSaveTimers.delete(paneId);
+      if (!this.vault || this.vault.isReadOnly) return;
+      if (paneId === 'Project:Thinktank' || paneId === 'Project:Seeds') {
+        const panel: ThinkListPanelId = paneId === 'Project:Seeds' ? 'Seeds' : 'Thinktank';
+        if (this.projectDocs[panel]?.dirty) {
+          void this.saveProjectDoc(panel);
+        }
+        return;
+      }
       const pane = this.panes.get(paneId);
       if (!pane || pane.kind !== 'editor' || !pane.doc?.dirty) return;
-      if (!this.vault || this.vault.isReadOnly) return;
       void this.savePane(paneId, { autoSave: true });
     }, this.autoSaveDelayMs);
     this.paneAutoSaveTimers.set(paneId, timer);
@@ -6055,6 +6432,16 @@ export class PsccController {
         WorkingSetting: { ...this.aiChats.WorkingSetting },
         Harvest: { ...this.aiChats.Harvest },
       },
+      projectEditors: {
+        Thinktank: {
+          caretPos: this.projectEditorState.Thinktank.caretPos,
+          selectionEnd: this.projectEditorState.Thinktank.selectionEnd,
+        },
+        Seeds: {
+          caretPos: this.projectEditorState.Seeds.caretPos,
+          selectionEnd: this.projectEditorState.Seeds.selectionEnd,
+        },
+      },
       cursorMenu: this.cursorMenu,
       statusSnapshot,
     };
@@ -6514,6 +6901,7 @@ export class PsccController {
   closeCursorMenu(): void {
     if (!this.cursorMenu) return;
     this.cursorMenu = null;
+    this.pendingExternalDrop = null;
     this.emit();
   }
 
@@ -7054,9 +7442,17 @@ export class PsccController {
     const created = await this.getOrCreateLinkThink(source);
     if (!created) return null;
 
-    const pane = this.panes.get(paneId);
+    const pane = this.resolveEditorPaneById(paneId);
     if (!pane || pane.kind !== 'editor' || !pane.doc || this.vault?.isReadOnly) return null;
-    const res = insertTextAtRange(pane.doc.body, pane.caretPos, pane.selectionEnd, created.formattedTag);
+    const dropStart =
+      payload.insertOffset !== undefined
+        ? clampPos(pane.doc.body, payload.insertOffset)
+        : pane.caretPos;
+    const dropEnd =
+      payload.insertOffset !== undefined
+        ? dropStart
+        : pane.selectionEnd;
+    const res = insertTextAtRange(pane.doc.body, dropStart, dropEnd, created.formattedTag);
     this.applyEditorBodyMutation(pane, res.text, res.caret);
     this.setNotice({
       kind: 'ok',

@@ -477,6 +477,7 @@ const PaneCard = React.memo(function PaneCard({
             >
               <MonacoEditorView
                 bridgeId={pane.id}
+                docKey={pane.doc.thinkid}
                 controller={controller}
                 value={pane.doc.body}
                 language={pane.doc.category === 'html' ? 'html' : 'markdown'}
@@ -503,9 +504,9 @@ const PaneCard = React.memo(function PaneCard({
                     insertOffset,
                   });
                 }}
-                onExternalUrlDrop={(url, altKey) =>
-                  controller.dropExternalLinkInPane(pane.id, url, { mode: altKey ? 'tag' : 'link' })
-                }
+                onExternalDrop={(targets, mods, insertOffset) => {
+                  controller.handleExternalDropInPane(pane.id, targets, mods, { insertOffset });
+                }}
               />
             </div>
           </>
@@ -1130,13 +1131,56 @@ export function App({
       controller.handleWindowBlur();
     };
 
+    const dispatchMouseBinding = (type: 'click' | 'dblclick' | 'contextmenu', e: MouseEvent) => {
+      if (e.defaultPrevented) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.closest('.pscc-cursor-menu') ||
+        target?.closest('.pscc-popover') ||
+        target?.closest('.find-widget')
+      ) {
+        return;
+      }
+      const isEditableTarget = Boolean(
+        target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.getAttribute('contenteditable') === 'true'),
+      );
+      const res = controller.handleMouseInput(
+        type,
+        {
+          ctrlKey: e.ctrlKey,
+          altKey: e.altKey,
+          shiftKey: e.shiftKey,
+          metaKey: e.metaKey,
+        },
+        { isEditableTarget },
+      );
+      if (res.handled && !res.passThrough) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    const onClick = (e: MouseEvent) => dispatchMouseBinding('click', e);
+    const onDblClick = (e: MouseEvent) => dispatchMouseBinding('dblclick', e);
+    const onContextMenu = (e: MouseEvent) => dispatchMouseBinding('contextmenu', e);
+
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('keyup', onKeyUp, true);
     window.addEventListener('blur', onWindowBlur);
+    document.addEventListener('click', onClick);
+    document.addEventListener('dblclick', onDblClick);
+    document.addEventListener('contextmenu', onContextMenu);
     return () => {
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp, true);
       window.removeEventListener('blur', onWindowBlur);
+      document.removeEventListener('click', onClick);
+      document.removeEventListener('dblclick', onDblClick);
+      document.removeEventListener('contextmenu', onContextMenu);
     };
   }, [controller]);
 

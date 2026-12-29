@@ -254,6 +254,9 @@ export function buildDynamicThemeCss(store: StatusStore): string {
     if (decl) rules.push(`${selector} { ${decl}; }`);
   }
 
+  // Collapsed heading row background (TextEditor.FoldingHeader.Theme)
+  rules.push('.pscc-ed-folding-header { background-color: var(--tt-folding-header-bg); }');
+
   return rules.join('\n');
 }
 

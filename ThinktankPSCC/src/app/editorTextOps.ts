@@ -76,58 +76,158 @@ export function lineColumnToOffset(text: string, lineNumber: number, column = 1)
   return offset + (clampedCol - 1);
 }
 
-function isWordChar(ch: string): boolean {
-  return /[\p{L}\p{N}_]/u.test(ch);
+// ── Word Boundary Rules (ported from canonical textEditorCursorMoveActions.ts) ──
+const FULLWIDTH_SENTENCE_PUNCT = '。、，．！？；：・…‥';
+
+function isWordSpace(ch: string): boolean {
+  return /\s/.test(ch);
 }
 
-/** Move cursor by char, word, or line in direction next/prev. */
+function isFullWidthChar(ch: string): boolean {
+  const c = ch.codePointAt(0);
+  if (c === undefined) return false;
+  return (
+    (c >= 0x1100 && c <= 0x115f) || // Hangul Jamo
+    (c >= 0x2e80 && c <= 0x303e) || // CJK radicals / symbols
+    (c >= 0x3041 && c <= 0x33ff) || // Kana / CJK compatibility
+    (c >= 0x3400 && c <= 0x4dbf) || // CJK Ext A
+    (c >= 0x4e00 && c <= 0x9fff) || // CJK Unified Ideographs
+    (c >= 0xa000 && c <= 0xa4cf) || // Yi
+    (c >= 0xac00 && c <= 0xd7a3) || // Hangul syllables
+    (c >= 0xf900 && c <= 0xfaff) || // CJK compatibility ideographs
+    (c >= 0xfe30 && c <= 0xfe4f) || // CJK compatibility forms
+    (c >= 0xff00 && c <= 0xff60) || // Fullwidth ASCII/symbols (excluding halfwidth kana U+FF61+)
+    (c >= 0xffe0 && c <= 0xffe6) // Fullwidth symbols
+  );
+}
+
+function isFullWidthPunct(ch: string): boolean {
+  return FULLWIDTH_SENTENCE_PUNCT.includes(ch);
+}
+
+function isWordBoundaryAt(lineText: string, i: number): boolean {
+  const prev = lineText[i - 1];
+  const cur = lineText[i];
+  const prevSpace = isWordSpace(prev);
+  const curSpace = isWordSpace(cur);
+  if (prevSpace && !curSpace) return true;
+  if (isFullWidthPunct(prev)) return true;
+  if (!prevSpace && !curSpace && isFullWidthChar(prev) !== isFullWidthChar(cur)) return true;
+  return false;
+}
+
+function computeHiddenLines(text: string, foldedLines?: ReadonlySet<number>): Set<number> {
+  const hidden = new Set<number>();
+  if (!foldedLines || foldedLines.size === 0) return hidden;
+  const outline = buildHeadingOutline(text, foldedLines);
+  for (const h of outline) {
+    if (foldedLines.has(h.line) && h.scopeEndLine > h.line) {
+      for (let ln = h.line + 1; ln <= h.scopeEndLine; ln++) hidden.add(ln);
+    }
+  }
+  return hidden;
+}
+
+/** Move cursor by char, word, or line in direction next/prev (matching canonical textEditorCursorMoveActions). */
 export function moveCursor(
   text: string,
   pos: number,
   unit: 'char' | 'word' | 'line',
   dir: 'next' | 'prev',
+  foldedLines?: ReadonlySet<number>,
 ): number {
   const p = clampPos(text, pos);
   if (unit === 'char') {
     return clampPos(text, dir === 'next' ? p + 1 : p - 1);
   }
 
+  const lines = text.split('\n');
+  const lc = offsetToLineColumn(text, p);
+
   if (unit === 'word') {
-    if (dir === 'next') {
-      let i = p;
-      while (i < text.length && !isWordChar(text[i])) i++;
-      while (i < text.length && isWordChar(text[i])) i++;
-      return i;
+    const lineText = lines[lc.line - 1] ?? '';
+    const b = lc.column - 1;
+    if (dir === 'prev') {
+      let target = -1;
+      for (let i = b - 1; i >= 1; i--) {
+        if (isWordBoundaryAt(lineText, i)) {
+          target = i;
+          break;
+        }
+      }
+      if (target === -1 && b > 0) target = 0;
+      if (target === -1) {
+        if (lc.line > 1) {
+          const prevLine = lc.line - 1;
+          return lineColumnToOffset(text, prevLine, (lines[prevLine - 1]?.length ?? 0) + 1);
+        }
+        return 0;
+      }
+      return lineColumnToOffset(text, lc.line, target + 1);
     }
-    let i = p;
-    while (i > 0 && !isWordChar(text[i - 1])) i--;
-    while (i > 0 && isWordChar(text[i - 1])) i--;
-    return i;
+
+    const len = lineText.length;
+    let target = -1;
+    for (let i = b + 1; i <= len - 1; i++) {
+      if (isWordBoundaryAt(lineText, i)) {
+        target = i;
+        break;
+      }
+    }
+    if (target === -1 && b < len) target = len;
+    if (target === -1) {
+      if (lc.line < lines.length) {
+        return lineColumnToOffset(text, lc.line + 1, 1);
+      }
+      return text.length;
+    }
+    return lineColumnToOffset(text, lc.line, target + 1);
   }
 
   // unit === 'line'
-  const { start, end } = getLineBounds(text, p);
-  const col = p - start;
+  const hidden = computeHiddenLines(text, foldedLines);
   if (dir === 'prev') {
-    if (start === 0) return 0;
-    const prevEnd = start - 1;
-    const prevBounds = getLineBounds(text, prevEnd);
-    return Math.min(prevBounds.end, prevBounds.start + col);
+    if (lc.line <= 1) return 0;
+    let targetLine = lc.line - 1;
+    while (targetLine > 1 && hidden.has(targetLine)) targetLine--;
+    return lineColumnToOffset(text, targetLine, lc.column);
   }
-  if (end >= text.length) return text.length;
-  const nextStart = end + 1;
-  const nextBounds = getLineBounds(text, nextStart);
-  return Math.min(nextBounds.end, nextBounds.start + col);
+  if (lc.line >= lines.length) return text.length;
+  let targetLine = lc.line + 1;
+  while (targetLine <= lines.length && hidden.has(targetLine)) targetLine++;
+  if (targetLine > lines.length) return text.length;
+  return lineColumnToOffset(text, targetLine, lc.column);
 }
 
-/** Jump cursor to lineStart or lineEnd. */
+/**
+ * 3-stage `LineStart+` (`Ctrl+A`) and `LineEnd+` (`Ctrl+E`) matching canonical `textEditorCursorMoveActions.ts`:
+ * - `lineStart`: line start -> document start (`L1:C1`) -> select all (caret at 0, anchor at doc end).
+ * - `lineEnd`: line end -> document end (unfolding hiding regions) -> select all (anchor at 0, caret at doc end).
+ */
+export function moveCursorToRange(
+  text: string,
+  pos: number,
+  target: 'lineStart' | 'lineEnd',
+): { caretPos: number; selectionEnd: number; unfoldLastLine?: boolean } {
+  const p = clampPos(text, pos);
+  const { start, end } = getLineBounds(text, p);
+  if (target === 'lineStart') {
+    if (p > start) return { caretPos: start, selectionEnd: start };
+    if (start > 0) return { caretPos: 0, selectionEnd: 0 };
+    return { caretPos: 0, selectionEnd: text.length };
+  }
+  if (p < end) return { caretPos: end, selectionEnd: end };
+  if (p < text.length) return { caretPos: text.length, selectionEnd: text.length, unfoldLastLine: true };
+  return { caretPos: text.length, selectionEnd: 0 };
+}
+
+/** Single-offset helper (returns `caretPos` of `moveCursorToRange`). */
 export function moveCursorTo(
   text: string,
   pos: number,
   target: 'lineStart' | 'lineEnd',
 ): number {
-  const { start, end } = getLineBounds(text, pos);
-  return target === 'lineStart' ? start : end;
+  return moveCursorToRange(text, pos, target).caretPos;
 }
 
 /** Delete selection or 1 character before caret (`Ctrl+H` / EraseBackward). */
@@ -186,11 +286,13 @@ export function getHeadingLevel(lineContent: string): number {
 
 /**
  * Step heading level for `TextEditor.Heading.Level.Step` (`Ctrl+I` inc / `Shift+Ctrl+I` dec):
- * - `dir='inc'` with empty selection:
- *   - At line start (column 1) of an existing heading (or non-empty plain line): inserts a new `# ` heading line
- *     directly above and places caret at column 3 (`# |`). On an empty line, turns it into `# |`.
- *   - Elsewhere on an existing heading (`level > 0`): increments level (`# ` -> `## `, up to 6) and keeps caret tracking text.
- *   - Elsewhere on a non-heading line (`level === 0`): turns the line into `# <line>` and keeps caret tracking text.
+ * - `dir='inc'` with empty selection (caret line & column numbers are preserved unchanged):
+ *   - At column 1 of an existing heading (`level > 0`): inserts a new `# ` heading line directly above;
+ *     caret stays at `(startLC.line, 1)` (column 1 of the new heading line).
+ *   - After column 1 on an existing heading (`level > 0`): increments level (`# ` -> `## `, up to 6);
+ *     caret stays at `(startLC.line, startLC.column)`.
+ *   - On a non-heading line (`level === 0`, any column): turns that line into a heading (`# ` prepended;
+ *     empty line becomes `# `); caret stays at `(startLC.line, startLC.column)`.
  * - `dir='inc'` with non-empty selection: increments all existing heading lines (`1..5`) in selection.
  * - `dir='dec'` (`Shift+Ctrl+I`): decrements heading level (`## ` -> `# `, `# ` -> plain) for all heading lines
  *   in cursor/selection range while keeping caret safely on the same line (never drifting to previous line).
@@ -212,50 +314,39 @@ export function stepHeadingLevelInText(
     const lineIdx = startLC.line - 1;
     const line = lines[lineIdx];
     const level = getHeadingLevel(line);
-    const isAtLineStart = startLC.column === 1;
-
-    if (isAtLineStart) {
-      if (level === 0 && line.trim() === '') {
-        // Empty line at column 1 -> turn directly into `# `
-        lines[lineIdx] = '# ';
-      } else {
-        // Existing heading (or non-empty plain line) at column 1 -> insert a new `# ` heading line above
-        lines.splice(lineIdx, 0, '# ');
-      }
-      const nextText = lines.join('\n');
-      return {
-        text: nextText,
-        caret: lineColumnToOffset(nextText, startLC.line, 3),
-        changed: true,
-      };
-    }
 
     if (level > 0) {
+      if (startLC.column === 1) {
+        // Heading line at column 1 -> insert a new `# ` heading line above, keep caret at (line, 1)
+        lines.splice(lineIdx, 0, '# ');
+        const nextText = lines.join('\n');
+        return {
+          text: nextText,
+          caret: lineColumnToOffset(nextText, startLC.line, 1),
+          changed: true,
+        };
+      }
       if (level >= 6) return { text, caret: a, changed: false };
       const m = line.match(/^(\s*)(#+)(\s*)(.*)$/);
       if (!m) return { text, caret: a, changed: false };
-      const insertCol = m[1].length + m[2].length + 1;
       lines[lineIdx] = `${m[1]}${m[2]}#${m[3]}${m[4]}`;
-      const nextCol = startLC.column >= insertCol ? startLC.column + 1 : startLC.column;
       const nextText = lines.join('\n');
       return {
         text: nextText,
-        caret: lineColumnToOffset(nextText, startLC.line, nextCol),
+        caret: lineColumnToOffset(nextText, startLC.line, startLC.column),
         changed: true,
       };
     }
 
-    // Non-heading line, caret not at line start -> prepend `# `
+    // Non-heading line (any column, including column 1) -> turn into a heading line (`# `), keep (line, column)
     const m = line.match(/^(\s*)(.*)$/);
     const indent = m ? m[1] : '';
     const rest = m ? m[2] : line;
-    const insertCol = indent.length + 1;
     lines[lineIdx] = `${indent}# ${rest}`;
-    const nextCol = startLC.column >= insertCol ? startLC.column + 2 : startLC.column;
     const nextText = lines.join('\n');
     return {
       text: nextText,
-      caret: lineColumnToOffset(nextText, startLC.line, nextCol),
+      caret: lineColumnToOffset(nextText, startLC.line, startLC.column),
       changed: true,
     };
   }
@@ -509,22 +600,73 @@ export function resolveHeadingMove(
   const parentPrefix = (num: string) => num.split('.').slice(0, -1).join('.');
 
   if (target === 'parent') {
-    if (cur.level <= 1 || cur.isFrontmatter) return cur;
+    if (cur.level <= 1 || cur.isFrontmatter) return null;
     const pNum = parentPrefix(cur.headingNumber);
-    return outline.find((h) => !h.isFrontmatter && h.headingNumber === pNum) ?? null;
+    return pNum ? (outline.find((h) => !h.isFrontmatter && h.headingNumber === pNum) ?? null) : null;
   }
 
   const pNum = parentPrefix(cur.headingNumber);
-  const siblings = outline.filter(
-    (h) => !h.isFrontmatter && h.level === cur.level && parentPrefix(h.headingNumber) === pNum,
-  );
-  if (siblings.length === 0) return null;
 
-  const curIdx = siblings.findIndex((s) => s.line === cur.line);
-  if (target === 'siblingFirst') return siblings[0];
-  if (target === 'siblingLast') return siblings[siblings.length - 1];
-  if (target === 'siblingNext') return curIdx >= 0 && curIdx + 1 < siblings.length ? siblings[curIdx + 1] : null;
-  if (target === 'siblingPrev') return curIdx > 0 ? siblings[curIdx - 1] : null;
+  if (target === 'siblingFirst') {
+    const visibleSiblings = outline.filter(
+      (h) => !h.isFrontmatter && !h.isHidden && h.level === cur.level && parentPrefix(h.headingNumber) === pNum,
+    );
+    if (visibleSiblings.length === 0) return null;
+    if (cur.line === visibleSiblings[0].line) {
+      return pNum ? (outline.find((h) => !h.isFrontmatter && h.headingNumber === pNum) ?? null) : null;
+    }
+    return visibleSiblings[0];
+  }
+
+  if (target === 'siblingLast') {
+    const visibleSiblings = outline.filter(
+      (h) => !h.isFrontmatter && !h.isHidden && h.level === cur.level && parentPrefix(h.headingNumber) === pNum,
+    );
+    if (visibleSiblings.length === 0) return null;
+    const lastSibling = visibleSiblings[visibleSiblings.length - 1];
+    if (cur.line === lastSibling.line) {
+      const parentHeading = pNum
+        ? outline.find((h) => !h.isFrontmatter && h.headingNumber === pNum)
+        : undefined;
+      if (!parentHeading) return null;
+      const gpNum = parentPrefix(parentHeading.headingNumber);
+      const parentSiblings = outline.filter(
+        (h) =>
+          !h.isFrontmatter &&
+          !h.isHidden &&
+          h.level === parentHeading.level &&
+          parentPrefix(h.headingNumber) === gpNum,
+      );
+      const parentIdx = parentSiblings.findIndex((h) => h.line === parentHeading.line);
+      return parentIdx >= 0 && parentIdx < parentSiblings.length - 1 ? parentSiblings[parentIdx + 1] : null;
+    }
+    return lastSibling;
+  }
+
+  if (target === 'siblingNext') {
+    return (
+      outline.find(
+        (h) =>
+          !h.isFrontmatter &&
+          h.offset > cur.offset &&
+          h.level === cur.level &&
+          parentPrefix(h.headingNumber) === pNum,
+      ) ?? null
+    );
+  }
+  if (target === 'siblingPrev') {
+    return (
+      [...outline]
+        .reverse()
+        .find(
+          (h) =>
+            !h.isFrontmatter &&
+            h.offset < cur.offset &&
+            h.level === cur.level &&
+            parentPrefix(h.headingNumber) === pNum,
+        ) ?? null
+    );
+  }
   return null;
 }
 
@@ -650,12 +792,10 @@ export function computeFoldingLevelState(
     for (const h of outline) {
       if (h.scopeEndLine > h.line) next.add(h.line);
     }
-    const cur = findCurrentHeadingEntry(outline, caretOffset);
-    const top = cur
-      ? outline.find(
-          (h) => !h.isFrontmatter && h.level === 1 && h.line <= cur.line && cur.line <= h.scopeEndLine,
-        ) ?? outline[0]
-      : outline[0];
+    // Canonical CloseAll: retreat to nearest ancestor heading with level <= 1 at or before caret (stay put if before first heading)
+    const top = [...outline]
+      .reverse()
+      .find((h) => !h.isFrontmatter && h.offset <= caretOffset && h.level <= 1);
     return { folded: next, nextCaretOffset: top?.offset };
   }
 
@@ -669,13 +809,15 @@ export function computeFoldingLevelState(
     }
   }
 
-  // Move caret out of closing scope to nearest open ancestor heading
+  // Canonical moveOutOfClosingScopeTo(ctx, closeFromLevel):
+  // When governing heading has level >= closeFromLevel, retreat caret to nearest ancestor with level <= closeFromLevel
+  // (e.g. Lv2 heading line for OpenLv1, Lv3 heading line for OpenLv2, since the closed heading row itself remains visible).
   const cur = findCurrentHeadingEntry(outline, caretOffset);
   let nextCaretOffset: number | undefined;
-  if (cur && next.has(cur.line) && cur.level >= closeFromLevel) {
+  if (cur && !cur.isFrontmatter && cur.level >= closeFromLevel) {
     const ancestor = [...outline]
       .reverse()
-      .find((h) => h.offset <= caretOffset && h.level < closeFromLevel && !h.isFrontmatter);
+      .find((h) => !h.isFrontmatter && h.offset <= caretOffset && h.level <= closeFromLevel);
     if (ancestor) nextCaretOffset = ancestor.offset;
   }
   return { folded: next, nextCaretOffset };

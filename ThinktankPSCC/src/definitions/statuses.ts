@@ -1328,7 +1328,7 @@ export const CORE_STATUS_DEFINITIONS: readonly Readonly<StatusDefinition>[] = [
     title: '折り返し表示',
     description: 'テキストエディタの自動折り返しを有効にする',
     type: 'boolean',
-    default: true,
+    default: false,
     writable: true,
     persist: true,
     scope: 'pc',

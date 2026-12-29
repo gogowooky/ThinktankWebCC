@@ -191,7 +191,7 @@
 | `TextEditor.CurrentFolding.HeadingOffset` | 所属見出し開始オフセット | カーソル位置が属する見出し行の開始文字位置 | number | >= 0 | `0` | false | false | app | 無 |
 | `TextEditor.CurrentFolding.HeadingNumber` | 所属見出し番号 | カーソル位置が属する見出し行の番号（例: 1.3.4） | string | - | `None` | false | false | app | 無 |
 | `TextEditor.LineNumbers.IsVisible` | 行番号表示 | テキストエディタの行番号を表示する | boolean | true \| false | `false` | true | true | pc | 有 ([ExOpt] L (toggle)) |
-| `TextEditor.WordWrap.IsVisible` | 折り返し表示 | テキストエディタの自動折り返しを有効にする | boolean | true \| false | `true` | true | true | pc | 有 ([ExOpt] W (toggle)) |
+| `TextEditor.WordWrap.IsVisible` | 折り返し表示 | テキストエディタの自動折り返しを有効にする | boolean | true \| false | `false` | true | true | pc | 有 ([ExOpt] W (toggle)) |
 | `TextEditor.Minimap.IsVisible` | ミニマップ表示 | テキストエディタのミニマップを表示する | boolean | true \| false | `false` | true | true | pc | 有 ([ExOpt] M (toggle)) |
 | `TextEditor.FullWidthSpace.IsVisible` | 全角スペース表示 | テキストエディタで全角スペースを可視化する | boolean | true \| false | `false` | true | true | pc | 有 ([ExOpt] F (toggle)) |
 | `TextEditor.UnicodeHighlight.IsVisible` | Unicode強調表示 | テキストエディタで紛らわしいUnicode文字を強調表示する | boolean | true \| false | `false` | true | true | pc | 有 ([ExOpt] U (toggle)) |

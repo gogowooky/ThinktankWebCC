@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.76 fix(pscc): キーバインド・アクション挙動の正本準拠化とCtrl+Iカーソル固定
+
+- 日付: 2026-12-29
+
+- `MonacoEditorView` の外部値同期を最小範囲の `executeEdits` 差分反映へ切り替え、`foldingModel.onDidChange` による折畳双方向同期と Monaco 標準 `undo`/`redo` 委譲を実装（アクション実行時の折畳解除・スクロール飛び・1文字単位Undoを解消）。
+- `Ctrl+I`（`TextEditor.Heading.Level.Step dir=inc`）のカーソル行・列固定化（見出し行頭は直上に `# ` 追加、見出し行中盤はレベル+1、非見出し行は任意列で見出し化）を実装。
+- マウス操作バインド（`RIGHT1`・`LEFT2`・`Shift+LEFT1`）、`Ctrl+A`/`Ctrl+E` の3段階動作（行端→文書端→全選択）、全角/句読点対応の単語移動・Monaco行移動、見出し移動フォールバック（`siblingFirst`→親 / `siblingLast`→親の次兄弟 / Lv1の`parent`不移動）および折畳レベル設定時のカーソル退避を正本準拠へ修正。
+- `LocalFileDrag` の `LINK.D&D` メニューと OS ローカルファイルドロップ対応、`Alt+T` 選択中挿入、`[ExOpt] B` の `matchBrackets` 連動、`WordWrap` 初期値 `false`、折畳行背景色、Project サブパネル Monaco 連携、IME 時 JIS 記号キー復元を追加（`tests/keybinding-fidelity-audit.test.ts` 追加、全116テスト通過）。
+
 ### v2.7.75 feat(pscc): 全キーバインド実装・見出し折畳み/レベル操作改善・10秒自動保存・Linkファイルタグ連携
 
 - 日付: 2026-12-28

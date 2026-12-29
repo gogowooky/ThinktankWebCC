@@ -261,8 +261,9 @@ describe('Stage A UI Structure (4-panel layout, Think/Edit switch, FocusMemory &
     ctrl.handleKeyInput({ key: 'l', altKey: true });
     expect(ctrl.getSnapshot().lineNumbersVisible).toBe(true);
     expect(ctrl.getSnapshot().exMode).toBe('ExOpt'); // stays active while Alt is held
-    ctrl.handleKeyInput({ key: 'w', altKey: true });
     expect(ctrl.getSnapshot().wordWrapVisible).toBe(false);
+    ctrl.handleKeyInput({ key: 'w', altKey: true });
+    expect(ctrl.getSnapshot().wordWrapVisible).toBe(true);
     expect(ctrl.getSnapshot().exMode).toBe('ExOpt');
     ctrl.handleKeyUp({ key: 'Alt', altKey: false });
     expect(ctrl.getSnapshot().exMode).toBe('None');
