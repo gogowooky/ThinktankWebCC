@@ -5346,7 +5346,7 @@ export class PsccController {
       return ['configMemo', 'display', 'baseColors', 'commentColors', 'bulletColors', 'headingColors', 'indentColors', 'highlightColors'];
     }
     if (subPanel === 'SeedsConfig') return ['basic', 'members', 'meta'];
-    if (subPanel === 'ThinktankConfig') return ['vault', 'display', 'links'];
+    if (subPanel === 'ThinktankConfig') return ['vault', 'cli', 'panelAi', 'display'];
     return [];
   }
 

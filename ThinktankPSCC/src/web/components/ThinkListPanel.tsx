@@ -53,8 +53,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
 }: ThinkListPanelProps) {
   const listState = snap.panelLists[panel];
   const panelState = snap.panels[panel];
-  const [showColDialog, setShowColDialog] = useState(false);
-  const [showFilterDialog, setShowFilterDialog] = useState(false);
+  const [showMenuDrawer, setShowMenuDrawer] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [dragFieldOver, setDragFieldOver] = useState<ThinkDropField | null>(null);
   const [colDragIdx, setColDragIdx] = useState<number | null>(null);
@@ -208,34 +207,19 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
     <div className="pscc-thinklist-root" data-thinklist-panel={panel}>
       {/* ── Menu Ribbon (canonical borderless icon toolbar) ── */}
       <div className="pscc-menu-ribbon" role="toolbar" aria-label={`${panel} Think一覧リボン`}>
-        {panel === 'Thinktank' && (
-          <button
-            type="button"
-            className="pscc-ribbon-btn"
-            disabled={!snap.vault || snap.vault.isReadOnly}
-            title="新規Thinkを作成"
-            aria-label="新規Thinkを作成"
-            onClick={() => void controller.createNewThinkForList(panel)}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-          </button>
-        )}
         <button
           type="button"
-          className={`pscc-ribbon-btn${listState.activeIconGroup === 'menu' && listState.activeIconIndex === 0 ? ' icon-focused' : ''}`}
-          title="表示更新"
-          aria-label="表示更新"
-          onClick={() => {
-            void controller.refreshThinkList();
-            void controller.refreshHtmlFileList();
-          }}
+          className={`pscc-ribbon-btn${showMenuDrawer ? ' active' : ''}${listState.activeIconGroup === 'menu' && listState.activeIconIndex === 0 ? ' icon-focused' : ''}`}
+          title={showMenuDrawer ? 'メニューを閉じる' : 'メニューを開く'}
+          aria-label={showMenuDrawer ? 'メニューを閉じる' : 'メニューを開く'}
+          aria-expanded={showMenuDrawer}
+          data-list-menu-drawer-toggle="true"
+          onClick={() => setShowMenuDrawer((v) => !v)}
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <polyline points="23 4 23 10 17 10" />
-            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
           </svg>
         </button>
         <button
@@ -271,38 +255,6 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <polyline points="9 11 12 14 22 4" />
             <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-          </svg>
-        </button>
-        <button
-          type="button"
-          className={`pscc-ribbon-btn${showColDialog ? ' active' : ''}`}
-          title="表示項目とソート"
-          aria-label="表示項目とソート"
-          onClick={() => {
-            setShowColDialog((v) => !v);
-            setShowFilterDialog(false);
-          }}
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="m3 16 4 4 4-4" />
-            <path d="M7 20V4" />
-            <path d="M11 4h10" />
-            <path d="M11 8h7" />
-            <path d="M11 12h4" />
-          </svg>
-        </button>
-        <button
-          type="button"
-          className={`pscc-ribbon-btn${showFilterDialog ? ' active' : ''}`}
-          title="フィルター選択"
-          aria-label="フィルター選択"
-          onClick={() => {
-            setShowFilterDialog((v) => !v);
-            setShowColDialog(false);
-          }}
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
           </svg>
         </button>
         {panel === 'Thinktank' ? (
@@ -392,116 +344,159 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
         </div>
       )}
 
-      {/* ── Click-outside backdrop for Column/Filter dialogs ── */}
-      {(showColDialog || showFilterDialog) && (
+      {/* ── Click-outside backdrop for Menu Drawer ── */}
+      {showMenuDrawer && (
         <div
           className="pscc-dialog-backdrop"
-          onClick={() => {
-            setShowColDialog(false);
-            setShowFilterDialog(false);
-          }}
+          onClick={() => setShowMenuDrawer(false)}
         />
       )}
 
-      {/* ── Column / Sort Dialog ── */}
-      {showColDialog && (
-        <div className="pscc-inline-dialog" role="dialog" aria-label="表示項目とソート設定">
+      {/* ── Menu Drawer (新規作成 / 表示更新 / フィルター選択 / 表示項目とソート) ── */}
+      {showMenuDrawer && (
+        <div
+          className="pscc-list-drawer"
+          role="dialog"
+          aria-label="Think一覧メニュー"
+          data-list-menu-drawer="true"
+        >
           <div className="pscc-inline-dialog-header">
-            <span>表示項目とソート（ドラッグで順序変更）</span>
-            <button type="button" className="pscc-filter-mini-btn" onClick={() => setShowColDialog(false)}>
+            <span>メニュー</span>
+            <button
+              type="button"
+              className="pscc-filter-mini-btn"
+              aria-label="メニューを閉じる"
+              onClick={() => setShowMenuDrawer(false)}
+            >
               ×
             </button>
           </div>
-          <table className="pscc-col-table">
-            <thead>
-              <tr>
-                <th>順</th>
-                <th>フィールド</th>
-                <th>表示</th>
-                <th>↑</th>
-                <th>↓</th>
-              </tr>
-            </thead>
-            <tbody>
-              {listState.columns.map((col, idx) => (
-                <tr
-                  key={col.field}
-                  draggable
-                  className={colDropIdx === idx ? 'drag-over' : ''}
-                  onDragStart={() => setColDragIdx(idx)}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    if (colDropIdx !== idx) setColDropIdx(idx);
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    if (colDragIdx !== null) handleReorderColumn(colDragIdx, idx);
-                    setColDragIdx(null);
-                    setColDropIdx(null);
-                  }}
-                  onDragEnd={() => {
-                    setColDragIdx(null);
-                    setColDropIdx(null);
+          <div className="pscc-list-drawer-body">
+            <div className="pscc-list-drawer-actions">
+              {panel === 'Thinktank' && (
+                <button
+                  type="button"
+                  className="pscc-list-drawer-action-btn"
+                  disabled={!snap.vault || snap.vault.isReadOnly}
+                  title="新規Thinkを作成"
+                  aria-label="新規作成"
+                  onClick={() => {
+                    void controller.createNewThinkForList(panel);
+                    setShowMenuDrawer(false);
                   }}
                 >
-                  <td className="pscc-col-grip">⋮⋮</td>
-                  <td>{col.label}</td>
-                  <td>
-                    <input
-                      type="checkbox"
-                      checked={col.visible}
-                      aria-label={`${col.label}を表示`}
-                      onChange={() => handleToggleColumn(col.field)}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      type="checkbox"
-                      checked={listState.sortField === col.field && listState.sortOrder === 'asc'}
-                      aria-label={`${col.label}の昇順`}
-                      onChange={() => handleToggleSort(col.field, 'asc')}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      type="checkbox"
-                      checked={listState.sortField === col.field && listState.sortOrder === 'desc'}
-                      aria-label={`${col.label}の降順`}
-                      onChange={() => handleToggleSort(col.field, 'desc')}
-                    />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <line x1="12" y1="5" x2="12" y2="19" />
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                  </svg>
+                  <span>新規作成</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="pscc-list-drawer-action-btn"
+                title="表示更新"
+                aria-label="表示更新"
+                onClick={() => {
+                  void controller.refreshThinkList();
+                  void controller.refreshHtmlFileList();
+                  setShowMenuDrawer(false);
+                }}
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <polyline points="23 4 23 10 17 10" />
+                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                </svg>
+                <span>表示更新</span>
+              </button>
+            </div>
 
-      {/* ── Filter Select Dialog ── */}
-      {showFilterDialog && (
-        <div className="pscc-inline-dialog" role="dialog" aria-label="フィルター項目選択">
-          <div className="pscc-inline-dialog-header">
-            <span>フィルター欄の表示項目</span>
-            <button type="button" className="pscc-filter-mini-btn" onClick={() => setShowFilterDialog(false)}>
-              ×
-            </button>
-          </div>
-          <div className="pscc-filter-select-grid">
-            {FILTER_FIELD_LABELS.map(({ key, label }) => (
-              <label key={key} className="pscc-filter-select-item">
-                <input
-                  type="checkbox"
-                  checked={listState.visibleFields[key]}
-                  onChange={() =>
-                    controller.setListFilterVisibility(panel, {
-                      ...listState.visibleFields,
-                      [key]: !listState.visibleFields[key],
-                    })
-                  }
-                />
-                <span>{label}</span>
-              </label>
-            ))}
+            <div className="pscc-list-drawer-section" data-drawer-section="filter-select">
+              <div className="pscc-list-drawer-section-title">フィルター選択</div>
+              <div className="pscc-filter-select-grid">
+                {FILTER_FIELD_LABELS.map(({ key, label }) => (
+                  <label key={key} className="pscc-filter-select-item">
+                    <input
+                      type="checkbox"
+                      checked={listState.visibleFields[key]}
+                      onChange={() =>
+                        controller.setListFilterVisibility(panel, {
+                          ...listState.visibleFields,
+                          [key]: !listState.visibleFields[key],
+                        })
+                      }
+                    />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="pscc-list-drawer-section" data-drawer-section="columns-sort">
+              <div className="pscc-list-drawer-section-title">表示項目とソート（ドラッグで順序変更）</div>
+              <table className="pscc-col-table">
+                <thead>
+                  <tr>
+                    <th>順</th>
+                    <th>フィールド</th>
+                    <th>表示</th>
+                    <th>↑</th>
+                    <th>↓</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {listState.columns.map((col, idx) => (
+                    <tr
+                      key={col.field}
+                      draggable
+                      className={colDropIdx === idx ? 'drag-over' : ''}
+                      onDragStart={() => setColDragIdx(idx)}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        if (colDropIdx !== idx) setColDropIdx(idx);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        if (colDragIdx !== null) handleReorderColumn(colDragIdx, idx);
+                        setColDragIdx(null);
+                        setColDropIdx(null);
+                      }}
+                      onDragEnd={() => {
+                        setColDragIdx(null);
+                        setColDropIdx(null);
+                      }}
+                    >
+                      <td className="pscc-col-grip">⋮⋮</td>
+                      <td>{col.label}</td>
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={col.visible}
+                          aria-label={`${col.label}を表示`}
+                          onChange={() => handleToggleColumn(col.field)}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={listState.sortField === col.field && listState.sortOrder === 'asc'}
+                          aria-label={`${col.label}の昇順`}
+                          onChange={() => handleToggleSort(col.field, 'asc')}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={listState.sortField === col.field && listState.sortOrder === 'desc'}
+                          aria-label={`${col.label}の降順`}
+                          onChange={() => handleToggleSort(col.field, 'desc')}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
@@ -514,7 +509,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
             {...makeFilterDropProps('title')}
           >
             <span className="pscc-filter-label" title="タイトル・キーワード絞り込み">
-              T
+              標
             </span>
             <div className="pscc-filter-input-wrap">
               <input
@@ -650,10 +645,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
             {...makeFilterDropProps('content')}
           >
             <span className="pscc-filter-label" title="本文全文検索">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                <circle cx="11" cy="11" r="8" />
-                <line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
+              記
             </span>
             <input
               className="pscc-filter-input"

@@ -85,78 +85,128 @@ export function describeCliStatusBadge(
 export interface CliStatusSectionProps {
   readonly snap: PsccSnapshot;
   readonly controller: PsccController;
+  readonly collapsible?: boolean;
+  readonly subPanel?: string;
+  readonly sectionId?: string;
+  readonly sectionIndex?: number;
+  readonly defaultOpen?: boolean;
 }
 
 /** Reusable local AI CLI status and login-check section for Thinktank / Harvest settings panels. */
-export function CliStatusSection({ snap, controller }: CliStatusSectionProps) {
+export function CliStatusSection({
+  snap,
+  controller,
+  collapsible = false,
+  subPanel = 'ThinktankConfig',
+  sectionId = 'cli',
+  sectionIndex,
+  defaultOpen = true,
+}: CliStatusSectionProps) {
   const anyChecking = AI_CLI_PROVIDERS.some(
     (m) => snap.cliStatuses[m.cliId]?.login === 'checking',
   );
+  const isOpen = collapsible
+    ? controller.getConfigSectionState(subPanel, sectionId, defaultOpen)
+    : true;
+  const isFocused =
+    collapsible &&
+    sectionIndex !== undefined &&
+    snap.configSectionFocus[subPanel] === sectionIndex;
 
   return (
-    <section className="pscc-settings-section" data-cli-status-section="true">
-      <div className="pscc-settings-heading-row">
-        <span className="pscc-settings-heading">ローカル AI CLI</span>
-        <button
-          type="button"
-          className="pscc-btn mini"
-          disabled={anyChecking}
-          onClick={() => void controller.refreshCliStatus({ checkLogin: true, forceLogin: true })}
-        >
-          {anyChecking ? '確認中…' : 'すべて確認'}
-        </button>
-      </div>
-      <div className="pscc-cli-status-list">
-        {AI_CLI_PROVIDERS.map((meta) => {
-          const st = snap.cliStatuses[meta.cliId];
-          const badge = describeCliStatusBadge(st, meta);
-          return (
-            <div key={meta.cliId} className="pscc-cli-status-row" data-cli-row={meta.cliId}>
-              <div className="pscc-cli-status-main">
-                <span className="pscc-cli-status-name">
-                  {meta.label}
-                  <code className="pscc-cli-exe">{meta.exe}</code>
-                </span>
-                <span
-                  className={`pscc-cli-badge ${badge.tone}`}
-                  title={badge.title}
-                  data-cli-badge={meta.cliId}
-                >
-                  {badge.label}
-                </span>
-              </div>
-              <div className="pscc-cli-status-actions">
-                <button
-                  type="button"
-                  className="pscc-btn mini"
-                  disabled={st.login === 'checking'}
-                  onClick={() => void controller.checkCliLogin(meta.cliId, true)}
-                >
-                  確認
-                </button>
-                {st.checkedOnce && !st.installed && (
+    <section
+      className={`pscc-settings-section${isFocused ? ' section-focused' : ''}`}
+      data-cli-status-section="true"
+      data-settings-section={sectionId}
+    >
+      {collapsible ? (
+        <div className="pscc-section-header-row">
+          <button
+            type="button"
+            className="pscc-section-header-btn"
+            aria-expanded={isOpen}
+            onClick={() => controller.toggleConfigSection(subPanel, sectionId, defaultOpen)}
+          >
+            <span>{isOpen ? '▾' : '▸'}</span>
+            <span>ローカル AI CLI</span>
+          </button>
+          {isOpen && (
+            <button
+              type="button"
+              className="pscc-btn mini"
+              disabled={anyChecking}
+              onClick={() => void controller.refreshCliStatus({ checkLogin: true, forceLogin: true })}
+            >
+              {anyChecking ? '確認中…' : 'すべて確認'}
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="pscc-settings-heading-row">
+          <span className="pscc-settings-heading">ローカル AI CLI</span>
+          <button
+            type="button"
+            className="pscc-btn mini"
+            disabled={anyChecking}
+            onClick={() => void controller.refreshCliStatus({ checkLogin: true, forceLogin: true })}
+          >
+            {anyChecking ? '確認中…' : 'すべて確認'}
+          </button>
+        </div>
+      )}
+      {isOpen && (
+        <div className="pscc-cli-status-list">
+          {AI_CLI_PROVIDERS.map((meta) => {
+            const st = snap.cliStatuses[meta.cliId];
+            const badge = describeCliStatusBadge(st, meta);
+            return (
+              <div key={meta.cliId} className="pscc-cli-status-row" data-cli-row={meta.cliId}>
+                <div className="pscc-cli-status-main">
+                  <span className="pscc-cli-status-name">
+                    {meta.label}
+                    <code className="pscc-cli-exe">{meta.exe}</code>
+                  </span>
+                  <span
+                    className={`pscc-cli-badge ${badge.tone}`}
+                    title={badge.title}
+                    data-cli-badge={meta.cliId}
+                  >
+                    {badge.label}
+                  </span>
+                </div>
+                <div className="pscc-cli-status-actions">
                   <button
                     type="button"
                     className="pscc-btn mini"
-                    onClick={() => void controller.openExternalLink(meta.downloadUrl)}
+                    disabled={st.login === 'checking'}
+                    onClick={() => void controller.checkCliLogin(meta.cliId, true)}
                   >
-                    導入
+                    確認
                   </button>
-                )}
-                {st.installed && st.login === 'logged-out' && meta.loginUrl && (
-                  <button
-                    type="button"
-                    className="pscc-btn mini"
-                    onClick={() => void controller.openExternalLink(meta.loginUrl!)}
-                  >
-                    ログイン
-                  </button>
-                )}
+                  {st.checkedOnce && !st.installed && (
+                    <button
+                      type="button"
+                      className="pscc-btn mini"
+                      onClick={() => void controller.openExternalLink(meta.downloadUrl)}
+                    >
+                      導入
+                    </button>
+                  )}
+                  {st.installed && st.login === 'logged-out' && meta.loginUrl && (
+                    <button
+                      type="button"
+                      className="pscc-btn mini"
+                      onClick={() => void controller.openExternalLink(meta.loginUrl!)}
+                    >
+                      ログイン
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }

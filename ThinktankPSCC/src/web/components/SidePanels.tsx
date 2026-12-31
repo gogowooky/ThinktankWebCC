@@ -215,121 +215,177 @@ export function ThinktankPanelView({
             />
           )}
 
-          {state.mode === 'Settings' && (
-            <div className="pscc-settings-body" tabIndex={-1}>
-              <section className="pscc-settings-section">
-                <div className="pscc-settings-heading">Vault</div>
-                <div className="pscc-settings-kv">
-                  <span className="pscc-settings-label">現在のVault</span>
-                  <code className="pscc-settings-value" title={snap.vault?.root ?? '未選択'}>
-                    {snap.vault ? snap.vault.root : '未選択'}
-                  </code>
-                </div>
-                <div className="pscc-settings-row">
+          {state.mode === 'Settings' && (() => {
+            const subPanel = 'ThinktankConfig';
+            const focusedSectionIdx = snap.configSectionFocus[subPanel] ?? -1;
+            const vaultOpen = controller.getConfigSectionState(subPanel, 'vault', true);
+            const panelAiOpen = controller.getConfigSectionState(subPanel, 'panelAi', true);
+            const displayOpen = controller.getConfigSectionState(subPanel, 'display', true);
+            return (
+              <div className="pscc-settings-body" tabIndex={-1}>
+                <section
+                  className={`pscc-settings-section${focusedSectionIdx === 0 ? ' section-focused' : ''}`}
+                  data-settings-section="vault"
+                >
                   <button
                     type="button"
-                    data-focus-primary="true"
-                    className="pscc-btn primary"
-                    onClick={onOpenVaultClick}
+                    className="pscc-section-header-btn"
+                    aria-expanded={vaultOpen}
+                    onClick={() => controller.toggleConfigSection(subPanel, 'vault', true)}
                   >
-                    Vaultを開く
+                    <span>{vaultOpen ? '▾' : '▸'}</span>
+                    <span>Vault</span>
                   </button>
-                  <button
-                    type="button"
-                    className="pscc-btn"
-                    onClick={() => {
-                      void controller.refreshThinkList();
-                      void controller.refreshHtmlFileList();
-                    }}
-                  >
-                    再読込
-                  </button>
-                </div>
-              </section>
+                  {vaultOpen && (
+                    <>
+                      <div className="pscc-settings-kv">
+                        <span className="pscc-settings-label">現在のVault</span>
+                        <code className="pscc-settings-value" title={snap.vault?.root ?? '未選択'}>
+                          {snap.vault ? snap.vault.root : '未選択'}
+                        </code>
+                      </div>
+                      <div className="pscc-settings-row">
+                        <button
+                          type="button"
+                          data-focus-primary="true"
+                          className="pscc-btn primary"
+                          onClick={onOpenVaultClick}
+                        >
+                          Vaultを開く
+                        </button>
+                        <button
+                          type="button"
+                          className="pscc-btn"
+                          onClick={() => {
+                            void controller.refreshThinkList();
+                            void controller.refreshHtmlFileList();
+                          }}
+                        >
+                          再読込
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </section>
 
-              <section className="pscc-settings-section">
-                <div className="pscc-settings-heading">表示</div>
-                <div className="pscc-settings-row">
-                  <button
-                    type="button"
-                    className={`pscc-btn ${snap.panelDisplayMode === 'Think' ? 'active' : ''}`}
-                    onClick={() => controller.executeExpression('set Application.PanelDisplay.Mode Think')}
-                  >
-                    Think
-                  </button>
-                  <button
-                    type="button"
-                    className={`pscc-btn ${snap.panelDisplayMode === 'Edit' ? 'active' : ''}`}
-                    onClick={() => controller.executeExpression('set Application.PanelDisplay.Mode Edit')}
-                  >
-                    Edit
-                  </button>
-                </div>
-                <div className="pscc-settings-row">
-                  <span className="pscc-settings-label">サイズ</span>
-                  <button
-                    type="button"
-                    className="pscc-btn mini"
-                    title="縮小"
-                    onClick={() => controller.executeExpression('step Application.Display.Zoom -10')}
-                  >
-                    A-
-                  </button>
-                  <span className="pscc-zoom-val">{snap.zoom}%</span>
-                  <button
-                    type="button"
-                    className="pscc-btn mini"
-                    title="拡大"
-                    onClick={() => controller.executeExpression('step Application.Display.Zoom +10')}
-                  >
-                    A+
-                  </button>
-                  <button
-                    type="button"
-                    className="pscc-btn mini"
-                    title="100%へ戻す"
-                    onClick={() => controller.executeExpression('set Application.Display.Zoom 100')}
-                  >
-                    100%
-                  </button>
-                </div>
-              </section>
+                <CliStatusSection
+                  snap={snap}
+                  controller={controller}
+                  collapsible
+                  subPanel={subPanel}
+                  sectionId="cli"
+                  sectionIndex={1}
+                />
 
-              <section className="pscc-settings-section">
-                <div className="pscc-settings-heading">パネルAI</div>
-                {(
-                  [
-                    ['Thinktank', 'ThinktankPanel.AIChat.ModelName'],
-                    ['Seeds', 'SeedsPanel.AIChat.ModelName'],
-                    ['Working', 'WorkingSettingPanel.AIChat.ModelName'],
-                    ['Harvest', 'HarvestPanel.AIChat.ModelName'],
-                  ] as const
-                ).map(([label, statusId]) => (
-                  <div
-                    key={statusId}
-                    className="pscc-settings-row"
-                    style={{ justifyContent: 'space-between' }}
+                <section
+                  className={`pscc-settings-section${focusedSectionIdx === 2 ? ' section-focused' : ''}`}
+                  data-settings-section="panelAi"
+                >
+                  <button
+                    type="button"
+                    className="pscc-section-header-btn"
+                    aria-expanded={panelAiOpen}
+                    onClick={() => controller.toggleConfigSection(subPanel, 'panelAi', true)}
                   >
-                    <span className="pscc-settings-label">{label}</span>
-                    <select
-                      className="pscc-select"
-                      aria-label={`${label} AIプロバイダ`}
-                      value={controller.store.getString(statusId)}
-                      onChange={(e) => controller.executeExpression(`set ${statusId} ${e.target.value}`)}
-                    >
-                      {AI_PROVIDERS.map((p) => (
-                        <option key={p} value={p}>
-                          {p}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ))}
-              </section>
+                    <span>{panelAiOpen ? '▾' : '▸'}</span>
+                    <span>パネルAI</span>
+                  </button>
+                  {panelAiOpen &&
+                    (
+                      [
+                        ['Thinktank', 'ThinktankPanel.AIChat.ModelName'],
+                        ['Seeds', 'SeedsPanel.AIChat.ModelName'],
+                        ['Working', 'WorkingSettingPanel.AIChat.ModelName'],
+                        ['Harvest', 'HarvestPanel.AIChat.ModelName'],
+                      ] as const
+                    ).map(([label, statusId]) => (
+                      <div
+                        key={statusId}
+                        className="pscc-settings-row"
+                        style={{ justifyContent: 'space-between' }}
+                      >
+                        <span className="pscc-settings-label">{label}</span>
+                        <select
+                          className="pscc-select"
+                          aria-label={`${label} AIプロバイダ`}
+                          value={controller.store.getString(statusId)}
+                          onChange={(e) => controller.executeExpression(`set ${statusId} ${e.target.value}`)}
+                        >
+                          {AI_PROVIDERS.map((p) => (
+                            <option key={p} value={p}>
+                              {p}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ))}
+                </section>
 
-              <CliStatusSection snap={snap} controller={controller} />
-            </div>
-          )}
+                <section
+                  className={`pscc-settings-section${focusedSectionIdx === 3 ? ' section-focused' : ''}`}
+                  data-settings-section="display"
+                >
+                  <button
+                    type="button"
+                    className="pscc-section-header-btn"
+                    aria-expanded={displayOpen}
+                    onClick={() => controller.toggleConfigSection(subPanel, 'display', true)}
+                  >
+                    <span>{displayOpen ? '▾' : '▸'}</span>
+                    <span>表示</span>
+                  </button>
+                  {displayOpen && (
+                    <>
+                      <div className="pscc-settings-row">
+                        <button
+                          type="button"
+                          className={`pscc-btn ${snap.panelDisplayMode === 'Think' ? 'active' : ''}`}
+                          onClick={() => controller.executeExpression('set Application.PanelDisplay.Mode Think')}
+                        >
+                          Think
+                        </button>
+                        <button
+                          type="button"
+                          className={`pscc-btn ${snap.panelDisplayMode === 'Edit' ? 'active' : ''}`}
+                          onClick={() => controller.executeExpression('set Application.PanelDisplay.Mode Edit')}
+                        >
+                          Edit
+                        </button>
+                      </div>
+                      <div className="pscc-settings-row">
+                        <span className="pscc-settings-label">サイズ</span>
+                        <button
+                          type="button"
+                          className="pscc-btn mini"
+                          title="縮小"
+                          onClick={() => controller.executeExpression('step Application.Display.Zoom -10')}
+                        >
+                          A-
+                        </button>
+                        <span className="pscc-zoom-val">{snap.zoom}%</span>
+                        <button
+                          type="button"
+                          className="pscc-btn mini"
+                          title="拡大"
+                          onClick={() => controller.executeExpression('step Application.Display.Zoom +10')}
+                        >
+                          A+
+                        </button>
+                        <button
+                          type="button"
+                          className="pscc-btn mini"
+                          title="100%へ戻す"
+                          onClick={() => controller.executeExpression('set Application.Display.Zoom 100')}
+                        >
+                          100%
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </section>
+              </div>
+            );
+          })()}
 
           {(state.mode === 'Aiview' || state.mode === 'Aichat') && (
             <AiPanelShell

@@ -1157,6 +1157,76 @@ body[data-focus-column="WorkingSetting"] .pscc-vtab--working .pscc-vtab-toggle,
   color: #333;
 }
 
+/* ThinkListPanel Menu Drawer */
+.pscc-list-drawer {
+  position: absolute;
+  top: 30px;
+  left: 4px;
+  right: 4px;
+  max-height: calc(100% - 38px);
+  display: flex;
+  flex-direction: column;
+  background: var(--thinktank-content-bg);
+  color: #1a1a2e;
+  border: 1px solid rgba(0, 0, 0, 0.22);
+  border-radius: 6px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24);
+  z-index: 250;
+  overflow: hidden;
+}
+
+.pscc-list-drawer-body {
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pscc-list-drawer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pscc-list-drawer-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  font-size: calc(11px * var(--tt-font-scale, 1));
+  font-weight: 500;
+  color: #1a1a2e;
+  background: rgba(0, 0, 0, 0.04);
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.pscc-list-drawer-action-btn:hover:not(:disabled) {
+  background: rgba(57, 73, 171, 0.1);
+  border-color: rgba(57, 73, 171, 0.35);
+}
+
+.pscc-list-drawer-action-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.pscc-list-drawer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pscc-list-drawer-section-title {
+  font-size: calc(10px * var(--tt-font-scale, 1));
+  font-weight: 700;
+  color: rgba(57, 73, 171, 0.78);
+  padding-bottom: 3px;
+  border-bottom: 1px solid rgba(57, 73, 171, 0.16);
+}
+
 .pscc-col-table {
   width: 100%;
   border-collapse: collapse;
@@ -1876,6 +1946,25 @@ body[data-focus-column="WorkingSetting"] .pscc-vtab--working .pscc-vtab-toggle,
   color: var(--text-muted);
   padding-bottom: 4px;
   border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.pscc-section-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  border-bottom: 1px solid rgba(57, 73, 171, 0.15);
+}
+
+.pscc-section-header-row > .pscc-section-header-btn {
+  flex: 1 1 auto;
+  width: auto;
+  border-bottom: none;
+}
+
+.pscc-settings-section.section-focused > .pscc-section-header-row > .pscc-section-header-btn {
+  outline: 2px solid rgba(120, 170, 255, 0.9);
+  outline-offset: -2px;
 }
 
 .pscc-section-header-btn {
