@@ -15,19 +15,21 @@ import type { HarvestViewMode } from '../../views/TTHarvestPanel';
 export type { HarvestViewMode };
 
 interface Props {
-  isOpen:    boolean;
-  viewMode:  HarvestViewMode;
-  onToggle:  () => void;
-  onSetMode: (mode: HarvestViewMode) => void;
+  isOpen:       boolean;
+  viewMode:     HarvestViewMode;
+  onToggle:     () => void;
+  onSetMode:    (mode: HarvestViewMode) => void;
+  projectName?: string;
 }
 
-export function HarvestTabBar({ isOpen, viewMode, onToggle, onSetMode }: Props) {
+export function HarvestTabBar({ isOpen, viewMode, onToggle, onSetMode, projectName }: Props) {
   return (
     <VerticalTabBar
       panelId="harvest"
       side="right"
       isOpen={isOpen}
       onToggle={onToggle}
+      bottomLabel={projectName || undefined}
     >
       <button
         id="HarvestAIView"

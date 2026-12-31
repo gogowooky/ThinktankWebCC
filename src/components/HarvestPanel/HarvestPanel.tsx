@@ -26,7 +26,15 @@ interface Props {
 
 export function HarvestPanel({ app, width, onResize }: Props) {
   const panel = app.HarvestPanel;
+  const seedsPanel = app.SeedsPanel;
+  const vault = app.Models.Vault;
   useAppUpdate(panel);
+  useAppUpdate(seedsPanel);
+  useAppUpdate(vault);
+
+  const projectName = seedsPanel.ProjectID
+    ? (vault.GetThink(seedsPanel.ProjectID)?.Name ?? seedsPanel.ProjectID)
+    : undefined;
 
   const handleToggle  = useCallback(() => panel.ToggleArea(), [panel]);
   const handleSetMode = useCallback(
@@ -65,6 +73,7 @@ export function HarvestPanel({ app, width, onResize }: Props) {
         viewMode={panel.ViewMode}
         onToggle={handleToggle}
         onSetMode={handleSetMode}
+        projectName={projectName}
       />
     </div>
   );

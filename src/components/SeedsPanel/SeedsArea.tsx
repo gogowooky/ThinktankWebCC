@@ -32,8 +32,7 @@ import { buildBundleNames } from '../../utils/bundleNames';
 import type { DateFilterState } from '../../utils/sortUtils';
 import type { ColumnConfig, SortConfig } from '../ThinktankPanel/ColumnSortDialog';
 import { CONTENT_TYPES, type ContentType } from '../../types';
-import { projectTargetIds, updateProjectTargets } from '../../utils/thinkFormat';
-import { projectReferenceIds, setProjectReferences } from '../../utils/projectReferences';
+import { excludeThinksFromProject } from '../../utils/excludeFromProject';
 import { TTUIStateManager } from '../../views/TTUIStateManager';
 import { addTitleSearchKeywordToHighlighter } from '../../utils/highlighterKeyword';
 import './SeedsArea.css';
@@ -230,32 +229,9 @@ export function SeedsArea({ app, showSettings, refreshKey }: Props) {
   const handleClearChecks = useCallback(() => panel.SetCheckedThoughtIDs([]), [panel]);
 
   const handleExcludeChecked = useCallback(async () => {
-    if (panel.CheckedThoughtIDs.length === 0 || !panel.ProjectID) return;
-    const bundle = vault.GetThink(panel.ProjectID);
-    if (!bundle || bundle.ContentType !== 'project') return;
-    if (bundle.IsMetaOnly) await bundle.LoadContent();
-
-    // 書き換えるのはこの Project が直接参照している分だけ。配下の Project の中身をここへ展開しない
-    const remaining = projectTargetIds(bundle.Content)
-      .filter(id => !panel.CheckedThoughtIDs.includes(id));
-    const remainingThinks = remaining.flatMap(id => vault.GetThink(id) ?? []);
-
-    const targetsContent = updateProjectTargets(
-      bundle.Content,
-      remainingThinks.map(t => ({ id: t.ID, contentType: t.ContentType, title: t.Name })),
-    );
-    // # 参照 に載っているものも外す
-    const refs = projectReferenceIds(targetsContent);
-    const keptRefs = refs.filter(id => !panel.CheckedThoughtIDs.includes(id));
-    const newContent = keptRefs.length === refs.length ? targetsContent : setProjectReferences(
-      targetsContent,
-      keptRefs.flatMap(id => vault.GetThink(id) ?? []).map(t => ({ id: t.ID, contentType: t.ContentType, title: t.Name })),
-    );
-
-    bundle.Content = newContent;
-    bundle.RelatedIDs = remaining.join(',');
-
-    await bundle.SaveContent();
+    if (!panel.ProjectID) return;
+    const updated = await excludeThinksFromProject(vault, panel.ProjectID, panel.CheckedThoughtIDs);
+    if (!updated) return;
 
     // 更新後のThink一覧を再取得してステートを更新し、変更を通知する
     const newThinks = await vault.GetProjectTargetsAsync(panel.ProjectID);
@@ -348,12 +324,14 @@ export function SeedsArea({ app, showSettings, refreshKey }: Props) {
         showCheckedOnly={showCheckedOnly}
         showColumnDialog={showColumnDialog}
         showFilterSelectDialog={showFilterSelectDialog}
+        hasProject={Boolean(panel.ProjectID)}
         visibleCount={visibleThinks.length}
         totalCount={typeFilteredBase.length}
 
         onCheckAll={handleCheckAll}
         onClearChecks={handleClearChecks}
         onExcludeChecked={handleExcludeChecked}
+        onDeleteChecked={handleDeleteChecked}
 
         onToggleCheckedOnly={handleToggleCheckedOnly}
         onToggleColumnDialog={handleToggleColumnDialog}

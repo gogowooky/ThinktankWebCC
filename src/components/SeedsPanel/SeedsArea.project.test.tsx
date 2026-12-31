@@ -66,3 +66,33 @@ it('projectが設定されていないときは全ファイルを出し、設定
   await act(async () => app.SeedsPanel.ClearProject());
   await vi.waitFor(() => expect(rowTexts()).toContain('無関係メモ'));
 });
+
+it('Think一覧のリボンにアイテム除外とアイテム削除の両方があり、削除と除外ができる', async () => {
+  const app = TTApplication.Instance;
+  const vault = app.Models.Vault;
+  const deleteSpy = vi.spyOn(vault, 'DeleteThinks').mockResolvedValue(undefined);
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+
+  await act(async () => root.render(<SeedsArea app={app} showSettings={false} />));
+
+  const excludeBtn = () => host.querySelector<HTMLButtonElement>('button[aria-label="チェック中のアイテムをprojectから除外"]')!;
+  const deleteBtn = () => host.querySelector<HTMLButtonElement>('button[aria-label="チェック中のアイテムを削除"]')!;
+  expect(excludeBtn()).not.toBeNull();
+  expect(deleteBtn()).not.toBeNull();
+
+  // project無設定時はチェックしていても除外ボタンは無効、削除ボタンは有効
+  await act(async () => app.SeedsPanel.SetCheckedThoughtIDs([MEMO_OUT]));
+  expect(excludeBtn().disabled).toBe(true);
+  expect(deleteBtn().disabled).toBe(false);
+
+  // 削除ボタンを押すと DeleteThinks が呼ばれる
+  await act(async () => { deleteBtn().click(); });
+  expect(deleteSpy).toHaveBeenCalledWith([MEMO_OUT]);
+  expect(app.SeedsPanel.CheckedThoughtIDs).toEqual([]);
+
+  // project設定時は除外ボタンも有効になる
+  await act(async () => app.SeedsPanel.OpenProject(PROJECT, 'datagrid'));
+  await act(async () => app.SeedsPanel.SetCheckedThoughtIDs([MEMO_IN]));
+  expect(excludeBtn().disabled).toBe(false);
+  expect(deleteBtn().disabled).toBe(false);
+});

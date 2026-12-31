@@ -38,6 +38,7 @@ import { TTUIStateManager } from '../../views/TTUIStateManager';
 import { addTitleSearchKeywordToHighlighter } from '../../utils/highlighterKeyword';
 import { VaultLoadNotice } from './VaultLoadNotice';
 import { childProjectIds } from '../../utils/thinkTree';
+import { excludeThinksFromProject } from '../../utils/excludeFromProject';
 import './ThinktankArea.css';
 
 import type { LayoutMode } from '../Layout/AppLayout';
@@ -318,6 +319,16 @@ export function ThinktankArea({ app, layoutMode, onLayoutModeChange, onRefresh }
     panel.ClearChecks();
   }, [panel]);
 
+  const handleExcludeChecked = useCallback(async () => {
+    if (!panel.ProjectID) return;
+    const updated = await excludeThinksFromProject(vault, panel.ProjectID, panel.CheckedThoughtIDs);
+    if (!updated) return;
+    const members = await vault.GetProjectDescendantsAsync(panel.ProjectID);
+    setProjectMembers(members);
+    vault.NotifyUpdated();
+    panel.ClearChecks();
+  }, [panel, vault]);
+
   const handleDeleteChecked = useCallback(async () => {
     if (panel.CheckedThoughtIDs.length === 0) return;
     if (!window.confirm(`${panel.CheckedThoughtIDs.length} 件を削除しますか？`)) return;
@@ -434,10 +445,12 @@ export function ThinktankArea({ app, layoutMode, onLayoutModeChange, onRefresh }
         showColumnDialog={showColumnDialog}
         showFilterSelectDialog={showFilterSelectDialog}
         canCreateBundle={canCreateBundle}
+        hasProject={Boolean(panel.ProjectID)}
         visibleCount={filterVisible.length}
         totalCount={listBase.length}
         onCheckAll={handleCheckAll}
         onClearChecks={handleClearChecks}
+        onExcludeChecked={handleExcludeChecked}
         onDeleteChecked={handleDeleteChecked}
         onToggleCheckedOnly={handleToggleCheckedOnly}
         onToggleColumnDialog={handleToggleColumnDialog}

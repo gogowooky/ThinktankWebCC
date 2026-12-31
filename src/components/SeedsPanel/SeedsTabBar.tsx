@@ -33,11 +33,12 @@ interface Props {
   onViewMode:        (mode: SeedsViewMode) => void;
   onToggleSettings?: () => void;
   onRefresh?:        () => void;
+  projectName?:      string;
   bundleName?:       string;
 }
 
 export function SeedsTabBar({
-  isOpen, viewMode, onToggle, onViewMode, onToggleSettings, onRefresh, bundleName,
+  isOpen, viewMode, onToggle, onViewMode, onToggleSettings, onRefresh, projectName, bundleName,
 }: Props) {
   return (
     <VerticalTabBar
@@ -45,7 +46,7 @@ export function SeedsTabBar({
       side="left"
       isOpen={isOpen}
       onToggle={onToggle}
-      bottomLabel={bundleName}
+      bottomLabel={projectName || bundleName || undefined}
     >
       {VIEW_BUTTONS.map(({ mode, Icon, title, id }) => (
         <button

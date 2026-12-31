@@ -14,6 +14,7 @@ import { PanelArea } from '../Layout/PanelArea';
 import { Splitter } from '../Layout/Splitter';
 import { ThinktankTabBar } from './ThinktankTabBar';
 import { ThinktankArea } from './ThinktankArea';
+import { useVaultDirectoryName } from '../../utils/vaultDisplayName';
 import type { LayoutMode } from '../Layout/AppLayout';
 import './ThinktankPanel.css';
 
@@ -32,6 +33,7 @@ export function ThinktankPanel({ app, width, onResize, layoutMode, onLayoutModeC
   const vault = app.Models.Vault;
   useAppUpdate(panel);
   useAppUpdate(vault);
+  const vaultDirectoryName = useVaultDirectoryName(vault.VaultName);
 
   const handleToggle     = useCallback(() => panel.ToggleArea(), [panel]);
   const handleSetViewMode = useCallback(
@@ -66,6 +68,7 @@ export function ThinktankPanel({ app, width, onResize, layoutMode, onLayoutModeC
         onSetViewMode={handleSetViewMode}
         onRefresh={handleRefresh}
         projectName={panel.ProjectID ? (vault.GetThink(panel.ProjectID)?.Name ?? panel.ProjectID) : undefined}
+        vaultName={vaultDirectoryName}
         isEditMode={layoutMode === 'simple'}
       />
       <PanelArea

@@ -144,7 +144,7 @@ export function SeedsPanel({ app, width, onResize }: Props) {
         onToggle={handleToggle}
         onViewMode={handleViewMode}
         onToggleSettings={handleToggleSettings}
-        bundleName={panel.BundleID ? (vault.GetThink(panel.BundleID)?.Name ?? panel.BundleID) : undefined}
+        projectName={panel.ProjectID ? (vault.GetThink(panel.ProjectID)?.Name ?? panel.ProjectID) : undefined}
       />
       <PanelArea
         panelId="seeds"

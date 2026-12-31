@@ -82,3 +82,30 @@ it('parentProjectid を持つ子 project はツリー配下にのみ表示され
   expect(parentRows).toHaveLength(1);
   expect(parentRows[0].getAttribute('style')).toContain('padding-left: 8px');
 });
+
+it('Think一覧のリボンにアイテム除外とアイテム削除の両方があり、project設定時に除外できる', async () => {
+  const app = TTApplication.Instance;
+  const projectThink = app.Models.Vault.GetThink(PROJECT)!;
+  vi.spyOn(projectThink, 'SaveContent').mockResolvedValue(undefined);
+
+  await act(async () => root.render(<ThinktankArea app={app} layoutMode="sipoc" onLayoutModeChange={() => {}} onRefresh={() => {}} />));
+
+  const excludeBtn = () => host.querySelector<HTMLButtonElement>('button[aria-label="チェック中のアイテムをprojectから除外"]')!;
+  const deleteBtn = () => host.querySelector<HTMLButtonElement>('button[aria-label="チェック中のアイテムを削除"]')!;
+  expect(excludeBtn()).not.toBeNull();
+  expect(deleteBtn()).not.toBeNull();
+
+  // project無設定時はチェックしていても除外ボタンは無効、削除ボタンは有効
+  await act(async () => app.ThinktankPanel.ToggleCheck(CHILD, true));
+  expect(excludeBtn().disabled).toBe(true);
+  expect(deleteBtn().disabled).toBe(false);
+
+  // project設定時は除外ボタンが有効になり、クリックでprojectから除外される
+  await act(async () => app.ThinktankPanel.OpenProject(PROJECT));
+  await vi.waitFor(() => expect(rowTexts()).toContain('子P'));
+  expect(excludeBtn().disabled).toBe(false);
+
+  await act(async () => { excludeBtn().click(); });
+  await vi.waitFor(() => expect(projectThink.Content).not.toContain(CHILD));
+  expect(app.ThinktankPanel.CheckedThoughtIDs).toEqual([]);
+});

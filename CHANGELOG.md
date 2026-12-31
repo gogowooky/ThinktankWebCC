@@ -2,6 +2,14 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.80 feat: 縦パネルバーのVault/Projectタイトル表示とThink一覧の除外・削除ボタン統一
+
+- 日付: 2026-12-31
+
+- Thinktank・Seeds の Think一覧リボン双方に「projectから除外 (`ListX`)」と「削除 (`Trash2`)」を揃え、共通の除外処理 `src/utils/excludeFromProject.ts` を切り出し（project無設定時は除外ボタンを無効化）。
+- `src/utils/vaultDisplayName.ts` を追加し、Thinktank 縦パネルバーに project 名（無設定時はローカル Vault Directory 名 / `vault.VaultName`）を表示、Seeds・Harvest 縦パネルバーにも `SeedsPanel.ProjectID` の project 名を表示するよう更新。
+- 縦パネルバー表示のテスト `src/components/Layout/PanelTabBarTitles.test.tsx` と、Thinktank・Seeds 各 Think一覧の除外・削除テストを追加。
+
 ### v2.7.79 feat(pscc): Think一覧のproject作成をドローワーへ移動・Seeds除外ボタンをアイコン化
 
 - 日付: 2026-12-31

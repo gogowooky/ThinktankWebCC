@@ -56,7 +56,7 @@ export function ThinktankTabBar({
       side="left"
       isOpen={isOpen}
       onToggle={onToggle}
-      bottomLabel={projectName ?? vaultName}
+      bottomLabel={projectName || vaultName}
     >
       {MODE_BUTTONS.map(({ mode: m, icon, label, id }) => (
         <button

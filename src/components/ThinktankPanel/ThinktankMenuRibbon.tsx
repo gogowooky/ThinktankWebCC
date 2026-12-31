@@ -4,7 +4,7 @@
  */
 
 import { useCallback } from 'react';
-import { CheckSquare, Square, Trash2, ListCheck, ArrowDownAZ, LayoutList, FolderInput, ListRestart } from 'lucide-react';
+import { CheckSquare, Square, Trash2, ListX, ListCheck, ArrowDownAZ, LayoutList, FolderInput, ListRestart } from 'lucide-react';
 import '../../components/Layout/MenuRibbon.css';
 import './ThinktankMenuRibbon.css';
 
@@ -16,10 +16,12 @@ interface Props {
   showColumnDialog:      boolean;
   showFilterSelectDialog: boolean;
   canCreateBundle:       boolean;
+  hasProject?:           boolean;
   visibleCount?:         number;
   totalCount?:           number;
   onCheckAll:            () => void;
   onClearChecks:         () => void;
+  onExcludeChecked?:     () => void;
   onDeleteChecked:       () => void;
   onToggleCheckedOnly:   () => void;
   onToggleColumnDialog:  () => void;
@@ -33,8 +35,9 @@ export function ThinktankMenuRibbon({
   visibleIds, checkedIds, showCheckedOnly,
   showColumnDialog, showFilterSelectDialog,
   canCreateBundle,
+  hasProject = false,
   visibleCount, totalCount,
-  onCheckAll, onClearChecks, onDeleteChecked,
+  onCheckAll, onClearChecks, onExcludeChecked, onDeleteChecked,
   onToggleCheckedOnly,
   onToggleColumnDialog, onToggleFilterSelectDialog,
   onCreateBundle, onRefresh,
@@ -122,12 +125,25 @@ export function ThinktankMenuRibbon({
         </button>
       </div>
 
+      {/* CheckExclude: projectから除外 */}
+      <div className="tooltip-wrapper" data-tip="チェック中のアイテムをprojectから除外">
+        <button
+          className="menu-ribbon__btn menu-ribbon__btn--icon menu-ribbon__btn--danger"
+          onClick={onExcludeChecked}
+          disabled={!hasChecked || !hasProject}
+          aria-label="チェック中のアイテムをprojectから除外"
+        >
+          <ListX size={14} />
+        </button>
+      </div>
+
       {/* CheckDelete: 削除 */}
       <div className="tooltip-wrapper" data-tip="チェック中のアイテムを削除" data-tip-side="left">
         <button
           className="menu-ribbon__btn menu-ribbon__btn--icon menu-ribbon__btn--danger"
           onClick={onDeleteChecked}
           disabled={!hasChecked}
+          aria-label="チェック中のアイテムを削除"
         >
           <Trash2 size={14} />
         </button>
