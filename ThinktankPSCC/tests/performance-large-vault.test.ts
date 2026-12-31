@@ -78,7 +78,8 @@ describe('Large Vault (6,000 Thinks) performance, caching, and host async/batch 
     // All 60 projects loaded via 1 batched readThinks call instead of 60 separate readThink calls
     expect(readThinksBatchCalls).toBe(1);
     expect(readThinkCalls).toBeLessThanOrEqual(2);
-    expect(ctrl.getSnapshot().thinks).toHaveLength(6000);
+    // 6,000 fixture thinks + auto-created root "Thinktank" project
+    expect(ctrl.getSnapshot().thinks).toHaveLength(6001);
     expect(initMs).toBeLessThan(3000);
 
     // Filter toggle over 6,000 items is fast and preserves stable highlighterOptions reference

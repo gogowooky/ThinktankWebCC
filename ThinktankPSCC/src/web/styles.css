@@ -466,16 +466,12 @@ body[data-focus-column="WorkingSetting"] .pscc-vtab--working .pscc-vtab-toggle,
   transform-origin: left bottom;
   transform: rotate(-90deg);
   white-space: nowrap;
-  font-size: calc(16px * var(--tt-font-scale, 1));
+  font-size: calc(13px * var(--tt-font-scale, 1));
   font-weight: 500;
   letter-spacing: 0.04em;
   color: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.5);
   user-select: none;
   pointer-events: none;
-}
-
-.pscc-vtab--working .pscc-vtab-label {
-  font-size: calc(13px * var(--tt-font-scale, 1));
 }
 
 /* ── PanelArea (PanelArea.css) ─────────────────────────────────────────── */
@@ -631,6 +627,10 @@ body[data-focus-column="WorkingSetting"] .pscc-vtab--working .pscc-vtab-toggle,
 .pscc-splitter:hover,
 .pscc-splitter.dragging {
   background: var(--focusing-border) !important;
+}
+
+.pscc-app-panel--working-setting[data-key-subpanel="Filer"] .pscc-panel-splitter--workingsetting {
+  background: var(--tt-editor-bg, var(--working-content-bg, #f5f5f5));
 }
 
 /* ── MenuRibbon (MenuRibbon.css) ──────────────────────────────────────── */
@@ -1157,13 +1157,31 @@ body[data-focus-column="WorkingSetting"] .pscc-vtab--working .pscc-vtab-toggle,
   color: #333;
 }
 
-/* ThinkListPanel Menu Drawer */
+.pscc-list-drawer .pscc-btn {
+  background: #ffffff;
+  border: 1px solid rgba(26, 26, 46, 0.24);
+  color: #1a1a2e;
+}
+
+.pscc-list-drawer .pscc-btn:hover:not(:disabled) {
+  background: rgba(26, 26, 46, 0.08);
+  border-color: rgba(26, 26, 46, 0.36);
+  color: #1a1a2e;
+}
+
+/* ThinkListPanel Menu Drawer (panel右端の外側に展開し、自パネルに被らない) */
+.pscc-list-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 240;
+}
+
 .pscc-list-drawer {
-  position: absolute;
-  top: 30px;
-  left: 4px;
-  right: 4px;
-  max-height: calc(100% - 38px);
+  position: fixed;
+  top: 48px;
+  left: 280px;
+  width: 280px;
+  max-height: calc(100vh - 56px);
   display: flex;
   flex-direction: column;
   background: var(--thinktank-content-bg);
@@ -1217,6 +1235,41 @@ body[data-focus-column="WorkingSetting"] .pscc-vtab--working .pscc-vtab-toggle,
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.pscc-list-drawer-project-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pscc-list-drawer-project-row > .pscc-select {
+  flex: 1;
+  min-width: 0;
+}
+
+.pscc-list-drawer-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: #1a1a2e;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.pscc-list-drawer-icon-btn:hover:not(:disabled) {
+  background: rgba(57, 73, 171, 0.12);
+}
+
+.pscc-list-drawer-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .pscc-list-drawer-section-title {
@@ -2460,6 +2513,21 @@ body[data-focus-column="WorkingSetting"] .pscc-vtab--working .pscc-vtab-toggle,
   cursor: grabbing;
 }
 
+.pscc-pane-type-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 3px;
+  font-size: calc(9px * var(--tt-font-scale, 1));
+  font-weight: 700;
+  line-height: 1;
+  color: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.85);
+  background: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.14);
+}
+
 .pscc-pane-dirty {
   color: #e07b3a;
   font-size: calc(9px * var(--tt-font-scale, 1));
@@ -3442,7 +3510,7 @@ body[data-focus-column="Working"] .pscc-pane.focused .pscc-pane-title-text,
   overflow-x: hidden;
   display: flex;
   flex-direction: column;
-  padding: 4px 4px 8px;
+  padding: 4px 0 8px 4px;
   gap: 2px;
 }
 
@@ -3450,6 +3518,7 @@ body[data-focus-column="Working"] .pscc-pane.focused .pscc-pane-title-text,
   display: flex;
   align-items: center;
   min-height: 30px;
+  margin-right: 4px;
   border-radius: 4px;
   border-left: 2px solid transparent;
   background: transparent;
@@ -3461,8 +3530,14 @@ body[data-focus-column="Working"] .pscc-pane.focused .pscc-pane-title-text,
 }
 
 .pscc-working-tab.active {
-  background: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.18);
-  border-left-color: var(--focusing-border, #5cbeff);
+  margin-right: 0;
+  border-radius: 4px 0 0 4px;
+  border-left-color: transparent;
+  background: var(--tt-editor-bg, var(--working-content-bg, #f5f5f5));
+}
+
+.pscc-working-tab.active:hover {
+  background: var(--tt-editor-bg, var(--working-content-bg, #f5f5f5));
 }
 
 .pscc-working-tab.cursor:not(.active) {
@@ -3483,8 +3558,27 @@ body[data-focus-column="Working"] .pscc-pane.focused .pscc-pane-title-text,
 }
 
 .pscc-working-tab.active .pscc-working-tab-main {
-  color: rgb(var(--on-ribbon-rgb, 255 255 255));
+  color: var(--tt-editor-fg, #1e1e1e);
   font-weight: 600;
+}
+
+.pscc-working-tab.active .pscc-working-tab-meta {
+  color: color-mix(in srgb, var(--tt-editor-fg, #1e1e1e) 65%, transparent);
+}
+
+.pscc-working-tab.active .pscc-pane-type-badge,
+.pscc-working-tab.active .pscc-working-tab-pane-badge {
+  color: var(--tt-editor-fg, #1e1e1e);
+  background: color-mix(in srgb, var(--tt-editor-fg, #1e1e1e) 12%, transparent);
+}
+
+.pscc-working-tab.active .pscc-working-tab-close {
+  color: color-mix(in srgb, var(--tt-editor-fg, #1e1e1e) 60%, transparent);
+}
+
+.pscc-working-tab.active .pscc-working-tab-close:hover {
+  background: rgba(247, 118, 142, 0.22);
+  color: #b91c1c;
 }
 
 .pscc-working-tab-main:focus-visible {
@@ -3508,9 +3602,33 @@ body[data-focus-column="Working"] .pscc-pane.focused .pscc-pane-title-text,
   flex-shrink: 0;
 }
 
-.pscc-working-tab-title {
+.pscc-working-tab.outside-bundle:not(.active) {
+  background: color-mix(in srgb, white 18%, var(--working-base));
+}
+
+.pscc-working-tab.outside-bundle:not(.active) .pscc-working-tab-main {
+  font-weight: 400;
+  color: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.8);
+}
+
+.pscc-working-tab-text-col {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow: hidden;
+}
+
+.pscc-working-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pscc-working-tab-meta {
+  font-size: calc(10px * var(--tt-font-scale, 1));
+  color: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.55);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3563,6 +3681,51 @@ body[data-focus-column="Working"] .pscc-pane.focused .pscc-pane-title-text,
 .pscc-working-tabs-hint {
   font-size: calc(10px * var(--tt-font-scale, 1));
   color: rgb(var(--on-ribbon-rgb, 255 255 255) / 0.45);
+}
+
+.pscc-working-tabs-add-wrap {
+  position: relative;
+}
+
+.pscc-working-create-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 136px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--thinktank-content-bg, #ffffff);
+  color: #1a1a2e;
+  border: 1px solid rgba(0, 0, 0, 0.22);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  z-index: 260;
+}
+
+.pscc-working-create-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #1a1a2e;
+  font-size: calc(11px * var(--tt-font-scale, 1));
+  text-align: left;
+  cursor: pointer;
+}
+
+.pscc-working-create-menu-item:hover:not(:disabled) {
+  background: rgba(57, 73, 171, 0.12);
+}
+
+.pscc-working-create-menu-item .pscc-pane-type-badge {
+  color: #1a1a2e;
+  background: rgba(0, 0, 0, 0.08);
 }
 
 /* ── DataGrid Pane (`table` Think) ─────────────────────────────────────── */

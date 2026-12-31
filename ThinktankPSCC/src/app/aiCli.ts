@@ -174,9 +174,9 @@ export function buildAiChatPrompt(
   if (!bundle) return cleanUser;
 
   const lines: string[] = [
-    '以下は Thinktank の作業コンテキスト（Bundle / Project）です。必要に応じて参照し、最後の質問に簡潔かつ的確に回答してください。',
+    '以下は Thinktank の作業コンテキスト（Project）です。必要に応じて参照し、最後の質問に簡潔かつ的確に回答してください。',
     '',
-    `## Bundle: ${bundle.projectTitle} (${bundle.projectId})`,
+    `## Project: ${bundle.projectTitle} (${bundle.projectId})`,
   ];
 
   if (bundle.targetTitles && bundle.targetTitles.length > 0) {

@@ -90,7 +90,7 @@ function createStageCHost() {
         keywords: 'root',
         createdAt: '2026-12-23T07:00:00.000Z',
         updatedAt: '2026-12-23T07:00:00.000Z',
-        body: 'Thinktank\n==============================\n# 対象\n',
+        body: 'Thinktank\n==============================\n# 対象\n*\n',
       }),
     },
   });
@@ -104,10 +104,9 @@ describe('Stage C: Seeds Bundle ops, WorkingSetting Area, Harvest AI shells, and
 
     ctrl.executeExpression('set Application.PanelDisplay.Mode Think');
 
-    // Root project ("Thinktank") cannot be loaded into Seeds
-    await ctrl.loadProject('Seeds', '2026-12-23-070000');
-    expect(ctrl.getSnapshot().panelLists.Seeds.projectId).toBe('none');
-    expect(ctrl.getSnapshot().lastNotice?.kind).toBe('info');
+    // Both Thinktank and Seeds default to the root "Thinktank" project
+    expect(ctrl.getSnapshot().panelLists.Thinktank.projectId).toBe('2026-12-23-070000');
+    expect(ctrl.getSnapshot().panelLists.Seeds.projectId).toBe('2026-12-23-070000');
 
     // Drop BundleA onto Seeds loads it as active Bundle
     await ctrl.dropThinkOnProjectPanel('Seeds', '2026-12-23-080000');

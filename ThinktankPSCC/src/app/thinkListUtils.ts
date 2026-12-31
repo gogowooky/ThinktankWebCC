@@ -5,8 +5,10 @@ export type ThinkListPanelId = 'Thinktank' | 'Seeds';
 export type ListColumnField =
   | 'Bundle'
   | 'Name'
+  | 'CreatedAt'
   | 'ID'
   | 'UpdatedAt'
+  | 'UpdatedID'
   | 'ContentType'
   | 'Keywords'
   | 'RelatedIDs';
@@ -39,20 +41,24 @@ export const ALL_FILTER_FIELDS: readonly FilterFieldKey[] = [
 ];
 
 export const COLUMN_LABELS: Readonly<Record<ListColumnField, string>> = {
-  Bundle: 'バンドル',
+  Bundle: 'Project',
   Name: 'タイトル',
-  ID: '作成日(ID)',
+  CreatedAt: '作成日',
+  ID: 'ID',
   UpdatedAt: '更新日',
+  UpdatedID: '更新日ID',
   ContentType: '種別',
   Keywords: 'キーワード',
   RelatedIDs: '関連ID',
 };
 
 export const DEFAULT_LIST_COLUMNS: readonly ListColumnConfig[] = [
-  { field: 'Bundle', label: 'バンドル', visible: false },
+  { field: 'Bundle', label: 'Project', visible: false },
   { field: 'Name', label: 'タイトル', visible: true },
-  { field: 'ID', label: '作成日(ID)', visible: true },
+  { field: 'CreatedAt', label: '作成日', visible: true },
+  { field: 'ID', label: 'ID', visible: false },
   { field: 'UpdatedAt', label: '更新日', visible: true },
+  { field: 'UpdatedID', label: '更新日ID', visible: false },
   { field: 'ContentType', label: '種別', visible: false },
   { field: 'Keywords', label: 'キーワード', visible: false },
   { field: 'RelatedIDs', label: '関連ID', visible: false },
@@ -68,6 +74,25 @@ export function parseContentTypesCsv(csv: string): Set<string> {
     if (trimmed && valid.has(trimmed)) out.add(trimmed);
   }
   return out;
+}
+
+export function matchesKeyBindingSearch(haystack: string, query: string): boolean {
+  const tokens = query
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0 && s !== '-');
+  if (tokens.length === 0) return true;
+  const lower = haystack.toLowerCase();
+  for (const rawToken of tokens) {
+    if (rawToken.startsWith('-')) {
+      const neg = rawToken.slice(1).trim().toLowerCase();
+      if (!neg) continue;
+      if (lower.includes(neg)) return false;
+    } else {
+      if (!lower.includes(rawToken.toLowerCase())) return false;
+    }
+  }
+  return true;
 }
 
 export function serializeContentTypesCsv(types: ReadonlySet<string>): string {
@@ -188,6 +213,116 @@ export function toLocalDateKey(isoOrId: string): string {
     return formatIsoDate(parsed);
   }
   return isoOrId.slice(0, 10);
+}
+
+export function toLocalDateTimeId(isoOrId: string): string {
+  if (!isoOrId) return '';
+  const idMatch = /^(\d{4}-\d{2}-\d{2}-\d{6})/.exec(isoOrId);
+  if (idMatch) return idMatch[1];
+  const parsed = new Date(isoOrId);
+  if (!Number.isNaN(parsed.getTime())) {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())}-${pad(parsed.getHours())}${pad(parsed.getMinutes())}${pad(parsed.getSeconds())}`;
+  }
+  return isoOrId;
+}
+
+export interface ThinkColumnDisplayItem {
+  readonly thinkid: string;
+  readonly title: string;
+  readonly category: string;
+  readonly keywords: string;
+  readonly relatedIds?: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export function formatThinkColumnValue(
+  field: ListColumnField,
+  item: ThinkColumnDisplayItem,
+  isPrimary: boolean,
+  bundleNames?: Readonly<Record<string, string>>,
+): string {
+  switch (field) {
+    case 'Name':
+      return item.title;
+    case 'CreatedAt': {
+      const m = /^(\d{4}-\d{2}-\d{2})/.exec(item.thinkid);
+      const date = m ? m[1] : toLocalDateKey(item.createdAt);
+      return isPrimary ? date : `作:${date}`;
+    }
+    case 'ID':
+      return item.thinkid;
+    case 'UpdatedAt': {
+      const date = toLocalDateKey(item.updatedAt);
+      return isPrimary ? date : `更:${date}`;
+    }
+    case 'UpdatedID':
+      return toLocalDateTimeId(item.updatedAt || item.thinkid);
+    case 'ContentType':
+      return item.category;
+    case 'Keywords':
+      return item.keywords ? `#${item.keywords}` : '';
+    case 'RelatedIDs':
+      return item.relatedIds ? `関連:${item.relatedIds}` : '';
+    case 'Bundle': {
+      const bName = bundleNames?.[item.thinkid];
+      return bName ? `[${bName}]` : '';
+    }
+  }
+}
+
+export function sortThinkItems<T extends ThinkColumnDisplayItem>(
+  items: readonly T[],
+  sortField: SortField,
+  sortOrder: SortDir,
+  bundleNames?: ReadonlyMap<string, string>,
+): T[] {
+  if (sortField === 'None') return [...items];
+  const dir = sortOrder === 'asc' ? 1 : -1;
+  if (sortField === 'UpdatedAt' || sortField === 'UpdatedID') {
+    return [...items].sort((a, b) => {
+      const va = a.updatedAt || a.thinkid;
+      const vb = b.updatedAt || b.thinkid;
+      if (va !== vb) return (va < vb ? -1 : 1) * dir;
+      return compareAscii(b.thinkid, a.thinkid);
+    });
+  }
+  if (sortField === 'ID' || sortField === 'CreatedAt') {
+    return [...items].sort((a, b) => compareAscii(a.thinkid, b.thinkid) * dir);
+  }
+  return [...items].sort((a, b) => {
+    let va: string;
+    let vb: string;
+    switch (sortField) {
+      case 'Bundle':
+        va = bundleNames?.get(a.thinkid) ?? '';
+        vb = bundleNames?.get(b.thinkid) ?? '';
+        break;
+      case 'Name':
+        va = a.title;
+        vb = b.title;
+        break;
+      case 'ContentType':
+        va = a.category;
+        vb = b.category;
+        break;
+      case 'Keywords':
+        va = a.keywords;
+        vb = b.keywords;
+        break;
+      case 'RelatedIDs':
+        va = a.relatedIds ?? '';
+        vb = b.relatedIds ?? '';
+        break;
+      default:
+        va = '';
+        vb = '';
+    }
+    const cmp = JA_COLLATOR.compare(va, vb);
+    if (cmp !== 0) return cmp * dir;
+    return compareAscii(b.thinkid, a.thinkid);
+  });
 }
 
 export function computeDateRange(
@@ -638,14 +773,14 @@ export function filterAndSortThinks<T extends FilterableThink>(
     const field = criteria.sortField;
     const bundleNames = criteria.bundleNames;
 
-    if (field === 'UpdatedAt') {
+    if (field === 'UpdatedAt' || field === 'UpdatedID') {
       list = [...list].sort((a, b) => {
         const va = a.updatedAt || a.thinkid;
         const vb = b.updatedAt || b.thinkid;
         if (va !== vb) return (va < vb ? -1 : 1) * dir;
         return compareAscii(b.thinkid, a.thinkid);
       });
-    } else if (field === 'ID') {
+    } else if (field === 'ID' || field === 'CreatedAt') {
       list = [...list].sort((a, b) => compareAscii(a.thinkid, b.thinkid) * dir);
     } else {
       list = [...list].sort((a, b) => {

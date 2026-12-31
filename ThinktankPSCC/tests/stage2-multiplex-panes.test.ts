@@ -108,15 +108,19 @@ describe('Stage 2 Multi-Pane Multiplexing (3+ panes, split dirs, close guard, ed
     ctrl.dispose();
   });
 
-  it('protects unsaved edits on Pane.Close (no silent discard) and prevents closing the last remaining pane', async () => {
+  it('protects unsaved edits on Pane.Close (no silent discard) and allows closing the last remaining pane to empty state', async () => {
     const host = makeThreeThinkHost();
     const ctrl = new PsccController(host, defaultBindingsText);
     await ctrl.initialize();
 
-    // Cannot close the last remaining pane
+    // Closing the last remaining pane clears its document to empty state
     const closeLast = ctrl.executeExpression('WorkingPanel.Pane.Close');
     expect(closeLast.ok).toBe(true);
-    expect(ctrl.getSnapshot().panes).toHaveLength(1);
+    expect(ctrl.getSnapshot().focusedPane?.doc).toBeNull();
+    expect(ctrl.getSnapshot().workingTabs).toHaveLength(0);
+
+    // Reopen Think A so we can test 2-pane dirty close protection
+    await ctrl.openThinkInEditor('2026-12-23-090000');
 
     // Add a 2nd editor pane and wait for Think B to load
     ctrl.executeExpression('WorkingPanel.Pane.Add kind=editor dir=right');

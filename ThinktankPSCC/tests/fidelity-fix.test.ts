@@ -297,19 +297,19 @@ describe('Fidelity & Responsiveness Fix (2026-12-24)', () => {
     const html = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
     const headerStart = html.indexOf('class="pscc-pane-header');
     const actionsStart = html.indexOf('class="pscc-pane-actions"', headerStart);
-    const editorMetaStart = html.indexOf('class="pscc-editor-meta"', actionsStart);
+    const editorWrapStart = html.indexOf('class="pscc-editor-wrap"', actionsStart);
     expect(headerStart).toBeGreaterThan(-1);
     expect(actionsStart).toBeGreaterThan(headerStart);
-    expect(editorMetaStart).toBeGreaterThan(actionsStart);
+    expect(editorWrapStart).toBeGreaterThan(actionsStart);
 
-    const headerSlice = html.slice(headerStart, editorMetaStart);
+    const headerSlice = html.slice(headerStart, editorWrapStart);
 
-    // Content-type SVG icon in drag handle + canonical tooltip (no ⋮⋮ text)
+    // Content-type badge in drag handle + canonical tooltip (no ⋮⋮ text)
     expect(headerSlice).toContain('class="pscc-pane-drag-handle"');
     expect(headerSlice).toContain('data-tip="ドラッグして移動"');
     expect(headerSlice).not.toContain('⋮⋮');
 
-    // Canonical icon-only action buttons for default memo Think (Texteditor + Markdown only; no mode-html on memo)
+    // Canonical icon-only action buttons for default memo Think (Texteditor + Markdown only; no mode-html, no pane-menu)
     for (const action of [
       'mode-texteditor',
       'mode-markdown',
@@ -317,24 +317,23 @@ describe('Fidelity & Responsiveness Fix (2026-12-24)', () => {
       'history-forward',
       'history-menu',
       'save',
-      'pane-menu',
       'close',
     ]) {
       expect(headerSlice).toContain(`data-pane-action="${action}"`);
     }
     expect(headerSlice).not.toContain('data-pane-action="mode-html"');
+    expect(headerSlice).not.toContain('data-pane-action="pane-menu"');
     expect(headerSlice).toContain('data-tip="テキストエディタ"');
     expect(headerSlice).toContain('data-tip="Markdown"');
     expect(headerSlice).toContain('data-tip="ファイル履歴 (Shift+Alt+Backspace)"');
     expect(headerSlice).toContain('data-tip="保存 (Ctrl+S)"');
-    expect(headerSlice).toContain('data-tip="ペインメニュー (Shift+F10)"');
 
     // No Japanese text labels inside pane header action buttons
-    const actionsSlice = html.slice(actionsStart, editorMetaStart);
+    const actionsSlice = html.slice(actionsStart, editorWrapStart);
     expect(actionsSlice).not.toMatch(/>(編集|参照|HTML|履歴|保存)</);
     // Every button inside pscc-pane-actions renders an inline <svg icon
     const buttonMatches = actionsSlice.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? [];
-    expect(buttonMatches.length).toBeGreaterThanOrEqual(8);
+    expect(buttonMatches.length).toBeGreaterThanOrEqual(7);
     for (const btn of buttonMatches) {
       expect(btn).toContain('<svg ');
       expect(btn).toContain('data-tip="');

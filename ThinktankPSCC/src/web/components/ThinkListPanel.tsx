@@ -3,9 +3,9 @@ import { findHighlighterMatchesInText } from '../../app/editorTextOps.ts';
 import type { PsccController, PsccSnapshot, ThinkListItem } from '../../app/psccController.ts';
 import {
   ALL_CONTENT_TYPES,
+  formatThinkColumnValue,
   parseDateRange,
   THINK_DRAG_MIME,
-  toLocalDateKey,
   type FilterFieldKey,
   type ListColumnConfig,
   type SortDir,
@@ -49,10 +49,8 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
   panel,
   snap,
   controller,
-  onFocusArea,
 }: ThinkListPanelProps) {
   const listState = snap.panelLists[panel];
-  const panelState = snap.panels[panel];
   const [showMenuDrawer, setShowMenuDrawer] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [dragFieldOver, setDragFieldOver] = useState<ThinkDropField | null>(null);
@@ -60,8 +58,35 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
   const [colDropIdx, setColDropIdx] = useState<number | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(0);
+  const [drawerPos, setDrawerPos] = useState<{ left: number; top: number; maxHeight: number; maxWidth: number } | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
   const lastCheckIdxRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!showMenuDrawer) {
+      setDrawerPos(null);
+      return;
+    }
+    const updatePos = () => {
+      const el = rootRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const left = Math.round(rect.right) + 4;
+      const top = Math.round(rect.top);
+      const maxHeight = Math.max(160, window.innerHeight - top - 8);
+      const maxWidth = Math.max(200, window.innerWidth - left - 12);
+      setDrawerPos({ left, top, maxHeight, maxWidth });
+    };
+    updatePos();
+    window.addEventListener('resize', updatePos);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updatePos) : null;
+    if (ro && rootRef.current) ro.observe(rootRef.current);
+    return () => {
+      window.removeEventListener('resize', updatePos);
+      ro?.disconnect();
+    };
+  }, [showMenuDrawer]);
 
   useEffect(() => {
     const el = listRef.current;
@@ -94,7 +119,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
   const hasChecked = snap.checkedIds.length > 0;
   const allTypesSelected = enabledTypes.size === ALL_CONTENT_TYPES.length;
   const visibleColumns = useMemo(
-    () => listState.columns.filter((c) => c.visible),
+    () => listState.columns.filter((c) => c.visible && c.field !== 'Bundle'),
     [listState.columns],
   );
 
@@ -161,25 +186,12 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
     lastCheckIdxRef.current = rowIdx;
   };
 
-  const renderRowMetaColumns = (item: ThinkListItem) => {
-    const subParts: string[] = [];
-    for (const col of visibleColumns) {
-      if (col.field === 'Name') continue;
-      if (col.field === 'ID') subParts.push(item.thinkid);
-      else if (col.field === 'UpdatedAt') subParts.push(`更:${toLocalDateKey(item.updatedAt)}`);
-      else if (col.field === 'ContentType') subParts.push(item.category);
-      else if (col.field === 'Keywords' && item.keywords) subParts.push(`#${item.keywords}`);
-      else if (col.field === 'RelatedIDs' && item.relatedIds) subParts.push(`関連:${item.relatedIds}`);
-      else if (col.field === 'Bundle') {
-        const bName = snap.bundleNames[item.thinkid];
-        if (bName) subParts.push(`[${bName}]`);
-      }
-    }
-    return subParts.join(' · ');
-  };
-
-  const showTitleCol = visibleColumns.some((c) => c.field === 'Name');
-  const loadedProjectTitle = listState.projectDoc?.title ?? null;
+  const primaryCol = visibleColumns[0] ?? null;
+  const secondaryCols = useMemo(() => visibleColumns.slice(1), [visibleColumns]);
+  const allProjects = useMemo(
+    () => snap.thinks.filter((t) => t.category === 'project'),
+    [snap.thinks],
+  );
 
   const totalItems = listState.filteredThinks.length;
   const effectiveViewportHeight = viewportHeight > 0 ? viewportHeight : 720;
@@ -204,22 +216,31 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
   }, [scrollTop, maxScrollTop]);
 
   return (
-    <div className="pscc-thinklist-root" data-thinklist-panel={panel}>
+    <div ref={rootRef} className="pscc-thinklist-root" data-thinklist-panel={panel}>
       {/* ── Menu Ribbon (canonical borderless icon toolbar) ── */}
       <div className="pscc-menu-ribbon" role="toolbar" aria-label={`${panel} Think一覧リボン`}>
         <button
           type="button"
           className={`pscc-ribbon-btn${showMenuDrawer ? ' active' : ''}${listState.activeIconGroup === 'menu' && listState.activeIconIndex === 0 ? ' icon-focused' : ''}`}
-          title={showMenuDrawer ? 'メニューを閉じる' : 'メニューを開く'}
-          aria-label={showMenuDrawer ? 'メニューを閉じる' : 'メニューを開く'}
+          title="各種設定"
+          aria-label="各種設定"
           aria-expanded={showMenuDrawer}
           data-list-menu-drawer-toggle="true"
           onClick={() => setShowMenuDrawer((v) => !v)}
         >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <line x1="3" y1="6" x2="21" y2="6" />
-            <line x1="3" y1="12" x2="21" y2="12" />
-            <line x1="3" y1="18" x2="21" y2="18" />
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 17v4" />
+            <path d="m14.305 7.53.923-.382" />
+            <path d="m15.228 4.852-.923-.383" />
+            <path d="m16.852 3.228-.383-.924" />
+            <path d="m16.852 8.772-.383.923" />
+            <path d="m19.148 3.228.383-.924" />
+            <path d="m19.53 9.696-.382-.924" />
+            <path d="m20.772 4.852.924-.383" />
+            <path d="m20.772 7.148.924.383" />
+            <path d="M22 13v2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7" />
+            <path d="M8 21h8" />
+            <circle cx="18" cy="6" r="3" />
           </svg>
         </button>
         <button
@@ -257,49 +278,34 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
             <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
           </svg>
         </button>
-        {panel === 'Thinktank' ? (
-          <button
-            type="button"
-            className="pscc-ribbon-btn danger"
-            disabled={!hasChecked || !snap.vault || snap.vault.isReadOnly}
-            title="チェック中のアイテムを削除（trash/へ退避）"
-            aria-label="チェック中のアイテムを削除"
-            onClick={() => void controller.deleteCheckedThinks()}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <polyline points="3 6 5 6 21 6" />
-              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-            </svg>
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="pscc-ribbon-btn danger"
-            disabled={!hasChecked || !listState.projectDoc || snap.vault?.isReadOnly}
-            title="チェック中のアイテムをBundle(project)から除外"
-            aria-label="チェック中のアイテムをBundleから除外"
-            onClick={() => void controller.excludeCheckedFromProject('Seeds')}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M11 12H3" />
-              <path d="M16 6H3" />
-              <path d="M16 18H3" />
-              <path d="m19 10-4 4" />
-              <path d="m15 10 4 4" />
-            </svg>
-          </button>
-        )}
         <button
           type="button"
-          className={`pscc-ribbon-btn${panelState.openWidth === 'foredit' ? ' active' : ''}`}
-          title="パネル幅プリセット切替 (Shift+Q)"
-          aria-label="パネル幅プリセット切替"
-          onClick={() => {
-            onFocusArea();
-            controller.executeExpression('FocusedPanel.Area.Toggle position=forEdit');
-          }}
+          className="pscc-ribbon-btn danger"
+          disabled={!hasChecked || !listState.projectDoc || snap.vault?.isReadOnly}
+          title="チェック中のアイテムをProjectから除外"
+          aria-label="チェック中のアイテムをProjectから除外"
+          onClick={() => void controller.excludeCheckedFromProject(panel)}
         >
-          30%
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M11 12H3" />
+            <path d="M16 6H3" />
+            <path d="M16 18H3" />
+            <path d="m19 10-4 4" />
+            <path d="m15 10 4 4" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          className="pscc-ribbon-btn danger"
+          disabled={!hasChecked || !snap.vault || snap.vault.isReadOnly}
+          title="チェック中のアイテムを削除（trash/へ退避）"
+          aria-label="チェック中のアイテムを削除"
+          onClick={() => void controller.deleteCheckedThinks()}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <polyline points="3 6 5 6 21 6" />
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+          </svg>
         </button>
         <span className="pscc-ribbon-spacer" />
         {hasChecked && (
@@ -312,32 +318,10 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
         </span>
       </div>
 
-      {/* ── Active Project Banner ── */}
-      {listState.projectId && listState.projectId !== 'none' && (
-        <div className="pscc-project-banner" data-loaded-project={listState.projectId}>
-          <button
-            type="button"
-            className="pscc-project-banner-name"
-            title="プロジェクトタブで編集"
-            onClick={() => controller.selectPanelMode(panel, 'Project')}
-          >
-            {loadedProjectTitle ?? listState.projectId}
-          </button>
-          <button
-            type="button"
-            className="pscc-filter-mini-btn"
-            title="プロジェクトのロードを解除"
-            onClick={() => void controller.loadProject(panel, null)}
-          >
-            ×
-          </button>
-        </div>
-      )}
-
       {/* ── Click-outside backdrop for Menu Drawer ── */}
       {showMenuDrawer && (
         <div
-          className="pscc-dialog-backdrop"
+          className="pscc-dialog-backdrop pscc-list-drawer-backdrop"
           onClick={() => setShowMenuDrawer(false)}
         />
       )}
@@ -349,76 +333,59 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
           role="dialog"
           aria-label="Think一覧メニュー"
           data-list-menu-drawer="true"
+          data-drawer-anchor="panel-right"
+          style={
+            drawerPos
+              ? {
+                  left: drawerPos.left,
+                  top: drawerPos.top,
+                  maxHeight: drawerPos.maxHeight,
+                  maxWidth: drawerPos.maxWidth,
+                }
+              : undefined
+          }
         >
           <div className="pscc-inline-dialog-header">
-            <span>メニュー</span>
+            <span>{`${panel}>Think一覧 各種設定`}</span>
             <button
               type="button"
-              className="pscc-filter-mini-btn"
-              aria-label="メニューを閉じる"
+              className="pscc-btn mini"
+              aria-label="各種設定を閉じる"
               onClick={() => setShowMenuDrawer(false)}
             >
-              ×
+              閉じる
             </button>
           </div>
           <div className="pscc-list-drawer-body">
-            <div className="pscc-list-drawer-actions">
-              {panel === 'Thinktank' && (
-                <>
-                  <button
-                    type="button"
-                    className="pscc-list-drawer-action-btn"
-                    disabled={!snap.vault || snap.vault.isReadOnly}
-                    title="新規Thinkを作成"
-                    aria-label="新規作成"
-                    onClick={() => {
-                      void controller.createNewThinkForList(panel);
-                      setShowMenuDrawer(false);
-                    }}
-                  >
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                      <line x1="12" y1="5" x2="12" y2="19" />
-                      <line x1="5" y1="12" x2="19" y2="12" />
-                    </svg>
-                    <span>新規作成</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="pscc-list-drawer-action-btn"
-                    disabled={!hasChecked || !snap.vault || snap.vault.isReadOnly}
-                    title="チェックアイテムからprojectを作成"
-                    aria-label="チェックアイテムからprojectを作成"
-                    onClick={() => {
-                      void controller.createProject('Thinktank', { fromChecked: true });
-                      setShowMenuDrawer(false);
-                    }}
-                  >
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
-                      <line x1="12" y1="10" x2="12" y2="16" />
-                      <line x1="9" y1="13" x2="15" y2="13" />
-                    </svg>
-                    <span>チェックアイテムからprojectを作成</span>
-                  </button>
-                </>
-              )}
-              <button
-                type="button"
-                className="pscc-list-drawer-action-btn"
-                title="表示更新"
-                aria-label="表示更新"
-                onClick={() => {
-                  void controller.refreshThinkList();
-                  void controller.refreshHtmlFileList();
-                  setShowMenuDrawer(false);
-                }}
-              >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <polyline points="23 4 23 10 17 10" />
-                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-                </svg>
-                <span>表示更新</span>
-              </button>
+            <div className="pscc-list-drawer-section" data-drawer-section="project">
+              <div className="pscc-list-drawer-section-title">Project</div>
+              <div className="pscc-list-drawer-project-row">
+                <select
+                  className="pscc-select"
+                  aria-label={`${panel} プロジェクト選択`}
+                  value={listState.projectId === 'none' ? '' : listState.projectId}
+                  onChange={(e) => void controller.loadProject(panel, e.target.value || null)}
+                >
+                  {allProjects.map((p) => (
+                    <option key={p.thinkid} value={p.thinkid}>
+                      {p.title}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="pscc-list-drawer-icon-btn"
+                  title="Thinktank projectにリセット"
+                  aria-label="リセット"
+                  onClick={() => void controller.loadProject(panel, null)}
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M3 19V5" />
+                    <path d="m13 6-6 6 6 6" />
+                    <path d="M7 12h14" />
+                  </svg>
+                </button>
+              </div>
             </div>
 
             <div className="pscc-list-drawer-section" data-drawer-section="filter-select">
@@ -455,7 +422,10 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
                   </tr>
                 </thead>
                 <tbody>
-                  {listState.columns.map((col, idx) => (
+                  {listState.columns
+                    .map((col, idx) => ({ col, idx }))
+                    .filter(({ col }) => col.field !== 'Bundle')
+                    .map(({ col, idx }) => (
                     <tr
                       key={col.field}
                       draggable
@@ -698,7 +668,14 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
                   aria-label={meta.label}
                   data-tip={meta.label}
                   data-tip-side={tipSide}
-                  onClick={() => controller.toggleListContentType(panel, type)}
+                  title={`${meta.label}（Shift+クリック: 他を反転）`}
+                  onClick={(e) => {
+                    if (e.shiftKey) {
+                      controller.invertOtherListContentTypes(panel, type);
+                    } else {
+                      controller.toggleListContentType(panel, type);
+                    }
+                  }}
                 >
                   {meta.short}
                 </button>
@@ -744,11 +721,17 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
             snap.panelLists.Seeds.projectId === item.thinkid ||
             snap.panelLists.Thinktank.projectId === item.thinkid;
           const meta = TYPE_META[item.category] ?? { short: '?', label: item.category };
-          const metaLine = renderRowMetaColumns(item);
+          const primaryText = primaryCol
+            ? formatThinkColumnValue(primaryCol.field, item, true, snap.bundleNames)
+            : '';
+          const secondaryText = secondaryCols
+            .map((col) => formatThinkColumnValue(col.field, item, false, snap.bundleNames))
+            .filter(Boolean)
+            .join(' · ');
           const hasHlMatch =
             snap.highlighterText.trim().length > 0 &&
             findHighlighterMatchesInText(
-              `${item.title} ${metaLine}`,
+              `${primaryText} ${secondaryText}`,
               snap.highlighterText,
               snap.highlighterOptions,
             ).length > 0;
@@ -826,25 +809,25 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
               </span>
 
               {isSeedsRefOnly && (
-                <span className="pscc-ref-tag" title="他Bundle所有のため #参照 として含まれます">
+                <span className="pscc-ref-tag" title="他Project所有のため #参照 として含まれます">
                   参
                 </span>
               )}
 
               <div className="pscc-list-item-main">
-                {showTitleCol && (
+                {primaryCol && (
                   <div className="pscc-list-title">
                     <HighlightedText
-                      text={item.title}
+                      text={primaryText}
                       highlighterText={snap.highlighterText}
                       highlighterOptions={snap.highlighterOptions}
                     />
                   </div>
                 )}
-                {metaLine && (
+                {secondaryText && (
                   <div className="pscc-list-meta">
                     <HighlightedText
-                      text={metaLine}
+                      text={secondaryText}
                       highlighterText={snap.highlighterText}
                       highlighterOptions={snap.highlighterOptions}
                     />

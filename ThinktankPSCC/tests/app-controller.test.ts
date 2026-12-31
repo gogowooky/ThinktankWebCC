@@ -16,7 +16,9 @@ describe('PsccController (Stage 1 minimal app, Action/Status routing, KeyBinding
 
     const snap1 = ctrl.getSnapshot();
     expect(snap1.vault?.root).toBe('/memory-vault');
-    expect(snap1.thinks).toHaveLength(2);
+    // Default 2 sample thinks + auto-created root "Thinktank" project
+    expect(snap1.thinks).toHaveLength(3);
+    expect(snap1.panelLists.Thinktank.projectDoc?.title).toBe('Thinktank');
     expect(snap1.editorDoc).not.toBeNull();
     expect(snap1.bindingsCount).toBe(154);
     expect(snap1.bindingErrors).toEqual([]);
@@ -24,7 +26,7 @@ describe('PsccController (Stage 1 minimal app, Action/Status routing, KeyBinding
     // Create a new Think via Action expression
     const created = await ctrl.createNewThink('新規テストノート');
     expect(created).not.toBeNull();
-    expect(ctrl.getSnapshot().thinks).toHaveLength(3);
+    expect(ctrl.getSnapshot().thinks).toHaveLength(4);
     expect(host.trash.size).toBe(0); // create does not create backup
 
     // Edit and save existing Think -> overwrites .md and creates backup in trash

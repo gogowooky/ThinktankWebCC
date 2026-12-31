@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import type { PsccController, PsccSnapshot } from '../../app/psccController.ts';
 import { THINK_DRAG_MIME, type ThinkListPanelId } from '../../app/thinkListUtils.ts';
 import { MonacoEditorView } from './MonacoEditorView.tsx';
+import { IconSave } from './PanelChrome.tsx';
 
 export interface AbstractProjectViewProps {
   readonly panel: ThinkListPanelId;
@@ -54,33 +55,30 @@ export function AbstractProjectView({
       onDrop={handleDrop}
     >
       <div className="pscc-menu-ribbon" role="toolbar" aria-label={`${panel} プロジェクトリボン`}>
-        {panel === 'Thinktank' && (
-          <button
-            type="button"
-            className="pscc-ribbon-btn"
-            title="ルートproject（Thinktank）を開く／無ければ作成"
-            onClick={() => void controller.openRootProject('Thinktank')}
-          >
-            root
-          </button>
-        )}
         <button
           type="button"
           className="pscc-ribbon-btn"
           disabled={!snap.vault || snap.vault.isReadOnly}
-          title="新規projectを作成してロード"
+          title="新規Projectを作成してロード"
+          aria-label="新規Projectを作成"
           onClick={() => void controller.createProject(panel)}
         >
-          ＋新規
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
         </button>
         <button
           type="button"
           className="pscc-ribbon-btn"
-          disabled={!projectDoc && (!listState.projectId || listState.projectId === 'none')}
-          title="ロード中のprojectを解除"
+          title="Thinktank projectに戻す"
+          aria-label="Thinktank projectに戻す"
           onClick={() => void controller.loadProject(panel, null)}
         >
-          クリア
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
         </button>
 
         <select
@@ -89,7 +87,6 @@ export function AbstractProjectView({
           value={listState.projectId === 'none' ? '' : listState.projectId}
           onChange={(e) => void controller.loadProject(panel, e.target.value || null)}
         >
-          <option value="">(project未選択)</option>
           {allProjects.map((p) => (
             <option key={p.thinkid} value={p.thinkid}>
               {p.title}
@@ -104,10 +101,11 @@ export function AbstractProjectView({
               type="button"
               className={`pscc-ribbon-btn${projectDoc.dirty ? ' active' : ''}`}
               disabled={snap.isRemoteCopy}
-              title="プロジェクトを保存 (Ctrl+S)"
+              title={projectDoc.dirty ? 'プロジェクトを保存 (未保存の変更あり / Ctrl+S)' : 'プロジェクトを保存 (Ctrl+S)'}
+              aria-label="プロジェクトを保存"
               onClick={() => void controller.saveProjectDoc(panel)}
             >
-              保存{projectDoc.dirty ? '*' : ''}
+              <IconSave size={14} />
             </button>
           </>
         )}

@@ -1830,16 +1830,6 @@ export class PsccController {
     });
 
     this.handlers.bind('WorkingPanel.Pane.Close', () => {
-      if (this.panes.size <= 1) {
-        this.setNotice({
-          kind: 'info',
-          message: '最後の1枚のペインは閉じられません。',
-          expression: 'WorkingPanel.Pane.Close',
-          actionId: 'WorkingPanel.Pane.Close',
-        });
-        return { closed: null, reason: 'last-pane' };
-      }
-
       const target = this.getFocusedPaneInternal();
       if (!target) return { closed: null };
 
@@ -2894,11 +2884,32 @@ export class PsccController {
   }
 
   private performClosePane(paneId: string): { closed: string | null } {
-    if (!this.panes.has(paneId) || this.panes.size <= 1) return { closed: null };
+    const closingPane = this.panes.get(paneId);
+    if (!closingPane) return { closed: null };
+
+    this.cancelPaneAutoSave(paneId);
+
+    if (this.panes.size <= 1) {
+      closingPane.doc = null;
+      closingPane.htmlPath = null;
+      closingPane.htmlRaw = '';
+      closingPane.fileHistory = [];
+      closingPane.fileHistoryPos = 0;
+      closingPane.kind = 'editor';
+      closingPane.displayMode = 'Texteditor';
+      this.workingTabIds = [];
+      this.workingTabCursorId = '';
+      if (this.pendingClosePaneId === paneId) this.pendingClosePaneId = null;
+      if (this.paneMenuOpenForId === paneId) this.paneMenuOpenForId = null;
+      if (this.historyMenuOpenForId === paneId) this.historyMenuOpenForId = null;
+      this.syncAllPaneStatuses({ persistToStore: true });
+      this.emit();
+      return { closed: paneId };
+    }
+
     const order = this.getOrderedPaneIds();
     const closingIdx = order.indexOf(paneId);
 
-    this.cancelPaneAutoSave(paneId);
     this.panes.delete(paneId);
     const nextLayout = removePaneFromLayout(this.layout, paneId);
     const remainingOrder = this.getOrderedPaneIds();
@@ -2941,10 +2952,6 @@ export class PsccController {
         return;
       }
       // Closing a Working pane while focused in another panel (tests FocusMemory fallback cleanly!)
-      if (this.panes.size <= 1) {
-        this.setNotice({ kind: 'info', message: '最後の1枚のペインは閉じられません。' });
-        return;
-      }
       if (pane.kind === 'editor' && pane.doc?.dirty) {
         this.pendingClosePaneId = pane.id;
         this.setNotice({
@@ -3650,6 +3657,17 @@ export class PsccController {
     });
   }
 
+  /** Ctrl+Shift+Click chevron on a specific collapsible panel: step-open THAT panel via FocusedPanel.Area.StepOpen. */
+  stepOpenPanelArea(panel: CollapsiblePanelId): void {
+    if (!this.isPanelVisibleInCurrentMode(panel)) return;
+    this.runBatched(() => {
+      const keys = PANEL_STATUS_KEYS[panel];
+      const target = panelModeToFocusTarget(panel, this.store.getString(keys.modeName));
+      this.setFocus({ panel, subPanel: target.subPanel, uiComponent: target.uiComponent }, { syncDomFocus: false });
+      this.executeExpression('FocusedPanel.Area.StepOpen');
+    });
+  }
+
   /** Shift+Click chevron on a specific collapsible panel: step-open or step-close THAT panel cleanly. */
   stepTogglePanelArea(panel: CollapsiblePanelId): void {
     if (!this.isPanelVisibleInCurrentMode(panel)) return;
@@ -3861,6 +3879,13 @@ export class PsccController {
         await this.openThinkInPane(first.id, this.thinks[0].thinkid);
       }
       this.syncAllPaneStatuses({ persistToStore: true });
+    }
+
+    if (!this.projectDocs.Thinktank) {
+      await this.ensureDefaultProject('Thinktank');
+    }
+    if (!this.projectDocs.Seeds) {
+      await this.ensureDefaultProject('Seeds');
     }
 
     this.setNotice({
@@ -4254,6 +4279,18 @@ export class PsccController {
     await this.runPanelBodySearch('Thinktank', query);
   }
 
+  private isRootProjectId(projectId: string): boolean {
+    if (!projectId || projectId === 'none') return false;
+    if (this.projectDocs.Thinktank?.thinkid === projectId) {
+      return this.projectDocs.Thinktank.title.trim() === ROOT_PROJECT_TITLE;
+    }
+    if (this.projectDocs.Seeds?.thinkid === projectId) {
+      return this.projectDocs.Seeds.title.trim() === ROOT_PROJECT_TITLE;
+    }
+    const meta = this.thinks.find((t) => t.thinkid === projectId);
+    return Boolean(meta?.category === 'project' && meta.title.trim() === ROOT_PROJECT_TITLE);
+  }
+
   private buildBundleNameMap(): Map<string, string> {
     const key = `${this.thinksVersion}:${this.projectCacheVersion}`;
     if (key === this.cachedBundleKey) {
@@ -4262,7 +4299,7 @@ export class PsccController {
     const map = new Map<string, string>();
     const titleById = new Map(this.thinks.map((t) => [t.thinkid, t.title]));
     for (const [projId, parsed] of this.projectCache.entries()) {
-      if (parsed.targetsAll) continue;
+      if (parsed.targetsAll || this.isRootProjectId(projId)) continue;
       const projTitle = titleById.get(projId) ?? projId;
       for (const memberId of parsed.targetIds) {
         if (!map.has(memberId)) map.set(memberId, projTitle);
@@ -4282,12 +4319,15 @@ export class PsccController {
     if (!projectId || projectId === 'none') {
       return panel === 'Seeds' ? [] : this.thinks;
     }
+    if (this.isRootProjectId(projectId)) {
+      return this.thinks.filter((item) => item.thinkid !== projectId);
+    }
     const parsed = this.projectCache.get(projectId);
     if (!parsed) {
       return panel === 'Seeds' ? [] : this.thinks;
     }
     if (parsed.targetsAll) {
-      return this.thinks;
+      return this.thinks.filter((item) => item.thinkid !== projectId);
     }
     const memberSet = new Set<string>([...parsed.targetIds, ...parsed.referenceIds]);
     return this.thinks.filter((item) => memberSet.has(item.thinkid));
@@ -4368,7 +4408,7 @@ export class PsccController {
     const byId = new Map(this.thinks.map((t) => [t.thinkid, t]));
     const childrenOf = (projId: string): ThinkListItem[] => {
       const parsed = this.projectCache.get(projId);
-      if (!parsed || parsed.targetsAll) return [];
+      if (!parsed || parsed.targetsAll || this.isRootProjectId(projId)) return [];
       const out: ThinkListItem[] = [];
       for (const childId of parsed.targetIds) {
         if (childId === projId) continue;
@@ -4515,6 +4555,20 @@ export class PsccController {
     this.executeExpression(`set ${statusId} ${JSON.stringify(serializeContentTypesCsv(cur))}`);
   }
 
+  invertOtherListContentTypes(panel: ThinkListPanelId, keepCategory: string): void {
+    const statusId = `${listStatusPrefix(panel)}.Filter.ContentTypes`;
+    const cur = parseContentTypesCsv(this.store.getString(statusId));
+    const next = new Set<string>();
+    for (const type of ALL_CONTENT_TYPES) {
+      if (type === keepCategory) {
+        if (cur.has(type)) next.add(type);
+      } else if (!cur.has(type)) {
+        next.add(type);
+      }
+    }
+    this.executeExpression(`set ${statusId} ${JSON.stringify(serializeContentTypesCsv(next))}`);
+  }
+
   setAllListContentTypes(panel: ThinkListPanelId, selectAll: boolean): void {
     const statusId = `${listStatusPrefix(panel)}.Filter.ContentTypes`;
     const next = selectAll ? ALL_CONTENT_TYPES.join(',') : '';
@@ -4549,7 +4603,7 @@ export class PsccController {
   /** Find which non-root project owns `thinkid` in its `# 対象` section (single ownership rule). */
   findOwnerProjectId(thinkid: string): string | undefined {
     for (const [projId, parsed] of this.projectCache.entries()) {
-      if (parsed.targetsAll) continue;
+      if (parsed.targetsAll || this.isRootProjectId(projId)) continue;
       if (parsed.targetIds.includes(thinkid)) {
         return projId;
       }
@@ -4563,7 +4617,12 @@ export class PsccController {
       this.emit();
       return;
     }
-    const loaded = await this.readParsedThink(projectId);
+    const otherPanel: ThinkListPanelId = panel === 'Thinktank' ? 'Seeds' : 'Thinktank';
+    const cachedOther = this.projectDocs[otherPanel];
+    const loaded =
+      cachedOther && cachedOther.thinkid === projectId && !cachedOther.dirty
+        ? { ...cachedOther }
+        : await this.readParsedThink(projectId);
     if (loaded && loaded.category === 'project') {
       this.projectCache.set(projectId, parseProjectBody(loaded.body));
       this.projectMtimeCache.set(projectId, loaded.mtimeMs);
@@ -4580,25 +4639,29 @@ export class PsccController {
   }
 
   async loadProject(panel: ThinkListPanelId, projectId: string | null): Promise<OpenThinkDoc | null> {
-    if (panel === 'Seeds' && projectId && projectId !== 'none') {
-      const targetMeta = this.thinks.find((t) => t.thinkid === projectId);
-      if (targetMeta?.category === 'project' && targetMeta.title.trim() === ROOT_PROJECT_TITLE) {
-        this.setNotice({
-          kind: 'info',
-          message: `ルートプロジェクト「${ROOT_PROJECT_TITLE}」はThinktankパネル専用のため、Seedsには設定しません。`,
-        });
-        return this.projectDocs.Seeds;
-      }
+    if (!projectId || projectId === 'none') {
+      return this.ensureDefaultProject(panel);
     }
     const cur = this.projectDocs[panel];
     if (cur?.dirty) {
       await this.saveProjectDoc(panel);
     }
-    const nextId = projectId && projectId !== 'none' ? projectId : 'none';
     const statusId = `${listStatusPrefix(panel)}.Project.ID`;
-    this.executeExpression(`set ${statusId} ${JSON.stringify(nextId)}`);
-    await this.syncLoadedProjectDoc(panel, nextId);
+    this.executeExpression(`set ${statusId} ${JSON.stringify(projectId)}`);
+    await this.syncLoadedProjectDoc(panel, projectId);
     return this.projectDocs[panel];
+  }
+
+  private async ensureDefaultProject(panel: ThinkListPanelId): Promise<OpenThinkDoc | null> {
+    if (!this.vault) return null;
+    const existing = this.thinks
+      .filter((t) => t.category === 'project' && t.title.trim() === ROOT_PROJECT_TITLE)
+      .sort((a, b) => a.thinkid.localeCompare(b.thinkid))[0];
+    if (existing) {
+      return this.loadProject(panel, existing.thinkid);
+    }
+    if (this.vault.isReadOnly) return null;
+    return this.createProject(panel, { title: ROOT_PROJECT_TITLE, targetsAll: true });
   }
 
   async openRootProject(panel: ThinkListPanelId = 'Thinktank'): Promise<OpenThinkDoc | null> {
@@ -4648,24 +4711,38 @@ export class PsccController {
       body,
     });
     const saved = await this.host.writeThink(thinkid, md, false);
-    this.upsertThinkInList(
-      {
-        thinkid,
-        title,
-        category: 'project',
-        keywords: '',
-        relatedIds: '',
-        createdAt: nowIso,
-        updatedAt: nowIso,
-        body,
-        mtimeMs: saved.mtimeMs,
-        dirty: false,
-      },
-      new TextEncoder().encode(md).byteLength,
-    );
-    const doc = await this.loadProject(panel, thinkid);
+    const createdDoc: OpenThinkDoc = {
+      thinkid,
+      title,
+      category: 'project',
+      keywords: '',
+      relatedIds: '',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      body,
+      mtimeMs: saved.mtimeMs,
+      dirty: false,
+    };
+    this.upsertThinkInList(createdDoc, new TextEncoder().encode(md).byteLength);
+    const cur = this.projectDocs[panel];
+    if (cur?.dirty) {
+      await this.saveProjectDoc(panel);
+    }
+    const statusId = `${listStatusPrefix(panel)}.Project.ID`;
+    this.executeExpression(`set ${statusId} ${JSON.stringify(thinkid)}`);
+    this.projectCache.set(thinkid, parseProjectBody(body));
+    this.projectMtimeCache.set(thinkid, saved.mtimeMs);
+    this.projectCacheVersion += 1;
+    this.projectDocs[panel] = createdDoc;
+    this.projectEditorState[panel] = {
+      caretPos: 0,
+      selectionEnd: 0,
+      foldedLines: new Set(),
+      undoState: createEmptyUndoState(),
+    };
     this.setNotice({ kind: 'ok', message: `プロジェクトを作成しました: ${title} (${thinkid})` });
-    return doc;
+    this.emit();
+    return createdDoc;
   }
 
   editProjectDoc(panel: ThinkListPanelId, patch: { title?: string; body?: string }): void {
@@ -4776,7 +4853,7 @@ export class PsccController {
       if (res.addedReferences.length > 0) parts.push(`#参照 +${res.addedReferences.length}件`);
       this.setNotice({
         kind: 'ok',
-        message: `Bundle「${doc.title}」へ追加しました (${parts.join(' / ')})`,
+        message: `Project「${doc.title}」へ追加しました (${parts.join(' / ')})`,
       });
     }
     return { ok: saved, addedTargets: res.addedTargets, addedReferences: res.addedReferences };
@@ -4796,7 +4873,7 @@ export class PsccController {
     this.editProjectDoc(panel, { body: nextBody });
     const ok = await this.saveProjectDoc(panel);
     if (ok) {
-      this.setNotice({ kind: 'ok', message: `${removeSet.size}件をBundleから除外しました。` });
+      this.setNotice({ kind: 'ok', message: `${removeSet.size}件をProjectから除外しました。` });
     }
     return ok;
   }
@@ -5010,7 +5087,7 @@ export class PsccController {
   closePanesNotInSeedsBundle(): number {
     const seedsId = this.store.getString('SeedsPanel.Project.ID');
     if (!seedsId || seedsId === 'none') {
-      this.setNotice({ kind: 'info', message: 'SeedsにBundleが選択されていません。' });
+      this.setNotice({ kind: 'info', message: 'SeedsにProjectが選択されていません。' });
       return 0;
     }
     const allowed = new Set(this.getPanelPopulation('Seeds').map((t) => t.thinkid));
@@ -5030,7 +5107,7 @@ export class PsccController {
     }
     this.setNotice({
       kind: 'ok',
-      message: `Bundle外のペインを ${closed} 枚閉じました。`,
+      message: `Project外のペインを ${closed} 枚閉じました。`,
     });
     return closed;
   }
@@ -6567,7 +6644,10 @@ export class PsccController {
     if (!projectDoc) return null;
     const parsed = parseProjectBody(projectDoc.body);
     const titleById = new Map(this.thinks.map((t) => [t.thinkid, t.title]));
-    const targetTitles = parsed.targetIds.map((id) => titleById.get(id) ?? id);
+    const targetTitles =
+      parsed.targetsAll || this.isRootProjectId(projectDoc.thinkid)
+        ? this.thinks.filter((t) => t.thinkid !== projectDoc.thinkid).map((t) => t.title)
+        : parsed.targetIds.map((id) => titleById.get(id) ?? id);
     const referenceTitles = parsed.referenceIds.map((id) => titleById.get(id) ?? id);
     return {
       projectTitle: projectDoc.title,

@@ -20,7 +20,7 @@ import {
   type CollapsiblePanelId,
 } from '../app/panelLayout.ts';
 import type { PsccController, PsccPaneInfo, PsccSnapshot } from '../app/psccController.ts';
-import { PANE_DRAG_MIME, THINK_DRAG_MIME } from '../app/thinkListUtils.ts';
+import { matchesKeyBindingSearch, PANE_DRAG_MIME, THINK_DRAG_MIME } from '../app/thinkListUtils.ts';
 import { MarkdownViewer } from './components/MarkdownViewer.tsx';
 import { MonacoEditorView } from './components/MonacoEditorView.tsx';
 import {
@@ -28,7 +28,6 @@ import {
   IconChevronLeft,
   IconChevronRight,
   IconCloseX,
-  IconEllipsis,
   IconGlobe,
   IconHistory,
   IconMessagesSquare,
@@ -130,7 +129,6 @@ const PaneCard = React.memo(function PaneCard({
     return () => window.removeEventListener('blur', onWindowBlur);
   }, [pane.displayMode, isLinksHtmlView, pane.id, controller]);
 
-  const showMenu = snap.paneMenuOpenForId === pane.id;
   const showHistory = snap.historyMenuOpenForId === pane.id;
 
   const seedsProjectId = snap.panelLists.Seeds.projectId;
@@ -152,7 +150,6 @@ const PaneCard = React.memo(function PaneCard({
       : pane.title;
 
   const contentType = pane.doc?.category ?? (pane.kind === 'html' ? 'html' : 'memo');
-  const closeTip = snap.panes.length <= 1 ? '最後の1枚は閉じられません' : '閉じる';
 
   const tableDisplayMode = String(snap.statusSnapshot['Table.CellContent.Display'] ?? 'Line');
   const tableAlign = String(snap.statusSnapshot['Table.CellContent.Position'] ?? 'Left').toLowerCase() as
@@ -314,25 +311,9 @@ const PaneCard = React.memo(function PaneCard({
 
           <button
             type="button"
-            className={`pscc-pane-btn${showMenu ? ' active' : ''}`}
-            data-pane-action="pane-menu"
-            data-tip="ペインメニュー (Shift+F10)"
-            data-tip-side="bottom-end"
-            aria-label="ペインメニュー"
-            onClick={() => {
-              controller.focusPaneById(pane.id, { syncDomFocus: false });
-              controller.executeExpression('WorkingPanel.FocusedPane.ShowMenu');
-            }}
-          >
-            <IconEllipsis size={13} />
-          </button>
-
-          <button
-            type="button"
             className="pscc-pane-btn close"
             data-pane-action="close"
-            disabled={snap.panes.length <= 1}
-            data-tip={closeTip}
+            data-tip="閉じる"
             data-tip-side="bottom-end"
             aria-label="閉じる"
             onClick={() => controller.closePaneById(pane.id)}
@@ -341,7 +322,7 @@ const PaneCard = React.memo(function PaneCard({
           </button>
         </div>
 
-        {(showMenu || showHistory) && (
+        {showHistory && (
           <div
             className="pscc-popover-backdrop"
             onMouseDown={(e) => {
@@ -349,80 +330,6 @@ const PaneCard = React.memo(function PaneCard({
               controller.closeOpenMenus();
             }}
           />
-        )}
-
-        {showMenu && (
-          <div className="pscc-popover" onMouseDown={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              className="pscc-menu-item"
-              onClick={() => {
-                controller.closeOpenMenus();
-                controller.executeExpression('WorkingPanel.Pane.Add kind=editor dir=right');
-              }}
-            >
-              右に編集ペインを追加
-            </button>
-            <button
-              type="button"
-              className="pscc-menu-item"
-              onClick={() => {
-                controller.closeOpenMenus();
-                controller.executeExpression('WorkingPanel.Pane.Add kind=editor dir=down');
-              }}
-            >
-              下に編集ペインを縦分割
-            </button>
-            <button
-              type="button"
-              className="pscc-menu-item"
-              onClick={() => {
-                controller.closeOpenMenus();
-                controller.executeExpression('WorkingPanel.Pane.Add kind=reference dir=right');
-              }}
-            >
-              右に参照ペインを追加
-            </button>
-            <button
-              type="button"
-              className="pscc-menu-item"
-              onClick={() => {
-                controller.closeOpenMenus();
-                controller.executeExpression('WorkingPanel.Pane.Add kind=html dir=right');
-              }}
-            >
-              右にHTMLペインを追加
-            </button>
-            <button
-              type="button"
-              className="pscc-menu-item"
-              onClick={() => {
-                controller.closeOpenMenus();
-                controller.executeExpression('WorkingPanel.Pane.Add kind=html dir=down');
-              }}
-            >
-              下にHTMLペインを縦分割
-            </button>
-            <hr className="pscc-menu-sep" />
-            <button
-              type="button"
-              className="pscc-menu-item"
-              onClick={() => controller.executeExpression('WorkingPanel.Pane.CopyTag')}
-            >
-              参照タグをコピー
-            </button>
-            <button
-              type="button"
-              className="pscc-menu-item danger"
-              disabled={snap.panes.length <= 1}
-              onClick={() => {
-                controller.closeOpenMenus();
-                controller.executeExpression('WorkingPanel.Pane.Close');
-              }}
-            >
-              このペインを閉じる
-            </button>
-          </div>
         )}
 
         {showHistory && (
@@ -452,37 +359,20 @@ const PaneCard = React.memo(function PaneCard({
       {/* ── Texteditor Mode (Monaco Editor) ── */}
       {pane.displayMode === 'Texteditor' && (
         pane.doc ? (
-          <>
-            <div className="pscc-editor-meta">
-              <input
-                className="pscc-input title"
-                value={pane.doc.title}
-                disabled={isEditorReadOnly}
-                placeholder="タイトル"
-                onChange={(e) => controller.editPaneThink(pane.id, { title: e.target.value })}
-              />
-              <input
-                className="pscc-input keywords"
-                value={pane.doc.keywords}
-                disabled={isEditorReadOnly}
-                placeholder="キーワード (CSV)"
-                onChange={(e) => controller.editPaneThink(pane.id, { keywords: e.target.value })}
-              />
-            </div>
-            <div
-              className="pscc-editor-wrap"
-              data-editor-host="monaco-slot"
-              data-pane-id={pane.id}
-              style={{ fontSize }}
-            >
-              <MonacoEditorView
-                bridgeId={pane.id}
-                docKey={pane.doc.thinkid}
-                controller={controller}
-                value={pane.doc.body}
-                language={pane.doc.category === 'html' ? 'html' : 'markdown'}
-                readOnly={isEditorReadOnly}
-                fontSize={fontSize}
+          <div
+            className="pscc-editor-wrap"
+            data-editor-host="monaco-slot"
+            data-pane-id={pane.id}
+            style={{ fontSize }}
+          >
+            <MonacoEditorView
+              bridgeId={pane.id}
+              docKey={pane.doc.thinkid}
+              controller={controller}
+              value={pane.doc.body}
+              language={pane.doc.category === 'html' ? 'html' : 'markdown'}
+              readOnly={isEditorReadOnly}
+              fontSize={fontSize}
                 lineNumbersVisible={snap.lineNumbersVisible}
                 wordWrapVisible={snap.wordWrapVisible}
                 minimapVisible={snap.minimapVisible}
@@ -507,9 +397,8 @@ const PaneCard = React.memo(function PaneCard({
                 onExternalDrop={(targets, mods, insertOffset) => {
                   controller.handleExternalDropInPane(pane.id, targets, mods, { insertOffset });
                 }}
-              />
-            </div>
-          </>
+            />
+          </div>
         ) : (
           <div className="pscc-empty pscc-empty-pane" tabIndex={-1} data-focus-primary="true">
             <p>
@@ -1230,14 +1119,12 @@ export function App({
 
   const bindingsWithStatus = useMemo(() => {
     const all = snap.bindingsCount > 0 ? controller.listKeyBindingsWithStatus() : [];
-    const q = bindingFilter.trim().toLowerCase();
-    if (!q) return all;
-    return all.filter(
-      ({ binding, status }) =>
-        binding.keySpec.raw.toLowerCase().includes(q) ||
-        binding.expression.raw.toLowerCase().includes(q) ||
-        binding.description.toLowerCase().includes(q) ||
-        status.includes(q),
+    if (!bindingFilter.trim()) return all;
+    return all.filter(({ binding, status }) =>
+      matchesKeyBindingSearch(
+        `${binding.keySpec.raw}\n${binding.expression.raw}\n${binding.description}\n${status}`,
+        bindingFilter,
+      ),
     );
   }, [controller, snap.bindingsCount, bindingFilter]);
 
@@ -1294,6 +1181,14 @@ export function App({
       controller.stepTogglePanelArea(panel);
     },
     [responsiveLayout, controller],
+  );
+
+  const handleStepOpenPanel = useCallback(
+    (panel: CollapsiblePanelId) => {
+      setPreferredPanel(panel);
+      controller.stepOpenPanelArea(panel);
+    },
+    [controller],
   );
 
   const handleSelectPanelMode = useCallback(
@@ -1624,6 +1519,7 @@ export function App({
           onDragStateChange={setIsDraggingSplitter}
           onTogglePanel={handleTogglePanel}
           onStepTogglePanel={handleStepTogglePanel}
+          onStepOpenPanel={handleStepOpenPanel}
           onSelectPanelMode={handleSelectPanelMode}
           onResizePanel={handleResizePanel}
           onOpenVaultClick={() => void handleOpenVaultClick()}
@@ -1638,6 +1534,7 @@ export function App({
             onDragStateChange={setIsDraggingSplitter}
             onTogglePanel={handleTogglePanel}
             onStepTogglePanel={handleStepTogglePanel}
+          onStepOpenPanel={handleStepOpenPanel}
             onSelectPanelMode={handleSelectPanelMode}
             onResizePanel={handleResizePanel}
           />
@@ -1652,6 +1549,7 @@ export function App({
             onDragStateChange={setIsDraggingSplitter}
             onTogglePanel={handleTogglePanel}
             onStepTogglePanel={handleStepTogglePanel}
+          onStepOpenPanel={handleStepOpenPanel}
             onSelectPanelMode={handleSelectPanelMode}
             onResizePanel={handleResizePanel}
           />
@@ -1665,21 +1563,23 @@ export function App({
             onDragLeave={handleWorkingDragLeave}
             onDrop={handleWorkingDrop}
           >
-            <PaneGroupView
-              group={snap.layout}
-              paneMap={paneMap}
-              snap={snap}
-              controller={controller}
-              isDraggingSplitter={isDraggingSplitter}
-              dropHeaderTargetPaneId={dropHeaderTargetPaneId}
-              isDragShieldActive={isWorkingDragShieldActive}
-              onPaneDragStart={handlePaneDragStart}
-              onPaneDragEnd={clearWorkingDropState}
-              onPaneHeaderDragOver={handlePaneHeaderDragOver}
-              onPaneHeaderDrop={handlePaneHeaderDrop}
-              onClearWorkingDropState={clearWorkingDropState}
-              onStartDrag={handleStartSplitterDrag}
-            />
+            {snap.panes.some((p) => Boolean(p.doc) || Boolean(p.htmlPath)) && (
+              <PaneGroupView
+                group={snap.layout}
+                paneMap={paneMap}
+                snap={snap}
+                controller={controller}
+                isDraggingSplitter={isDraggingSplitter}
+                dropHeaderTargetPaneId={dropHeaderTargetPaneId}
+                isDragShieldActive={isWorkingDragShieldActive}
+                onPaneDragStart={handlePaneDragStart}
+                onPaneDragEnd={clearWorkingDropState}
+                onPaneHeaderDragOver={handlePaneHeaderDragOver}
+                onPaneHeaderDrop={handlePaneHeaderDrop}
+                onClearWorkingDropState={clearWorkingDropState}
+                onStartDrag={handleStartSplitterDrag}
+              />
+            )}
             {workingDropOverlay && (
               <div
                 className={`pscc-working-drop-overlay pscc-working-drop-overlay--${workingDropOverlay.ghost}`}
@@ -1712,6 +1612,7 @@ export function App({
             onDragStateChange={setIsDraggingSplitter}
             onTogglePanel={handleTogglePanel}
             onStepTogglePanel={handleStepTogglePanel}
+          onStepOpenPanel={handleStepOpenPanel}
             onSelectPanelMode={handleSelectPanelMode}
             onResizePanel={handleResizePanel}
           />
@@ -1800,7 +1701,7 @@ export function App({
           </div>
           <input
             className="pscc-search"
-            placeholder="キー・式・説明・implemented/unimplemented で検索..."
+            placeholder="カンマ区切りAND / -除外 で検索（キー・式・説明・状態）..."
             value={bindingFilter}
             onChange={(e) => setBindingFilter(e.target.value)}
           />

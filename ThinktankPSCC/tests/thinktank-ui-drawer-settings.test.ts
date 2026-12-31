@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { createMemoryPsccHost } from '../src/app/hostAdapter.ts';
 import { PsccController } from '../src/app/psccController.ts';
+import { matchesKeyBindingSearch } from '../src/app/thinkListUtils.ts';
 import { App } from '../src/web/App.tsx';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -85,11 +86,21 @@ describe('Thinktank Settings collapsible sections & ThinkListPanel drawer/icons'
     // Drawer source contains all consolidated items inside data-list-menu-drawer
     const listSrc = readFileSync(resolve(psccRoot, 'src/web/components/ThinkListPanel.tsx'), 'utf8');
     expect(listSrc).toContain('data-list-menu-drawer="true"');
-    expect(listSrc).toContain('<span>新規作成</span>');
-    expect(listSrc).toContain('<span>チェックアイテムからprojectを作成</span>');
-    expect(listSrc).toContain('<span>表示更新</span>');
+    expect(listSrc).not.toContain('<span>新規作成</span>');
+    expect(listSrc).not.toContain('チェックアイテムで新規project作成');
+    expect(listSrc).not.toContain('<span>表示更新</span>');
     expect(listSrc).toContain('data-drawer-section="filter-select"');
     expect(listSrc).toContain('data-drawer-section="columns-sort"');
+    expect(listSrc).toContain(".filter(({ col }) => col.field !== 'Bundle')");
+    expect(listSrc).toContain('`${panel}>Think一覧 各種設定`');
+    expect(listSrc).toContain('className="pscc-btn mini"');
+    expect(listSrc).toContain('className="pscc-list-drawer-icon-btn"');
+    expect(listSrc).toContain('title="Thinktank projectにリセット"');
+    expect(listSrc).toContain('aria-label="リセット"');
+    // Drawer toggle button has tooltip "各種設定" and uses monitor-cog SVG
+    expect(ribbonHtml).toContain('title="各種設定"');
+    expect(ribbonHtml).toContain('aria-label="各種設定"');
+    expect(ribbonHtml).toContain('<circle cx="18" cy="6" r="3"');
 
     // Seeds Think一覧 ribbon uses an SVG icon (ListX) for the exclude button instead of text "除外"
     ctrl.executeExpression('set SeedsPanel.Mode.Name List');
@@ -99,11 +110,310 @@ describe('Thinktank Settings collapsible sections & ThinkListPanel drawer/icons'
     );
     expect(seedsRibbonMatch).not.toBeNull();
     const excludeBtnMatch = seedsRibbonMatch![1].match(
-      /<button[^>]*aria-label="チェック中のアイテムをBundleから除外"[^>]*>([\s\S]*?)<\/button>/,
+      /<button[^>]*aria-label="チェック中のアイテムをProjectから除外"[^>]*>([\s\S]*?)<\/button>/,
     );
     expect(excludeBtnMatch).not.toBeNull();
     expect(excludeBtnMatch![1]).toContain('<svg');
     expect(excludeBtnMatch![1]).not.toContain('除外');
+
+    // Both Thinktank and Seeds Think一覧 ribbons include both exclude and delete buttons
+    expect(ribbonHtml).toContain('aria-label="チェック中のアイテムをProjectから除外"');
+    expect(ribbonHtml).toContain('aria-label="チェック中のアイテムを削除"');
+    expect(seedsRibbonMatch![1]).toContain('aria-label="チェック中のアイテムをProjectから除外"');
+    expect(seedsRibbonMatch![1]).toContain('aria-label="チェック中のアイテムを削除"');
+
+    // パネル幅プリセット切替 button is omitted from Think一覧 ribbon
+    expect(ribbonHtml).not.toContain('aria-label="パネル幅プリセット切替"');
+    expect(seedsRibbonMatch![1]).not.toContain('aria-label="パネル幅プリセット切替"');
+
+    // Active Project banner is omitted from Think一覧; project selector & reset button live in the drawer
+    expect(html).not.toContain('pscc-project-banner');
+    expect(listSrc).toContain('data-drawer-section="project"');
+    expect(listSrc).toContain('aria-label="リセット"');
+    expect(listSrc).toContain('aria-label={`${panel} プロジェクト選択`}');
+
+    // Keybinding drawer search supports comma-separated AND and leading '-' NOT
+    expect(matchesKeyBindingSearch('Alt+A\nWorkingPanel.Pane.Add\nペインを追加\nimplemented', 'pane, add')).toBe(true);
+    expect(matchesKeyBindingSearch('Alt+A\nWorkingPanel.Pane.Add\nペインを追加\nimplemented', 'pane, close')).toBe(false);
+    expect(matchesKeyBindingSearch('Alt+A\nWorkingPanel.Pane.Add\nペインを追加\nimplemented', 'pane, -close')).toBe(true);
+    expect(matchesKeyBindingSearch('Alt+A\nWorkingPanel.Pane.Close\nペインを閉じる\nimplemented', 'pane, -close')).toBe(false);
+    expect(matchesKeyBindingSearch('Alt+A\nWorkingPanel.Pane.Close\nペインを閉じる\nimplemented', '-unimplemented')).toBe(true);
+
+    // Menu drawer is anchored to panel-right (fixed) so it does not overlap its own panel
+    expect(listSrc).toContain('data-drawer-anchor="panel-right"');
+
+    // Project sub-panel ribbon omits "root" and renders SVG icons for create/clear/save
+    ctrl.executeExpression('set ThinktankPanel.Mode.Name Project');
+    const projHtml = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    const projRibbonMatch = projHtml.match(
+      /<div class="pscc-menu-ribbon" role="toolbar" aria-label="Thinktank プロジェクトリボン">([\s\S]*?)<\/div>/,
+    );
+    expect(projRibbonMatch).not.toBeNull();
+    const projRibbon = projRibbonMatch![1];
+    expect(projRibbon).not.toContain('>root<');
+    expect(projRibbon).not.toContain('＋新規');
+    expect(projRibbon).not.toContain('>クリア<');
+    expect(projRibbon).not.toContain('>保存');
+    for (const label of ['新規Projectを作成', 'Thinktank projectに戻す', 'プロジェクトを保存']) {
+      const m = projRibbon.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>([\\s\\S]*?)<\\/button>`));
+      expect(m).not.toBeNull();
+      expect(m![1]).toContain('<svg');
+    }
+
+    // Ctrl+Shift+toggle executes step-open (FocusedPanel.Area.StepOpen) on the target panel
+    const beforeWidth = ctrl.getSnapshot().panels.Thinktank.userWidth;
+    ctrl.stepOpenPanelArea('Thinktank');
+    expect(ctrl.getSnapshot().panels.Thinktank.userWidth).toBeGreaterThan(beforeWidth);
+
+    // Pane title uses text character badge (M / P / AI / ...) matching Think一覧 type filter
+    expect(projHtml).toContain('data-pane-type-badge="memo"');
+    expect(projHtml).toMatch(/<span[^>]*data-pane-type-badge="memo"[^>]*>M<\/span>/);
+
+    // Shift+type button inverts all other content types while keeping the clicked type unchanged
+    ctrl.setAllListContentTypes('Thinktank', true);
+    ctrl.invertOtherListContentTypes('Thinktank', 'memo');
+    expect(ctrl.getSnapshot().panelLists.Thinktank.contentTypes).toEqual(['memo']);
+    ctrl.invertOtherListContentTypes('Thinktank', 'memo');
+    expect(ctrl.getSnapshot().panelLists.Thinktank.contentTypes.length).toBeGreaterThan(1);
+    expect(ctrl.getSnapshot().panelLists.Thinktank.contentTypes).toContain('memo');
+
+    ctrl.dispose();
+  });
+
+  it('defaults Thinktank panel to root Thinktank project (creating it when missing), and displays vtab titles correctly', async () => {
+    const host = createMemoryPsccHost();
+    const ctrl = new PsccController(host, defaultBindingsText);
+    await ctrl.initialize();
+    await ctrl.openVault('D:\\Work\\MyVault');
+    ctrl.executeExpression('set Application.PanelDisplay.Mode Think');
+
+    const vtabLabelOf = (html: string, panelId: string): string | null => {
+      const m = html.match(
+        new RegExp(`data-vtab-panel="${panelId}"[\\s\\S]*?<div class="pscc-vtab-spacer"></div>([\\s\\S]*?)</div>`),
+      );
+      if (!m) return null;
+      const labelMatch = m[1].match(/<span class="pscc-vtab-label">([^<]*)<\/span>/);
+      return labelMatch ? labelMatch[1] : null;
+    };
+
+    // By default on openVault, both Thinktank and Seeds create & load the root "Thinktank" project
+    const snapDefault = ctrl.getSnapshot();
+    expect(snapDefault.panelLists.Thinktank.projectDoc?.title).toBe('Thinktank');
+    expect(snapDefault.panelLists.Seeds.projectDoc?.title).toBe('Thinktank');
+    const htmlDefault = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    expect(vtabLabelOf(htmlDefault, 'thinktank')).toBe('Thinktank');
+    expect(vtabLabelOf(htmlDefault, 'seeds')).toBe('Thinktank');
+    expect(vtabLabelOf(htmlDefault, 'harvest')).toBe('Thinktank');
+
+    // Create and load distinct projects on Thinktank and Seeds
+    const ttProjId = await ctrl.createProject('Thinktank');
+    expect(ttProjId).toBeTruthy();
+    ctrl.editProjectDoc('Thinktank', { title: 'Think用プロジェクト' });
+    await ctrl.saveProjectDoc('Thinktank');
+
+    const seedsProjId = await ctrl.createProject('Seeds');
+    expect(seedsProjId).toBeTruthy();
+    ctrl.editProjectDoc('Seeds', { title: 'Seeds用プロジェクト' });
+    await ctrl.saveProjectDoc('Seeds');
+
+    const htmlSet = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    expect(vtabLabelOf(htmlSet, 'thinktank')).toBe('Think用プロジェクト');
+    expect(vtabLabelOf(htmlSet, 'seeds')).toBe('Seeds用プロジェクト');
+    expect(vtabLabelOf(htmlSet, 'harvest')).toBe('Seeds用プロジェクト');
+
+    // Clear projects: both Thinktank and Seeds revert to the root "Thinktank" project (never unselected)
+    await ctrl.loadProject('Thinktank', null);
+    await ctrl.loadProject('Seeds', null);
+
+    expect(ctrl.getSnapshot().panelLists.Thinktank.projectDoc?.title).toBe('Thinktank');
+    expect(ctrl.getSnapshot().panelLists.Seeds.projectDoc?.title).toBe('Thinktank');
+    const htmlCleared = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    expect(vtabLabelOf(htmlCleared, 'thinktank')).toBe('Thinktank');
+    expect(vtabLabelOf(htmlCleared, 'seeds')).toBe('Thinktank');
+    expect(vtabLabelOf(htmlCleared, 'harvest')).toBe('Thinktank');
+
+    ctrl.dispose();
+  });
+
+  it('targets all think files for the Thinktank root project regardless of # 対象 entries', async () => {
+    const host = createMemoryPsccHost();
+    const ctrl = new PsccController(host, defaultBindingsText);
+    await ctrl.initialize();
+
+    const rootDoc = ctrl.getSnapshot().panelLists.Thinktank.projectDoc;
+    expect(rootDoc?.title).toBe('Thinktank');
+    const nonRootIds = () =>
+      ctrl
+        .getSnapshot()
+        .thinks.filter((t) => t.thinkid !== rootDoc!.thinkid)
+        .map((t) => t.thinkid)
+        .sort();
+
+    // Case 1: # 対象 is empty
+    ctrl.editProjectDoc('Thinktank', {
+      body: 'Thinktank\n==============================\n# 対象\n',
+    });
+    await ctrl.saveProjectDoc('Thinktank');
+    expect(ctrl.getSnapshot().panelLists.Thinktank.population.map((t) => t.thinkid).sort()).toEqual(nonRootIds());
+
+    // Case 2: # 対象 lists only a single file
+    const firstId = nonRootIds()[0];
+    ctrl.editProjectDoc('Thinktank', {
+      body: `Thinktank\n==============================\n# 対象\n[memo:${firstId}]\n`,
+    });
+    await ctrl.saveProjectDoc('Thinktank');
+    expect(ctrl.getSnapshot().panelLists.Thinktank.population.map((t) => t.thinkid).sort()).toEqual(nonRootIds());
+
+    ctrl.dispose();
+  });
+
+  it('separates CreatedAt (yyyy-MM-dd) and ID (yyyy-MM-dd-hhmmss) columns and renders first visible column on row 1, rest on row 2', async () => {
+    const host = createMemoryPsccHost();
+    const ctrl = new PsccController(host, defaultBindingsText);
+    await ctrl.initialize();
+    ctrl.executeExpression('set ThinktankPanel.Mode.Name List');
+
+    // Columns list has separate CreatedAt ("作成日"), ID ("ID"), UpdatedAt ("更新日"), UpdatedID ("更新日ID")
+    const cols = ctrl.getSnapshot().panelLists.Thinktank.columns;
+    expect(cols.find((c) => c.field === 'CreatedAt')?.label).toBe('作成日');
+    expect(cols.find((c) => c.field === 'ID')?.label).toBe('ID');
+    expect(cols.find((c) => c.field === 'UpdatedAt')?.label).toBe('更新日');
+    expect(cols.find((c) => c.field === 'UpdatedID')?.label).toBe('更新日ID');
+
+    // Put CreatedAt first, ID second, Name third
+    ctrl.setListColumns('Thinktank', [
+      { field: 'CreatedAt', label: '作成日', visible: true },
+      { field: 'ID', label: 'ID', visible: true },
+      { field: 'Name', label: 'タイトル', visible: true },
+      { field: 'UpdatedAt', label: '更新日', visible: false },
+      { field: 'UpdatedID', label: '更新日ID', visible: false },
+      { field: 'ContentType', label: '種別', visible: false },
+      { field: 'Keywords', label: 'キーワード', visible: false },
+      { field: 'RelatedIDs', label: '関連ID', visible: false },
+      { field: 'Bundle', label: 'Project', visible: false },
+    ]);
+
+    // Sorting by CreatedAt matches ID, and sorting by UpdatedID matches UpdatedAt
+    ctrl.setListSort('Thinktank', 'CreatedAt', 'asc');
+    const sortedByCreated = ctrl.getSnapshot().panelLists.Thinktank.filteredThinks.map((t) => t.thinkid);
+    ctrl.setListSort('Thinktank', 'ID', 'asc');
+    const sortedById = ctrl.getSnapshot().panelLists.Thinktank.filteredThinks.map((t) => t.thinkid);
+    expect(sortedByCreated).toEqual(sortedById);
+
+    ctrl.setListSort('Thinktank', 'UpdatedID', 'desc');
+    const sortedByUpdatedId = ctrl.getSnapshot().panelLists.Thinktank.filteredThinks.map((t) => t.thinkid);
+    ctrl.setListSort('Thinktank', 'UpdatedAt', 'desc');
+    const sortedByUpdatedAt = ctrl.getSnapshot().panelLists.Thinktank.filteredThinks.map((t) => t.thinkid);
+    expect(sortedByUpdatedId).toEqual(sortedByUpdatedAt);
+
+    // Row 1 (.pscc-list-title) shows yyyy-MM-dd WITHOUT prefix; Row 2 shows full ID and title
+    const html = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    const firstItem = ctrl.getSnapshot().panelLists.Thinktank.filteredThinks[0];
+    const datePart = firstItem.thinkid.slice(0, 10);
+    expect(html).toContain(`<div class="pscc-list-title">${datePart}</div>`);
+    expect(html).toContain(`<div class="pscc-list-meta">${firstItem.thinkid} · ${firstItem.title}</div>`);
+
+    // When Name is row 1 and CreatedAt / UpdatedAt / UpdatedID are row 2:
+    // CreatedAt gets "作:" prefix, UpdatedAt gets "更:" prefix, UpdatedID formats as yyyy-MM-dd-hhmmss
+    ctrl.setListColumns('Thinktank', [
+      { field: 'Name', label: 'タイトル', visible: true },
+      { field: 'CreatedAt', label: '作成日', visible: true },
+      { field: 'UpdatedAt', label: '更新日', visible: true },
+      { field: 'UpdatedID', label: '更新日ID', visible: true },
+      { field: 'ID', label: 'ID', visible: false },
+      { field: 'ContentType', label: '種別', visible: false },
+      { field: 'Keywords', label: 'キーワード', visible: false },
+      { field: 'RelatedIDs', label: '関連ID', visible: false },
+      { field: 'Bundle', label: 'Project', visible: false },
+    ]);
+    const htmlRow2 = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    expect(htmlRow2).toContain(`作:${datePart}`);
+    expect(htmlRow2).toMatch(/更:\d{4}-\d{2}-\d{2}/);
+    expect(htmlRow2).toMatch(/\d{4}-\d{2}-\d{2}-\d{6}/);
+
+    // When UpdatedAt is row 1: no "更:" prefix
+    ctrl.setListColumns('Thinktank', [
+      { field: 'UpdatedAt', label: '更新日', visible: true },
+      { field: 'Name', label: 'タイトル', visible: true },
+      { field: 'CreatedAt', label: '作成日', visible: false },
+      { field: 'UpdatedID', label: '更新日ID', visible: false },
+      { field: 'ID', label: 'ID', visible: false },
+      { field: 'ContentType', label: '種別', visible: false },
+      { field: 'Keywords', label: 'キーワード', visible: false },
+      { field: 'RelatedIDs', label: '関連ID', visible: false },
+      { field: 'Bundle', label: 'Project', visible: false },
+    ]);
+    const htmlUpdatedRow1 = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    expect(htmlUpdatedRow1).toMatch(/<div class="pscc-list-title">\d{4}-\d{2}-\d{2}<\/div>/);
+    expect(htmlUpdatedRow1).not.toContain('<div class="pscc-list-title">更:');
+
+    ctrl.dispose();
+  });
+
+  it('hides Pane and toolbar in Working>Think一覧 when no Pane is open, showing empty hint and all Think type create buttons', async () => {
+    const host = createMemoryPsccHost({ initialFiles: {} });
+    const ctrl = new PsccController(host, defaultBindingsText);
+    await ctrl.initialize();
+    ctrl.executeExpression('set WorkingSettingPanel.Mode.Name Filter');
+    ctrl.executeExpression('set WorkingSettingPanel.Area.IsOpen true');
+
+    const htmlEmpty = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    // Working>Think一覧 has horizontal MenuBar with 各種設定 (monitor-cog) and 新規作成 (square-plus)
+    const workingRibbonMatch = htmlEmpty.match(
+      /<div class="pscc-menu-ribbon" role="toolbar" aria-label="Working Think一覧リボン">([\s\S]*?)<\/div>/,
+    );
+    expect(workingRibbonMatch).not.toBeNull();
+    expect(workingRibbonMatch![1]).toContain('title="各種設定"');
+    expect(workingRibbonMatch![1]).toContain('<circle cx="18" cy="6" r="3"');
+    expect(workingRibbonMatch![1]).toContain('title="新規作成"');
+    expect(workingRibbonMatch![1]).toContain('data-working-create-trigger="true"');
+    expect(htmlEmpty).not.toContain('開いているThinkはありません。');
+    // Source defines full content-type dropdown menu and columns-sort-only settings drawer
+    const tabsSrc = readFileSync(resolve(psccRoot, 'src/web/components/WorkingThinkTabsView.tsx'), 'utf8');
+    expect(tabsSrc).toContain('data-working-create-menu="true"');
+    expect(tabsSrc).toContain('data-working-settings-drawer="true"');
+    expect(tabsSrc).toContain('data-drawer-section="columns-sort"');
+    expect(tabsSrc).not.toContain('data-drawer-section="filter-select"');
+    expect(tabsSrc).not.toContain('data-drawer-section="project"');
+    // Do not render any PaneCard when no content is open
+    expect(htmlEmpty).not.toContain('data-pane-id=');
+
+    // Creating a Think of a specific type opens a Pane with that category
+    const created = await ctrl.createNewThink(undefined, { category: 'table' });
+    expect(created?.category).toBe('table');
+    const htmlWithPane = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    expect(htmlWithPane).toContain('data-pane-id=');
+    expect(htmlWithPane).toContain('role="tablist" aria-orientation="vertical" aria-label="開いているThink一覧"');
+    // When Seeds loads a different project that excludes this Think, both Pane header and list items get outside-bundle
+    const otherProj = await ctrl.createProject('Seeds', { title: '別Project' });
+    expect(otherProj).toBeTruthy();
+    const htmlOutside = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    expect(htmlOutside).toContain('pscc-pane-header outside-bundle');
+    expect(htmlOutside).toContain('pscc-working-tab active cursor outside-bundle');
+    expect(htmlOutside).toContain('outside-bundle');
+    // Last pane close button is enabled, pane-menu and editor-meta row are removed
+    expect(htmlWithPane).not.toContain('data-pane-action="pane-menu"');
+    expect(htmlWithPane).not.toContain('pscc-editor-meta');
+    const closeBtnMatch = htmlWithPane.match(/<button[^>]*data-pane-action="close"[^>]*>/);
+    expect(closeBtnMatch).not.toBeNull();
+    expect(closeBtnMatch![0]).not.toContain('disabled');
+
+    // Closing the last pane hides PaneCard again
+    ctrl.closePaneById(ctrl.getSnapshot().focusedPaneId);
+    const htmlAfterCloseLast = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    expect(htmlAfterCloseLast).not.toContain('data-pane-id=');
+
+    // Working>Pane設定 omits split/add arrows, 種別 row, and ＋ 新規Think button
+    ctrl.executeExpression('set WorkingSettingPanel.Mode.Name Panes');
+    const paneSettingsHtml = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    expect(paneSettingsHtml).not.toContain('←左');
+    expect(paneSettingsHtml).not.toContain('右→');
+    expect(paneSettingsHtml).not.toContain('⇤左端');
+    expect(paneSettingsHtml).not.toContain('右端⇥');
+    expect(paneSettingsHtml).not.toContain('＋編集');
+    expect(paneSettingsHtml).not.toContain('＋参照');
+    expect(paneSettingsHtml).not.toContain('＋HTML');
+    expect(paneSettingsHtml).not.toContain('＋ 新規Think');
 
     ctrl.dispose();
   });

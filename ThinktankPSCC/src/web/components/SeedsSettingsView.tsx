@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { PsccController, PsccSnapshot } from '../../app/psccController.ts';
-import { ROOT_PROJECT_TITLE, toLocalDateKey } from '../../app/thinkListUtils.ts';
+import { toLocalDateKey } from '../../app/thinkListUtils.ts';
 
 export interface SeedsSettingsViewProps {
   readonly snap: PsccSnapshot;
@@ -32,7 +32,7 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
   );
 
   const availableBundles = useMemo(
-    () => snap.thinks.filter((t) => t.category === 'project' && t.title.trim() !== ROOT_PROJECT_TITLE),
+    () => snap.thinks.filter((t) => t.category === 'project'),
     [snap.thinks],
   );
 
@@ -59,21 +59,21 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
   if (!projectDoc) {
     return (
       <div className="pscc-settings-body pscc-seeds-settings-empty" data-seeds-settings="empty" tabIndex={-1}>
-        <div className="pscc-stage-shell-title">Bundle プロファイル未選択</div>
+        <div className="pscc-stage-shell-title">Project プロファイル未選択</div>
         <p className="pscc-stage-note">
-          Think一覧から project を Seeds パネルへドロップするか、下から Bundle を選択・作成してください。
+          Think一覧から Project を Seeds パネルへドロップするか、下から Project を選択・作成してください。
         </p>
         <div className="pscc-settings-row">
           <select
             className="pscc-select"
             data-focus-primary="true"
-            aria-label="Seeds Bundleを選択"
+            aria-label="Seeds Projectを選択"
             value=""
             onChange={(e) => {
               if (e.target.value) void controller.loadProject('Seeds', e.target.value);
             }}
           >
-            <option value="">(Bundleを選択...)</option>
+            <option value="">(Projectを選択...)</option>
             {availableBundles.map((b) => (
               <option key={b.thinkid} value={b.thinkid}>
                 {b.title}
@@ -86,7 +86,7 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
             disabled={!snap.vault || snap.vault.isReadOnly}
             onClick={() => void controller.createProject('Seeds')}
           >
-            ＋新規Bundle
+            ＋新規Project
           </button>
         </div>
       </div>
@@ -115,7 +115,7 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
                 <input
                   className="pscc-input"
                   data-focus-primary="true"
-                  aria-label="Bundleタイトル"
+                  aria-label="Projectタイトル"
                   type="text"
                   value={titleValue}
                   disabled={snap.isRemoteCopy}
@@ -140,7 +140,7 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
                 <button
                   type="button"
                   className="pscc-btn mini"
-                  title="Bundleをクリア"
+                  title="Projectをクリア"
                   onClick={() => void controller.loadProject('Seeds', null)}
                 >
                   ×
@@ -202,7 +202,7 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
                         type="button"
                         className="pscc-btn mini"
                         disabled={snap.isRemoteCopy}
-                        title="Bundleから除外"
+                        title="Projectから除外"
                         onClick={() => void controller.excludeIdsFromProject('Seeds', [id])}
                       >
                         ×
@@ -215,7 +215,7 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
 
             <div className="pscc-profile-group-title"># 参照 ({seedsState.projectReferenceIds.length})</div>
             {seedsState.projectReferenceIds.length === 0 ? (
-              <div className="pscc-stage-note">参照なし（他Bundle所属のThinkをドロップすると #参照 に追加されます）</div>
+              <div className="pscc-stage-note">参照なし（他Project所属のThinkをドロップすると #参照 に追加されます）</div>
             ) : (
               <ul className="pscc-profile-id-list">
                 {seedsState.projectReferenceIds.map((id) => {
@@ -235,7 +235,7 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
                         type="button"
                         className="pscc-btn mini"
                         disabled={snap.isRemoteCopy}
-                        title="Bundleから除外"
+                        title="Projectから除外"
                         onClick={() => void controller.excludeIdsFromProject('Seeds', [id])}
                       >
                         ×

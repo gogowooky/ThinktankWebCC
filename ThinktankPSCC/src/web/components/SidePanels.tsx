@@ -97,6 +97,7 @@ interface CommonPanelProps {
   onDragStateChange: (dragging: boolean) => void;
   onTogglePanel: (panel: CollapsiblePanelId) => void;
   onStepTogglePanel: (panel: CollapsiblePanelId) => void;
+  onStepOpenPanel: (panel: CollapsiblePanelId) => void;
   onSelectPanelMode: (panel: CollapsiblePanelId, mode: string) => void;
   onResizePanel: (panel: CollapsiblePanelId, widthPx: number) => void;
   onOpenVaultClick: () => void;
@@ -112,6 +113,7 @@ export function ThinktankPanelView({
   onDragStateChange,
   onTogglePanel,
   onStepTogglePanel,
+  onStepOpenPanel,
   onSelectPanelMode,
   onResizePanel,
   onOpenVaultClick,
@@ -135,6 +137,13 @@ export function ThinktankPanelView({
   };
 
   const tabLabel = THINKTANK_TABS.find((t) => t.mode === state.mode)?.label ?? state.mode;
+  const thinktankProjectList = snap.panelLists.Thinktank;
+  const thinktankBottomLabel =
+    thinktankProjectList.projectDoc?.title ||
+    (thinktankProjectList.projectId && thinktankProjectList.projectId !== 'none'
+      ? thinktankProjectList.projectId
+      : undefined) ||
+    vaultBaseName(snap.vault?.root);
 
   return (
     <div
@@ -152,8 +161,9 @@ export function ThinktankPanelView({
         tabs={THINKTANK_TABS}
         onToggle={() => onTogglePanel('Thinktank')}
         onStepToggle={() => onStepTogglePanel('Thinktank')}
+        onStepOpen={() => onStepOpenPanel('Thinktank')}
         onSelectMode={(mode) => onSelectPanelMode('Thinktank', mode)}
-        bottomLabel={vaultBaseName(snap.vault?.root)}
+        bottomLabel={thinktankBottomLabel}
         isFocused={isFocused}
       />
       <PanelArea panelId="thinktank" isOpen={isOpen} width={width} isDragging={isDraggingPanel}>
@@ -420,6 +430,7 @@ export function SeedsPanelView({
   onDragStateChange,
   onTogglePanel,
   onStepTogglePanel,
+  onStepOpenPanel,
   onSelectPanelMode,
   onResizePanel,
 }: Omit<CommonPanelProps, 'onOpenVaultClick'>) {
@@ -471,7 +482,12 @@ export function SeedsPanelView({
     });
   };
 
-  const bundleBottomLabel = snap.panelLists.Seeds.projectDoc?.title || 'Seeds';
+  const seedsProjectList = snap.panelLists.Seeds;
+  const bundleBottomLabel =
+    seedsProjectList.projectDoc?.title ||
+    (seedsProjectList.projectId && seedsProjectList.projectId !== 'none'
+      ? seedsProjectList.projectId
+      : undefined);
   const tabLabel = SEEDS_TABS.find((t) => t.mode === state.mode)?.label ?? state.mode;
 
   return (
@@ -494,6 +510,7 @@ export function SeedsPanelView({
         tabs={SEEDS_TABS}
         onToggle={() => onTogglePanel('Seeds')}
         onStepToggle={() => onStepTogglePanel('Seeds')}
+        onStepOpen={() => onStepOpenPanel('Seeds')}
         onSelectMode={(mode) => onSelectPanelMode('Seeds', mode)}
         bottomLabel={bundleBottomLabel}
         isFocused={isFocused}
@@ -559,6 +576,7 @@ export function WorkingSettingPanelView({
   onDragStateChange,
   onTogglePanel,
   onStepTogglePanel,
+  onStepOpenPanel,
   onSelectPanelMode,
   onResizePanel,
 }: Omit<CommonPanelProps, 'onOpenVaultClick'>) {
@@ -599,6 +617,7 @@ export function WorkingSettingPanelView({
         tabs={WORKING_SETTING_TABS}
         onToggle={() => onTogglePanel('WorkingSetting')}
         onStepToggle={() => onStepTogglePanel('WorkingSetting')}
+        onStepOpen={() => onStepOpenPanel('WorkingSetting')}
         onSelectMode={(mode) => onSelectPanelMode('WorkingSetting', mode)}
         bottomLabel={focusedThinkLabel}
         isFocused={isFocused}
@@ -672,6 +691,7 @@ export function HarvestPanelView({
   onDragStateChange,
   onTogglePanel,
   onStepTogglePanel,
+  onStepOpenPanel,
   onSelectPanelMode,
   onResizePanel,
 }: Omit<CommonPanelProps, 'onOpenVaultClick'>) {
@@ -695,7 +715,13 @@ export function HarvestPanelView({
 
   const tabLabel = HARVEST_TABS.find((t) => t.mode === state.mode)?.label ?? state.mode;
   const harvestProvider = controller.store.getString('HarvestPanel.AIChat.ModelName');
-  const linkedProject = snap.panelLists.Seeds.projectDoc;
+  const seedsProjectList = snap.panelLists.Seeds;
+  const linkedProject = seedsProjectList.projectDoc;
+  const harvestBottomLabel =
+    linkedProject?.title ||
+    (seedsProjectList.projectId && seedsProjectList.projectId !== 'none'
+      ? seedsProjectList.projectId
+      : undefined);
 
   // Mirrored layout: [Splitter] [PanelArea] [VerticalTabBar side="right"]
   return (
@@ -745,7 +771,7 @@ export function HarvestPanelView({
                   </select>
                 </div>
                 <div className="pscc-settings-kv">
-                  <span className="pscc-settings-label">連動Bundle</span>
+                  <span className="pscc-settings-label">連動Project</span>
                   <code className="pscc-settings-value">
                     {linkedProject ? linkedProject.title : '未選択'}
                   </code>
@@ -772,8 +798,9 @@ export function HarvestPanelView({
         tabs={HARVEST_TABS}
         onToggle={() => onTogglePanel('Harvest')}
         onStepToggle={() => onStepTogglePanel('Harvest')}
+        onStepOpen={() => onStepOpenPanel('Harvest')}
         onSelectMode={(mode) => onSelectPanelMode('Harvest', mode)}
-        bottomLabel="Harvest"
+        bottomLabel={harvestBottomLabel}
         isFocused={isFocused}
       />
     </div>

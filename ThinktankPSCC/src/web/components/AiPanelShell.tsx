@@ -288,7 +288,7 @@ export function AiPanelShell({ panel, mode, snap, controller }: AiPanelShellProp
         </div>
 
         <div className="pscc-ai-context-bar">
-          <span>対象Bundle:</span>
+          <span>対象Project:</span>
           <strong>{linkedProject ? linkedProject.title : '未選択'}</strong>
         </div>
 
@@ -297,7 +297,7 @@ export function AiPanelShell({ panel, mode, snap, controller }: AiPanelShellProp
           <p className="pscc-stage-note">
             {linkedProject
               ? `「${linkedProject.title}」（対象 ${linkedList.projectTargetIds.length}件 / 参照 ${linkedList.projectReferenceIds.length}件）の${summaryLabel}はまだ作成されていません。`
-              : 'Bundle（project）を選択すると、対象Think群の要約を表示できます。'}
+              : 'Projectを選択すると、対象Think群の要約を表示できます。'}
           </p>
         </div>
       </div>
@@ -382,15 +382,15 @@ export function AiPanelShell({ panel, mode, snap, controller }: AiPanelShellProp
 
       <div className="pscc-ai-context-bar">
         <span>相談コンテキスト:</span>
-        <strong>{linkedProject ? linkedProject.title : 'Bundle未選択'}</strong>
+        <strong>{linkedProject ? linkedProject.title : 'Project未選択'}</strong>
         {linkedProject && (
-          <label className="pscc-ai-context-toggle" title="質問に現在Bundleの内容を含める">
+          <label className="pscc-ai-context-toggle" title="質問に現在Projectの内容を含める">
             <input
               type="checkbox"
               checked={includeBundle}
               onChange={(e) => setIncludeBundle(e.target.checked)}
             />
-            <span>Bundleを含める</span>
+            <span>Projectを含める</span>
           </label>
         )}
       </div>

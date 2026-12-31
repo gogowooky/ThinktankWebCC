@@ -20,6 +20,7 @@ interface VerticalTabBarProps {
   tabs: readonly VerticalTabItem[];
   onToggle: () => void;
   onStepToggle?: (isCurrentlyOpen: boolean) => void;
+  onStepOpen?: () => void;
   onSelectMode: (mode: string) => void;
   bottomLabel?: string;
   isFocused?: boolean;
@@ -33,6 +34,7 @@ export const VerticalTabBar = React.memo(function VerticalTabBar({
   tabs,
   onToggle,
   onStepToggle,
+  onStepOpen,
   onSelectMode,
   bottomLabel,
   isFocused = false,
@@ -42,6 +44,12 @@ export const VerticalTabBar = React.memo(function VerticalTabBar({
   const showChevronRight = (side === 'left' && !isOpen) || (side === 'right' && isOpen);
 
   const handleToggleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (e.ctrlKey && e.shiftKey && onStepOpen) {
+      e.preventDefault();
+      e.stopPropagation();
+      onStepOpen();
+      return;
+    }
     if (e.shiftKey && onStepToggle) {
       e.preventDefault();
       e.stopPropagation();
@@ -61,11 +69,11 @@ export const VerticalTabBar = React.memo(function VerticalTabBar({
         type="button"
         className="pscc-vtab-toggle"
         onClick={handleToggleClick}
-        data-tip={isOpen ? '閉じる (Shift: 段階)' : '開く (Shift: 段階)'}
+        data-tip={isOpen ? '閉じる (Ctrl+Shift: 段階的に開く / Shift: 段階的に閉じる)' : '開く (Ctrl+Shift: 段階的に開く)'}
         title={
           isOpen
-            ? 'エリアを閉じる（Shift+クリック: 段階的に閉じる）'
-            : 'エリアを開く（Shift+クリック: 段階的に開く）'
+            ? 'エリアを閉じる（Ctrl+Shift+クリック: 段階的に開く / Shift+クリック: 段階的に閉じる）'
+            : 'エリアを開く（Ctrl+Shift+クリック: 段階的に開く）'
         }
         aria-label={isOpen ? `${panelId}エリアを閉じる` : `${panelId}エリアを開く`}
         aria-expanded={isOpen}
@@ -208,11 +216,10 @@ export function PanelSplitter({
 /* ── Minimal inline SVG icons matching original ThinktankWebCC tab icons ── */
 
 export const IconList = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-    <polyline points="14 2 14 8 20 8" />
-    <line x1="8" y1="13" x2="16" y2="13" />
-    <line x1="8" y1="17" x2="14" y2="17" />
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M20 7h-3a2 2 0 0 1-2-2V2" />
+    <path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z" />
+    <path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8" />
   </svg>
 );
 
@@ -592,25 +599,27 @@ export const IconCloseX = ({ size = 12 }: IconProps) => (
   </svg>
 );
 
-export function PaneContentTypeIcon({ contentType, size = 13 }: { contentType?: string; size?: number }) {
-  switch (contentType) {
-    case 'aiview':
-      return <IconBot size={size} />;
-    case 'project':
-    case 'bundle':
-      return <IconTarget size={size} />;
-    case 'table':
-      return <IconTableSmall size={size} />;
-    case 'links':
-      return <IconLink size={size} />;
-    case 'chat':
-      return <IconMessagesSquare size={size} />;
-    case 'html':
-      return <IconGlobe size={size} />;
-    case 'skill':
-      return <IconScrollText size={size} />;
-    case 'memo':
-    default:
-      return <IconFileText size={size} />;
-  }
+const PANE_TYPE_SHORT_LABELS: Readonly<Record<string, string>> = {
+  memo: 'M',
+  aiview: 'AI',
+  project: 'P',
+  table: 'T',
+  links: 'L',
+  chat: 'C',
+  html: 'H',
+  skill: 'S',
+};
+
+export function PaneContentTypeIcon({ contentType }: { contentType?: string; size?: number }) {
+  const normalized = contentType === 'bundle' ? 'project' : (contentType ?? 'memo');
+  const label = PANE_TYPE_SHORT_LABELS[normalized] ?? (normalized.slice(0, 2).toUpperCase() || 'M');
+  return (
+    <span
+      className={`pscc-pane-type-badge cat-${normalized}`}
+      data-pane-type-badge={normalized}
+      aria-hidden="true"
+    >
+      {label}
+    </span>
+  );
 }

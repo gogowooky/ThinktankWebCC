@@ -223,7 +223,7 @@ export function WorkingPaneSettings({
                   title="フォーカスペインの左に分割して追加"
                   onClick={() => controller.splitFocusedPane('left')}
                 >
-                  ←左
+                  左
                 </button>
                 <button
                   type="button"
@@ -232,7 +232,7 @@ export function WorkingPaneSettings({
                   title="フォーカスペインの右に分割して追加"
                   onClick={() => controller.splitFocusedPane('right')}
                 >
-                  右→
+                  右
                 </button>
                 <button
                   type="button"
@@ -241,7 +241,7 @@ export function WorkingPaneSettings({
                   title="フォーカスペインの上に分割して追加"
                   onClick={() => controller.splitFocusedPane('top')}
                 >
-                  ↑上
+                  上
                 </button>
                 <button
                   type="button"
@@ -250,7 +250,7 @@ export function WorkingPaneSettings({
                   title="フォーカスペインの下に分割して追加"
                   onClick={() => controller.splitFocusedPane('bottom')}
                 >
-                  下↓
+                  下
                 </button>
               </div>
             </div>
@@ -264,7 +264,7 @@ export function WorkingPaneSettings({
                   title="左端に追加"
                   onClick={() => controller.addPaneAtEdge('left')}
                 >
-                  ⇤左端
+                  左端
                 </button>
                 <button
                   type="button"
@@ -272,7 +272,7 @@ export function WorkingPaneSettings({
                   title="右端に追加"
                   onClick={() => controller.addPaneAtEdge('right')}
                 >
-                  右端⇥
+                  右端
                 </button>
                 <button
                   type="button"
@@ -280,7 +280,7 @@ export function WorkingPaneSettings({
                   title="上端に追加"
                   onClick={() => controller.addPaneAtEdge('top')}
                 >
-                  ⤒上端
+                  上端
                 </button>
                 <button
                   type="button"
@@ -288,37 +288,7 @@ export function WorkingPaneSettings({
                   title="下端に追加"
                   onClick={() => controller.addPaneAtEdge('bottom')}
                 >
-                  下端⤓
-                </button>
-              </div>
-            </div>
-
-            <div className="pscc-action-line">
-              <span className="pscc-action-tag">種別</span>
-              <div className="pscc-action-btns">
-                <button
-                  type="button"
-                  className="pscc-btn mini"
-                  title="右に編集ペインを追加"
-                  onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=editor dir=right')}
-                >
-                  ＋編集
-                </button>
-                <button
-                  type="button"
-                  className="pscc-btn mini"
-                  title="右に参照ペインを追加"
-                  onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=reference dir=right')}
-                >
-                  ＋参照
-                </button>
-                <button
-                  type="button"
-                  className="pscc-btn mini"
-                  title="右にHTMLペインを追加"
-                  onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=html dir=right')}
-                >
-                  ＋HTML
+                  下端
                 </button>
               </div>
             </div>
@@ -329,7 +299,7 @@ export function WorkingPaneSettings({
                 <button
                   type="button"
                   className="pscc-btn mini danger"
-                  disabled={!hasFocus || snap.panes.length <= 1}
+                  disabled={!hasFocus}
                   title="フォーカスペインを消去 (WorkingPanel.Pane.Close)"
                   onClick={() => controller.executeExpression('WorkingPanel.Pane.Close')}
                 >
@@ -347,10 +317,10 @@ export function WorkingPaneSettings({
                   type="button"
                   className="pscc-btn mini danger"
                   disabled={!hasBundle}
-                  title="選択中BundleにないPaneをすべて消去"
+                  title="選択中ProjectにないPaneをすべて消去"
                   onClick={() => controller.closePanesNotInSeedsBundle()}
                 >
-                  Bundle外
+                  Project外
                 </button>
               </div>
             </div>
@@ -377,17 +347,6 @@ export function WorkingPaneSettings({
                   ↕ 高さ均等
                 </button>
               </div>
-            </div>
-
-            <div className="pscc-settings-row">
-              <button
-                type="button"
-                className="pscc-btn primary"
-                disabled={!snap.vault || snap.vault.isReadOnly}
-                onClick={() => controller.executeExpression('WorkingPanel.Pane.HistoryAct action=addNew')}
-              >
-                ＋ 新規Think
-              </button>
             </div>
           </div>
         )}

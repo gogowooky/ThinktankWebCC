@@ -148,9 +148,9 @@ describe('Stage A UI Structure (4-panel layout, Think/Edit switch, FocusMemory &
     ctrl.handleKeyUp({ key: 'Alt', altKey: false });
     expect(ctrl.getSnapshot().exMode).toBe('None');
 
-    // Empty editor pane guidance when Thinktank list is closed (Stage 2 fix #2)
+    // When Working has no open Think, no PaneCard is rendered
     const closedEmptyHtml = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
-    expect(closedEmptyHtml).toContain('一覧パネルを開くか、新規Thinkで作成');
+    expect(closedEmptyHtml).not.toContain('data-pane-id=');
 
     // Reopen Thinktank -> FocusMemory restored
     ctrl.togglePanelArea('Thinktank');

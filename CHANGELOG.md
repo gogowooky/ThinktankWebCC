@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.81 feat(pscc): Thinktankルートproject導入・Think一覧2行レイアウト/列分離・Working空状態UI整備
+
+- 日付: 2027-01-01
+
+- Thinktank パネルの初期 project としてルート `Thinktank` project（未存在時は自動作成・全 Think 対象）を導入し、縦パネルバーのタイトル表示および `Ctrl+Shift`/`Shift` クリックによる段階開閉を整備。
+- Think一覧で `CreatedAt`（`yyyy-MM-dd`）と `ID`、`UpdatedAt` と `UpdatedID` を分離してソート候補へ追加し、先頭表示列を1行目・残りを2行目に描画するレイアウトへ変更。
+- `Working > Think一覧` で Pane が0件のときは Pane・ツールバーを非表示にして空状態ヒントと全 Think 種別の新規作成ボタンを表示するよう改善し、Working 設定画面の操作整理・`Project外` 表記統一・0ペイン閉鎖対応を実施。
+- `ThinktankPSCC/tests/thinktank-ui-drawer-settings.test.ts` を中心に関連テストを更新。
+
 ### v2.7.80 feat: 縦パネルバーのVault/Projectタイトル表示とThink一覧の除外・削除ボタン統一
 
 - 日付: 2026-12-31

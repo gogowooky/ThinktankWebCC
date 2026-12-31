@@ -117,7 +117,7 @@ describe('Stage D-1: AI CLI helpers (aiCli.ts)', () => {
       targetTitles: ['要件定義メモ'],
       referenceTitles: ['参考資料'],
     });
-    expect(withBundle).toContain('## Bundle: 設計プロジェクト (2026-12-25-100000)');
+    expect(withBundle).toContain('## Project: 設計プロジェクト (2026-12-25-100000)');
     expect(withBundle).toContain('- 要件定義メモ');
     expect(withBundle).toContain('- 参考資料');
     expect(withBundle).toContain('## 相談・依頼\n優先事項は？');
