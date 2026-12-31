@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.77 fix(pscc): Ctrl+I行頭#*カーソル移動・Think一覧UI改善・Memo一括チェック修正・新規種別判定
+
+- 日付: 2026-12-31
+
+- `TextEditor.Heading.Level.Step dir=inc`（`Ctrl+I`）で行頭 `#*` 範囲にカーソルがある場合は、最後の `#` の直後のスペースの右（スペースが無い場合はスペースを補完）へ移動するよう修正（行頭 `#*` より後ろは行・列を維持）。
+- Think一覧サブパネルの種別フィルターTooltipをカスタム `data-tip`（アイコン上側・左右端 `top-start`/`top-end` 揃え）へ変更し、各パネル縦MenuBarの `Project`/`AIView`/`AIChat` を文字バッジ（`P`/`AI`/`C`）へ統一、Think一覧リボンの「Vaultフォルダを開く」を削除。
+- `Application.CheckedItem.IDs`（および `CurrentItem.ID`）の正規表現制約を緩和し、非日付形式や連番付きIDを含む Memo 単一フィルター時でも「表示中をすべてチェック」が正常に動作するよう修正。
+- Think一覧サブパネルの「新規Thinkを作成」に種別判定（単一フィルター種別 → フォーカス中ファイル種別 → `memo`）を実装（`tests/keybinding-fidelity-audit.test.ts`・`tests/heading-fold-and-level.test.ts` 更新、全117テスト通過）。
+
 ### v2.7.76 fix(pscc): キーバインド・アクション挙動の正本準拠化とCtrl+Iカーソル固定
 
 - 日付: 2026-12-29

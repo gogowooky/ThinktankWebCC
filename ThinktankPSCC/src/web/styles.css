@@ -210,6 +210,13 @@ a {
   transform: none;
 }
 
+[data-tip-side="top-end"]::after {
+  bottom: calc(100% + 8px);
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
 [data-tip-side="bottom-start"]::after {
   top: calc(100% + 6px);
   bottom: auto;
@@ -414,6 +421,21 @@ body[data-focus-column="WorkingSetting"] .pscc-vtab--working .pscc-vtab-toggle,
 .pscc-vtab-btn:disabled {
   opacity: 0.35;
   cursor: not-allowed;
+}
+
+.pscc-vtab-type-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 3px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: calc(10px * var(--tt-font-scale, 1));
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
 }
 
 .pscc-vtab-divider {
@@ -1053,6 +1075,9 @@ body[data-focus-column="WorkingSetting"] .pscc-vtab--working .pscc-vtab-toggle,
   padding: 4px 8px;
   background: rgba(0, 0, 0, 0.04);
   border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  position: relative;
+  z-index: 20;
+  overflow: visible;
 }
 
 .pscc-type-btn {

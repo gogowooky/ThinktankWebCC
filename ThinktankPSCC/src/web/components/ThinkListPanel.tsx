@@ -50,7 +50,6 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
   snap,
   controller,
   onFocusArea,
-  onOpenVaultClick,
 }: ThinkListPanelProps) {
   const listState = snap.panelLists[panel];
   const panelState = snap.panels[panel];
@@ -216,7 +215,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
             disabled={!snap.vault || snap.vault.isReadOnly}
             title="新規Thinkを作成"
             aria-label="新規Thinkを作成"
-            onClick={() => controller.executeExpression('WorkingPanel.Pane.HistoryAct action=addNew')}
+            onClick={() => void controller.createNewThinkForList(panel)}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
               <line x1="12" y1="5" x2="12" y2="19" />
@@ -335,19 +334,6 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
                 <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
               </svg>
             </button>
-            {onOpenVaultClick && (
-              <button
-                type="button"
-                className="pscc-ribbon-btn"
-                title="Vaultフォルダを開く"
-                aria-label="Vaultフォルダを開く"
-                onClick={onOpenVaultClick}
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-                </svg>
-              </button>
-            )}
           </>
         ) : (
           <button
@@ -699,13 +685,17 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
               const meta = TYPE_META[type] ?? { short: type.slice(0, 2), label: type };
               const iconFocused =
                 listState.activeIconGroup === 'contentType' && listState.activeIconIndex === idx;
+              const tipSide =
+                idx <= 1 ? 'top-start' : idx >= ALL_CONTENT_TYPES.length - 2 ? 'top-end' : undefined;
               return (
                 <button
                   key={type}
                   type="button"
                   className={`pscc-type-btn${active ? ' active' : ''}${iconFocused ? ' icon-focused' : ''}`}
                   aria-pressed={active}
-                  title={meta.label}
+                  aria-label={meta.label}
+                  data-tip={meta.label}
+                  data-tip-side={tipSide}
                   onClick={() => controller.toggleListContentType(panel, type)}
                 >
                   {meta.short}
@@ -715,7 +705,9 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
             <button
               type="button"
               className={`pscc-type-btn all${allTypesSelected ? ' active' : ''}`}
-              title={allTypesSelected ? '全種別をクリア' : '全種別を選択'}
+              aria-label={allTypesSelected ? '全種別をクリア' : '全種別を選択'}
+              data-tip={allTypesSelected ? '全種別をクリア' : '全種別を選択'}
+              data-tip-side="top-end"
               onClick={() => controller.setAllListContentTypes(panel, !allTypesSelected)}
             >
               {allTypesSelected ? '×' : '全'}

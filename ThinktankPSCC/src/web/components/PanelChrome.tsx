@@ -217,27 +217,21 @@ export const IconList = () => (
 );
 
 export const IconProject = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-    <circle cx="12" cy="12" r="9" />
-    <circle cx="12" cy="12" r="5" />
-    <circle cx="12" cy="12" r="1.5" fill="currentColor" />
-  </svg>
+  <span className="pscc-vtab-type-badge" aria-hidden="true">
+    P
+  </span>
 );
 
 export const IconAiView = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-    <rect x="5" y="5" width="14" height="14" rx="2" />
-    <path d="M9 9h6v6H9z" />
-    <path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3" />
-  </svg>
+  <span className="pscc-vtab-type-badge" aria-hidden="true">
+    AI
+  </span>
 );
 
 export const IconAiChat = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-    <circle cx="9" cy="10" r="1" fill="currentColor" />
-    <circle cx="15" cy="10" r="1" fill="currentColor" />
-  </svg>
+  <span className="pscc-vtab-type-badge" aria-hidden="true">
+    C
+  </span>
 );
 
 export const IconSettings = () => (

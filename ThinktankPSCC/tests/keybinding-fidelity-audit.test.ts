@@ -283,4 +283,79 @@ describe('Keybinding & Action Audit Parity Fixes', () => {
 
     ctrl.dispose();
   });
+
+  it('fixes Memo-only checkAllVisible with non-standard Think IDs, category-aware createNewThinkForList, filter tooltips, Vault button removal, and P/AI/C MenuBar badges', async () => {
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { App } = await import('../src/web/App.tsx');
+
+    const host = createMemoryPsccHost({
+      vaultRoot: '/vault-list-ui',
+      initialFiles: {
+        '2026-12-30-010000': makeMemo('2026-12-30-010000', '通常メモ', '# 通常メモ\n', 'memo'),
+        'settings-custom-note': makeMemo('settings-custom-note', '設定系メモ', '# 設定系メモ\n', 'memo'),
+        '2026-12-30-010001-1': makeMemo('2026-12-30-010001-1', '連番メモ', '# 連番メモ\n', 'memo'),
+        '2026-12-30-020000': makeMemo('2026-12-30-020000', '表データ', '# 表データ\n', 'table'),
+        '2026-12-30-030000': makeMemo('2026-12-30-030000', 'PJ1', '# PJ1\n', 'project'),
+      },
+    });
+    const ctrl = new PsccController(host, defaultBindingsText);
+    await ctrl.initialize();
+
+    // 1. Filter to Memo only (includes custom / suffixed IDs) -> checkAllVisible checks all 3 without throwing, and clearAllChecks clears them
+    ctrl.store.set('ThinktankPanel.Filter.ContentTypes', 'memo');
+    expect(ctrl.getFilteredThinks('Thinktank').length).toBe(3);
+    ctrl.checkAllVisible('Thinktank');
+    expect(ctrl.getCheckedIds().sort()).toEqual([
+      '2026-12-30-010000',
+      '2026-12-30-010001-1',
+      'settings-custom-note',
+    ]);
+    ctrl.clearAllChecks();
+    expect(ctrl.getCheckedIds()).toEqual([]);
+
+    // 2. createNewThinkForList: single filter type ('table') -> creates table
+    ctrl.store.set('ThinktankPanel.Filter.ContentTypes', 'table');
+    const createdTable = await ctrl.createNewThinkForList('Thinktank', '新規表');
+    expect(createdTable?.category).toBe('table');
+
+    // 3. createNewThinkForList: single filter type ('project') -> creates project with template
+    ctrl.store.set('ThinktankPanel.Filter.ContentTypes', 'project');
+    const createdProj = await ctrl.createNewThinkForList('Thinktank', '新規PJ');
+    expect(createdProj?.category).toBe('project');
+    expect(createdProj?.body).toContain('# 対象');
+
+    // 4. createNewThinkForList: multiple filter types -> uses focused item's category ('table')
+    ctrl.setAllListContentTypes('Thinktank', true);
+    ctrl.setPanelCursor('Thinktank', '2026-12-30-020000', 0);
+    const createdFromFocus = await ctrl.createNewThinkForList('Thinktank', 'フォーカス種別継承');
+    expect(createdFromFocus?.category).toBe('table');
+
+    // 5. createNewThinkForList: multiple filter types & no focused file -> falls back to 'memo'
+    ctrl.store.setInternal('ThinktankPanel.Filter.CursorPosID', '');
+    const pane = ctrl.getSnapshot().focusedPane;
+    if (pane) {
+      // Open a brand new controller with empty vault to test pure fallback
+      const emptyHost = createMemoryPsccHost({ vaultRoot: '/vault-empty', initialFiles: {} });
+      const emptyCtrl = new PsccController(emptyHost, defaultBindingsText);
+      await emptyCtrl.initialize();
+      const createdFallback = await emptyCtrl.createNewThinkForList('Thinktank', 'フォールバック');
+      expect(createdFallback?.category).toBe('memo');
+      emptyCtrl.dispose();
+    }
+
+    // 6. SSR HTML check:
+    // - No "Vaultフォルダを開く" button inside ThinkListPanel ribbon
+    // - Think file filter buttons use data-tip (top-start / top-end) instead of native title
+    // - Vertical MenuBar renders P / AI / C badges for Project / AIView / AIChat
+    const html = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    expect(html).not.toContain('aria-label="Vaultフォルダを開く"');
+    expect(html).toContain('data-tip="メモ" data-tip-side="top-start"');
+    expect(html).toContain('data-tip="Skill" data-tip-side="top-end"');
+    expect(html).toContain('<span class="pscc-vtab-type-badge" aria-hidden="true">P</span>');
+    expect(html).toContain('<span class="pscc-vtab-type-badge" aria-hidden="true">AI</span>');
+    expect(html).toContain('<span class="pscc-vtab-type-badge" aria-hidden="true">C</span>');
+
+    ctrl.dispose();
+  });
 });

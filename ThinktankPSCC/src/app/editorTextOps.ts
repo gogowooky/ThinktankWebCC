@@ -286,13 +286,14 @@ export function getHeadingLevel(lineContent: string): number {
 
 /**
  * Step heading level for `TextEditor.Heading.Level.Step` (`Ctrl+I` inc / `Shift+Ctrl+I` dec):
- * - `dir='inc'` with empty selection (caret line & column numbers are preserved unchanged):
- *   - At column 1 of an existing heading (`level > 0`): inserts a new `# ` heading line directly above;
- *     caret stays at `(startLC.line, 1)` (column 1 of the new heading line).
- *   - After column 1 on an existing heading (`level > 0`): increments level (`# ` -> `## `, up to 6);
- *     caret stays at `(startLC.line, startLC.column)`.
- *   - On a non-heading line (`level === 0`, any column): turns that line into a heading (`# ` prepended;
- *     empty line becomes `# `); caret stays at `(startLC.line, startLC.column)`.
+ * - `dir='inc'` with empty selection:
+ *   - At column 1 of an existing heading (`level > 0`): inserts a new `# ` heading line directly above.
+ *   - After column 1 on an existing heading (`level > 0`): increments level (`# ` -> `## `, up to 6).
+ *   - On a non-heading line (`level === 0`): turns that line into a heading (if already prefixed with `#{1,6}`
+ *     without a trailing space, inserts the missing space; otherwise prepends `# `).
+ *   - Caret placement: when caret was on the leading `#*` prefix (`column <= indent + hashes + 1`),
+ *     ensures a space immediately after the last `#` and moves caret right after that space;
+ *     otherwise preserves the exact `(line, column)` position.
  * - `dir='inc'` with non-empty selection: increments all existing heading lines (`1..5`) in selection.
  * - `dir='dec'` (`Shift+Ctrl+I`): decrements heading level (`## ` -> `# `, `# ` -> plain) for all heading lines
  *   in cursor/selection range while keeping caret safely on the same line (never drifting to previous line).
@@ -314,41 +315,58 @@ export function stepHeadingLevelInText(
     const lineIdx = startLC.line - 1;
     const line = lines[lineIdx];
     const level = getHeadingLevel(line);
+    const leadingMatch = line.match(/^(\s{0,3})(#*)/);
+    const leadingPrefixLen = leadingMatch ? leadingMatch[1].length + leadingMatch[2].length : 0;
+    const isOnLeadingHashes = startLC.column <= leadingPrefixLen + 1;
+
+    const finalizeIncLine = (targetLine: string, textChanged: boolean) => {
+      let finalLine = targetLine;
+      let nextCol = startLC.column;
+      let changed = textChanged;
+      if (isOnLeadingHashes) {
+        const hm = finalLine.match(/^(\s{0,3})(#+)(\s?)(.*)$/);
+        if (hm) {
+          if (!hm[3]) {
+            finalLine = `${hm[1]}${hm[2]} ${hm[4]}`;
+            changed = true;
+          }
+          nextCol = hm[1].length + hm[2].length + 2;
+        }
+      }
+      lines[lineIdx] = finalLine;
+      const nextText = changed ? lines.join('\n') : text;
+      return {
+        text: nextText,
+        caret: lineColumnToOffset(nextText, startLC.line, nextCol),
+        changed,
+      };
+    };
 
     if (level > 0) {
       if (startLC.column === 1) {
-        // Heading line at column 1 -> insert a new `# ` heading line above, keep caret at (line, 1)
+        // Heading line at column 1 -> insert a new `# ` heading line above, place caret right after `# ` (col 3)
         lines.splice(lineIdx, 0, '# ');
-        const nextText = lines.join('\n');
-        return {
-          text: nextText,
-          caret: lineColumnToOffset(nextText, startLC.line, 1),
-          changed: true,
-        };
+        return finalizeIncLine('# ', true);
       }
-      if (level >= 6) return { text, caret: a, changed: false };
+      if (level >= 6) {
+        return finalizeIncLine(line, false);
+      }
       const m = line.match(/^(\s*)(#+)(\s*)(.*)$/);
       if (!m) return { text, caret: a, changed: false };
-      lines[lineIdx] = `${m[1]}${m[2]}#${m[3]}${m[4]}`;
-      const nextText = lines.join('\n');
-      return {
-        text: nextText,
-        caret: lineColumnToOffset(nextText, startLC.line, startLC.column),
-        changed: true,
-      };
+      return finalizeIncLine(`${m[1]}${m[2]}#${m[3]}${m[4]}`, true);
     }
 
-    // Non-heading line (any column, including column 1) -> turn into a heading line (`# `), keep (line, column)
+    // Non-heading line already prefixed with `#{1,6}` without space (e.g. `##title`) -> insert space after `#`
+    const noSpaceHeading = line.match(/^(\s{0,3})(#{1,6})(.*)$/);
+    if (noSpaceHeading) {
+      return finalizeIncLine(`${noSpaceHeading[1]}${noSpaceHeading[2]} ${noSpaceHeading[3]}`, true);
+    }
+
+    // Plain non-heading line (any column, including column 1 and empty line) -> prepend `# `
     const m = line.match(/^(\s*)(.*)$/);
     const indent = m ? m[1] : '';
     const rest = m ? m[2] : line;
-    lines[lineIdx] = `${indent}# ${rest}`;
-    const nextText = lines.join('\n');
-    return {
-      text: nextText,
-      caret: lineColumnToOffset(nextText, startLC.line, startLC.column),
-      changed: true,
-    };
+    return finalizeIncLine(`${indent}# ${rest}`, true);
   }
 
   let changed = false;

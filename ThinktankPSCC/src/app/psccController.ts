@@ -2373,7 +2373,12 @@ export class PsccController {
         pane.selectionEnd,
         args.dir as 'inc' | 'dec',
       );
-      if (!res.changed) return { changed: false };
+      if (!res.changed) {
+        if (res.caret !== pane.caretPos) {
+          this.updatePaneCaret(pane, res.caret, res.caret, true);
+        }
+        return { changed: false, caret: res.caret };
+      }
       this.applyEditorBodyMutation(pane, res.text, res.caret);
       return { changed: true, caret: res.caret };
     });
@@ -5822,7 +5827,38 @@ export class PsccController {
     return pane.htmlPrepared;
   }
 
-  async createNewThink(initialTitle = '新しいThink'): Promise<OpenThinkDoc | null> {
+  /**
+   * Resolve the category for a new Think created from a ThinkList panel:
+   * 1. If the panel's ContentType filter has exactly 1 type selected -> that type.
+   * 2. Else if a file is focused (list cursor item first, otherwise focused Working pane) -> that file's category.
+   * 3. Otherwise -> `'memo'`.
+   */
+  resolveNewThinkCategoryForList(panel: ThinkListPanelId): string {
+    const prefix = listStatusPrefix(panel);
+    const contentTypes = parseContentTypesCsv(this.store.getString(`${prefix}.Filter.ContentTypes`));
+    if (contentTypes.size === 1) {
+      const [onlyType] = contentTypes;
+      if (onlyType) return onlyType;
+    }
+    const cursorId = this.store.getString(`${prefix}.Filter.CursorPosID`);
+    if (cursorId) {
+      const cursorItem = this.thinks.find((t) => t.thinkid === cursorId);
+      if (cursorItem?.category) return cursorItem.category;
+    }
+    const focusedPaneCat = this.getFocusedPaneInternal()?.doc?.category;
+    if (focusedPaneCat) return focusedPaneCat;
+    return 'memo';
+  }
+
+  async createNewThinkForList(panel: ThinkListPanelId, initialTitle?: string): Promise<OpenThinkDoc | null> {
+    const category = this.resolveNewThinkCategoryForList(panel);
+    return this.createNewThink(initialTitle, { category });
+  }
+
+  async createNewThink(
+    initialTitle = '新しいThink',
+    opts: { category?: string } = {},
+  ): Promise<OpenThinkDoc | null> {
     if (!this.vault) {
       this.setNotice({ kind: 'error', message: '先にVaultフォルダを開いてください。' });
       return null;
@@ -5846,10 +5882,14 @@ export class PsccController {
       thinkid = `${generateThinkId(now)}-${seq++}`;
     }
 
-    const body = `# ${initialTitle}\n\n`;
+    const category = (opts.category?.trim() || 'memo').toLowerCase();
+    const body =
+      category === 'project'
+        ? createProjectTemplateBody({ title: initialTitle })
+        : `# ${initialTitle}\n\n`;
     const md = serializeMdRecord({
       thinkid,
-      category: 'memo',
+      category,
       title: initialTitle,
       keywords: null,
       relatedIds: null,
@@ -5862,7 +5902,7 @@ export class PsccController {
     this.upsertThinkInList(
       {
         thinkid,
-        category: 'memo',
+        category,
         title: initialTitle,
         keywords: '',
         relatedIds: '',
@@ -5875,7 +5915,7 @@ export class PsccController {
       new TextEncoder().encode(md).byteLength,
     );
     const doc = await this.openThinkInEditor(thinkid);
-    this.setNotice({ kind: 'ok', message: `新規Thinkを作成しました: ${thinkid}` });
+    this.setNotice({ kind: 'ok', message: `新規Think(${category})を作成しました: ${thinkid}` });
     return doc;
   }
 

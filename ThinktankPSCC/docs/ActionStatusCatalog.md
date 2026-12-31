@@ -93,7 +93,7 @@
 | `Harvest.FocusMemory.UIComponent` | Harvestフォーカス記憶（UI部品） | Harvestパネルを離れた際のUI部品記憶（再フォーカス時に復元） | string | - | `None` | false | false | app | 無 |
 | `ToolBar.FocusMemory.SubPanel` | ToolBarフォーカス記憶（サブパネル） | ToolBarを離れた際のサブパネル記憶（再フォーカス時に復元） | string | - | `None` | false | false | app | 無 |
 | `ToolBar.FocusMemory.UIComponent` | ToolBarフォーカス記憶（UI部品） | ToolBarを離れた際のUI部品記憶（再フォーカス時に復元） | string | - | `None` | false | false | app | 無 |
-| `Application.CheckedItem.IDs` | チェック済みアイテムID群 | 一覧でチェックされているThink IDのCSV | string | /^(\d{4}-\d{2}-\d{2}-\d{6}(,\d{4}-\d{2}-\d{2}-\d{6})*)?$/ | `""` | false | false | app | 無 |
+| `Application.CheckedItem.IDs` | チェック済みアイテムID群 | 一覧でチェックされているThink IDのCSV | string | /^([^,]+(,[^,]+)*)?$/ | `""` | false | false | app | 無 |
 | `Application.PanelDisplay.Mode` | パネル表示モード | パネル表示モード（Think=全表示, Edit=簡易表示） | enum | Think \| Edit | `Edit` | true | true | app | 無 |
 | `Application.Display.Zoom` | 表示倍率 | 表示文字サイズの倍率（％）。50〜200、stepで10刻み増減 | number | 50..200 | `100` | true | true | pc | 無 |
 | `Application.Status.ExMode` | 拡張ショートカットモード | 一時拡張ショートカットモード（None / ExApp / ExOpt / ExDate） | enum | None \| ExApp \| ExOpt \| ExDate | `None` | true | false | app | 有 (Alt+A (set), Alt+O (set)) |
@@ -124,7 +124,7 @@
 | `ThinktankPanel.Area.UserWidth` | Thinktankパネルユーザー幅 | Splitterドラッグで設定したThinktankパネルの幅（px） | number | 120..1200 | `280` | true | true | pc | 無 |
 | `ThinktankPanel.Area.IsOpen` | Thinktankパネル表示 | Thinktankパネルを開いているかどうか | boolean | true \| false | `true` | true | true | pc | 有 (Alt+1 (toggle)) |
 | `ThinktankPanel.Mode.Name` | Thinktankパネルモード | Thinktankパネルの表示モード | enum | Filter \| Chat \| Project \| Aiview \| Aichat \| Settings | `Filter` | true | true | app | 無 |
-| `ThinktankPanel.CurrentItem.ID` | Thinktank選択項目ID | Thinktankパネルで現在フォーカス中のThink ID | string | /^(\d{4}-\d{2}-\d{2}-\d{6})?$/ | `""` | false | false | app | 無 |
+| `ThinktankPanel.CurrentItem.ID` | Thinktank選択項目ID | Thinktankパネルで現在フォーカス中のThink ID | string | - | `""` | false | false | app | 無 |
 | `ThinktankPanel.Project.ID` | ThinktankプロジェクトID | Thinktankパネルでロード中のプロジェクトThink ID（母集合切替に使用） | string | - | `none` | true | true | vault | 無 |
 | `ThinktankPanel.Filter.ContentTypes` | Thinktank一覧表示種別 | Thinktank一覧で表示するContentTypeのCSV | string | - | `memo,aiview,project,table,links,chat,html,skill` | true | true | pc | 無 |
 | `ThinktankPanel.Filter.Columns` | Thinktank一覧表示列設定 | Thinktank一覧の列表示と順序（JSON配列） | string | - | `[{"field":"Bundle","visible":false},{"field":"Name","visible":true},{"field":"ID","visible":true},{"field":"UpdatedAt","visible":true},{"field":"ContentType","visible":false},{"field":"Keywords","visible":false},{"field":"RelatedIDs","visible":false}]` | true | true | pc | 無 |
@@ -145,7 +145,7 @@
 | `SeedsPanel.Area.UserWidth` | Seedsパネルユーザー幅 | Splitterドラッグで設定したSeedsパネルの幅（px） | number | 120..1200 | `280` | true | true | pc | 無 |
 | `SeedsPanel.Area.IsOpen` | Seedsパネル表示 | Seedsパネルを開いているかどうか | boolean | true \| false | `true` | true | true | pc | 有 (Alt+2 (toggle)) |
 | `SeedsPanel.Mode.Name` | Seedsパネルモード | Seedsパネルの表示モード | enum | Filter \| Chat \| Project \| Aiview \| Aichat \| Settings | `Filter` | true | true | app | 無 |
-| `SeedsPanel.CurrentItem.ID` | Seeds選択項目ID | Seedsパネルで現在フォーカス中のThink ID | string | /^(\d{4}-\d{2}-\d{2}-\d{6})?$/ | `""` | false | false | app | 無 |
+| `SeedsPanel.CurrentItem.ID` | Seeds選択項目ID | Seedsパネルで現在フォーカス中のThink ID | string | - | `""` | false | false | app | 無 |
 | `SeedsPanel.Project.ID` | SeedsプロジェクトID | Seedsパネルで選択中のプロジェクトThink ID | string | - | `none` | true | true | vault | 無 |
 | `SeedsPanel.Filter.ContentTypes` | Seeds一覧表示種別 | Seeds一覧で表示するContentTypeのCSV | string | - | `memo,aiview,project,table,links,chat,html,skill` | true | true | pc | 無 |
 | `SeedsPanel.Filter.Columns` | Seeds一覧表示列設定 | Seeds一覧の列表示と順序（JSON配列） | string | - | `[{"field":"Bundle","visible":false},{"field":"Name","visible":true},{"field":"ID","visible":true},{"field":"UpdatedAt","visible":true},{"field":"ContentType","visible":false},{"field":"Keywords","visible":false},{"field":"RelatedIDs","visible":false}]` | true | true | pc | 無 |
