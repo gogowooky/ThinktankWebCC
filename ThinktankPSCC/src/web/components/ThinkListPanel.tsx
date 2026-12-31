@@ -258,35 +258,19 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
           </svg>
         </button>
         {panel === 'Thinktank' ? (
-          <>
-            <button
-              type="button"
-              className="pscc-ribbon-btn"
-              disabled={!hasChecked || !snap.vault || snap.vault.isReadOnly}
-              title="チェックアイテムからprojectを作成"
-              aria-label="チェックアイテムからprojectを作成"
-              onClick={() => void controller.createProject('Thinktank', { fromChecked: true })}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
-                <line x1="12" y1="10" x2="12" y2="16" />
-                <line x1="9" y1="13" x2="15" y2="13" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              className="pscc-ribbon-btn danger"
-              disabled={!hasChecked || !snap.vault || snap.vault.isReadOnly}
-              title="チェック中のアイテムを削除（trash/へ退避）"
-              aria-label="チェック中のアイテムを削除"
-              onClick={() => void controller.deleteCheckedThinks()}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <polyline points="3 6 5 6 21 6" />
-                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-              </svg>
-            </button>
-          </>
+          <button
+            type="button"
+            className="pscc-ribbon-btn danger"
+            disabled={!hasChecked || !snap.vault || snap.vault.isReadOnly}
+            title="チェック中のアイテムを削除（trash/へ退避）"
+            aria-label="チェック中のアイテムを削除"
+            onClick={() => void controller.deleteCheckedThinks()}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+            </svg>
+          </button>
         ) : (
           <button
             type="button"
@@ -296,7 +280,13 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
             aria-label="チェック中のアイテムをBundleから除外"
             onClick={() => void controller.excludeCheckedFromProject('Seeds')}
           >
-            除外
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M11 12H3" />
+              <path d="M16 6H3" />
+              <path d="M16 18H3" />
+              <path d="m19 10-4 4" />
+              <path d="m15 10 4 4" />
+            </svg>
           </button>
         )}
         <button
@@ -352,7 +342,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
         />
       )}
 
-      {/* ── Menu Drawer (新規作成 / 表示更新 / フィルター選択 / 表示項目とソート) ── */}
+      {/* ── Menu Drawer (新規作成 / チェックアイテムからprojectを作成 / 表示更新 / フィルター選択 / 表示項目とソート) ── */}
       {showMenuDrawer && (
         <div
           className="pscc-list-drawer"
@@ -374,23 +364,43 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
           <div className="pscc-list-drawer-body">
             <div className="pscc-list-drawer-actions">
               {panel === 'Thinktank' && (
-                <button
-                  type="button"
-                  className="pscc-list-drawer-action-btn"
-                  disabled={!snap.vault || snap.vault.isReadOnly}
-                  title="新規Thinkを作成"
-                  aria-label="新規作成"
-                  onClick={() => {
-                    void controller.createNewThinkForList(panel);
-                    setShowMenuDrawer(false);
-                  }}
-                >
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                    <line x1="12" y1="5" x2="12" y2="19" />
-                    <line x1="5" y1="12" x2="19" y2="12" />
-                  </svg>
-                  <span>新規作成</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="pscc-list-drawer-action-btn"
+                    disabled={!snap.vault || snap.vault.isReadOnly}
+                    title="新規Thinkを作成"
+                    aria-label="新規作成"
+                    onClick={() => {
+                      void controller.createNewThinkForList(panel);
+                      setShowMenuDrawer(false);
+                    }}
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                      <line x1="12" y1="5" x2="12" y2="19" />
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                    </svg>
+                    <span>新規作成</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="pscc-list-drawer-action-btn"
+                    disabled={!hasChecked || !snap.vault || snap.vault.isReadOnly}
+                    title="チェックアイテムからprojectを作成"
+                    aria-label="チェックアイテムからprojectを作成"
+                    onClick={() => {
+                      void controller.createProject('Thinktank', { fromChecked: true });
+                      setShowMenuDrawer(false);
+                    }}
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
+                      <line x1="12" y1="10" x2="12" y2="16" />
+                      <line x1="9" y1="13" x2="15" y2="13" />
+                    </svg>
+                    <span>チェックアイテムからprojectを作成</span>
+                  </button>
+                </>
               )}
               <button
                 type="button"

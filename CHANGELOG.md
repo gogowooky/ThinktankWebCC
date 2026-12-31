@@ -2,6 +2,14 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.79 feat(pscc): Think一覧のproject作成をドローワーへ移動・Seeds除外ボタンをアイコン化
+
+- 日付: 2026-12-31
+
+- Thinktank > Think一覧の「チェックアイテムからprojectを作成」ボタンを横リボンからメニュードローワー内（`.pscc-list-drawer-actions`）へ移動。
+- Seeds > Think一覧の「除外」ボタンのテキスト表示を `ListX` SVG アイコンに変更。
+- `tests/thinktank-ui-drawer-settings.test.ts` にドローワー配置・Seeds除外アイコンの検証を追加（全119テスト通過）。
+
 ### v2.7.78 feat(pscc): Thinktank設定セクション開閉化・配置入替・Think一覧メニュードローワー化・フィルターアイコン変更
 
 - 日付: 2026-12-31

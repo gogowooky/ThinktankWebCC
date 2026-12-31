@@ -71,8 +71,9 @@ describe('Thinktank Settings collapsible sections & ThinkListPanel drawer/icons'
     expect(firstBtnMatch?.[0]).toContain('data-list-menu-drawer-toggle="true"');
     expect(firstBtnMatch?.[0]).toContain('aria-expanded="false"');
 
-    // The 4 drawer items are no longer standalone buttons in the horizontal ribbon
+    // The consolidated drawer items are no longer standalone buttons in the horizontal ribbon
     expect(ribbonHtml).not.toContain('aria-label="新規Thinkを作成"');
+    expect(ribbonHtml).not.toContain('aria-label="チェックアイテムからprojectを作成"');
     expect(ribbonHtml).not.toContain('aria-label="表示更新"');
     expect(ribbonHtml).not.toContain('aria-label="表示項目とソート"');
     expect(ribbonHtml).not.toContain('aria-label="フィルター選択"');
@@ -81,13 +82,28 @@ describe('Thinktank Settings collapsible sections & ThinkListPanel drawer/icons'
     expect(html).toContain('<span class="pscc-filter-label" title="タイトル・キーワード絞り込み">標</span>');
     expect(html).toContain('<span class="pscc-filter-label" title="本文全文検索">記</span>');
 
-    // Drawer source contains all 4 consolidated items inside data-list-menu-drawer
+    // Drawer source contains all consolidated items inside data-list-menu-drawer
     const listSrc = readFileSync(resolve(psccRoot, 'src/web/components/ThinkListPanel.tsx'), 'utf8');
     expect(listSrc).toContain('data-list-menu-drawer="true"');
     expect(listSrc).toContain('<span>新規作成</span>');
+    expect(listSrc).toContain('<span>チェックアイテムからprojectを作成</span>');
     expect(listSrc).toContain('<span>表示更新</span>');
     expect(listSrc).toContain('data-drawer-section="filter-select"');
     expect(listSrc).toContain('data-drawer-section="columns-sort"');
+
+    // Seeds Think一覧 ribbon uses an SVG icon (ListX) for the exclude button instead of text "除外"
+    ctrl.executeExpression('set SeedsPanel.Mode.Name List');
+    const seedsHtml = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    const seedsRibbonMatch = seedsHtml.match(
+      /<div class="pscc-menu-ribbon" role="toolbar" aria-label="Seeds Think一覧リボン">([\s\S]*?)<\/div>/,
+    );
+    expect(seedsRibbonMatch).not.toBeNull();
+    const excludeBtnMatch = seedsRibbonMatch![1].match(
+      /<button[^>]*aria-label="チェック中のアイテムをBundleから除外"[^>]*>([\s\S]*?)<\/button>/,
+    );
+    expect(excludeBtnMatch).not.toBeNull();
+    expect(excludeBtnMatch![1]).toContain('<svg');
+    expect(excludeBtnMatch![1]).not.toContain('除外');
 
     ctrl.dispose();
   });
