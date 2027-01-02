@@ -1,6 +1,6 @@
 {
   "name": "thinktank-pscc",
-  "version": "0.1.0",
+  "version": "2.7.84",
   "private": true,
   "type": "module",
   "description": "ThinktankPSCC Action/Status Registry and Operation Expression Parser",

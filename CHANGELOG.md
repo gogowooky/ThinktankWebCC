@@ -2,6 +2,13 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.84 chore: git-update時にThinktankPSCCのversionも同期更新するよう変更
+
+- 日付: 2027-01-02
+
+- `.agent/skills/git-update/SKILL.md` と `.claude/skills/git-update/SKILL.md` を更新し、`git-update` 実行時にルートと `ThinktankPSCC` の `package.json`・`package-lock.json` を同じバージョンへ同期更新する手順に変更。
+- `ThinktankPSCC/package.json`・`ThinktankPSCC/package-lock.json` のバージョンを本体と同じ `2.7.84` に同期。
+
 ### v2.7.83 feat(pscc): Monacoマルチカーソル・リンクTooltip・selectionVersion同期とカテゴリ/フォーマット解析改善
 
 - 日付: 2027-01-02

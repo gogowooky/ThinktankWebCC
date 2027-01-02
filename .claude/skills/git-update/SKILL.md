@@ -9,7 +9,8 @@ description: 本アプリの更新分をGitHubに登録し、その際version情
 版の記録だけのコミットは作らない。変更・版・更新履歴を1つのコミットにまとめる。
 
 1. 版を上げる
-　`npm version patch --no-git-tag-version` を実行する（package.json と package-lock.json の version の3桁目が同時に+1される）
+　ルートで `npm version patch --no-git-tag-version` を実行する（ルートの package.json と package-lock.json の version の3桁目が同時に+1される）。
+　続けて `ThinktankPSCC` 側も同じバージョンに揃える：`npm --prefix ThinktankPSCC version <新バージョン> --no-git-tag-version`（ThinktankPSCC/package.json と ThinktankPSCC/package-lock.json の version が同時に更新される）。
 
 2. CHANGELOG.md の先頭（コメント行の直下）に、新しいエントリを追記する（新しい順）
 　・見出し: `### v<バージョン> <コミットタイトル>`
@@ -18,7 +19,7 @@ description: 本アプリの更新分をGitHubに登録し、その際version情
 　コミット番号は書かない（版とコミットの対応は git log で分かる）
 　CHANGELOG.md は大きいので、全体を読まずに先頭の数十行だけを読んで追記する
 
-3. 変更したファイルと package.json・package-lock.json・CHANGELOG.md を1つのコミットにまとめてコミットし、GitHub にプッシュする
+3. 変更したファイルと package.json・package-lock.json・ThinktankPSCC/package.json・ThinktankPSCC/package-lock.json・CHANGELOG.md を1つのコミットにまとめてコミットし、GitHub にプッシュする
 
 copyright.txt は書き換えない。画面に出す版・コミット番号・日時・メッセージは、ビルドの時点で package.json と git から自動で入る（scripts/buildInfo.mjs）。
 
