@@ -149,8 +149,10 @@ describe('Fidelity & Responsiveness Fix (2026-12-24)', () => {
     expect(harvestSettingsHtml).not.toContain('段階D');
     expect(harvestSettingsHtml).not.toContain('段階E');
 
-    // Check WorkingSetting DataGrid / Chat / Skill / Html / Markdown tabs
-    for (const mode of ['Chatsetting', 'Skillsetting', 'Datagrid', 'Html', 'Markdown'] as const) {
+    // Check WorkingSetting DataGrid / Chat / Markdown tabs (Skill / Html settings are omitted)
+    expect(defaultHtml).not.toContain('id="WorkingSkillSetting"');
+    expect(defaultHtml).not.toContain('id="WorkingHtml"');
+    for (const mode of ['Chatsetting', 'Datagrid', 'Markdown'] as const) {
       ctrl.selectPanelMode('WorkingSetting', mode);
       const html = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
       expect(html).not.toContain('段階D');

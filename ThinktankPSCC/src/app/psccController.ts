@@ -25,7 +25,7 @@ import {
 import type { StatusScope, StatusValue, StyleAttribute, StyleSpec } from '../registry/types.ts';
 import type { FocusMemoryManager, KeyFocusState } from '../store/focusMemory.ts';
 import { StatusStore } from '../store/statusStore.ts';
-import { generateThinkId, parseMdRecord, serializeMdRecord } from '../vault/mdFormat.ts';
+import { generateThinkId, normalizeCategory, parseMdRecord, serializeMdRecord } from '../vault/mdFormat.ts';
 import {
   buildHeadingOutline,
   clampPos,
@@ -142,6 +142,14 @@ import {
   type PaneDisplayMode,
 } from './paneModes.ts';
 import {
+  getDefaultPanelColors,
+  matchPanelColorPresetId,
+  PANEL_COLOR_PRESETS,
+  PANEL_COLOR_ROWS,
+  USER_PANEL_COLOR_PRESET_ID,
+  type PanelColorPresetId,
+} from './panelColorPresets.ts';
+import {
   clampAreaWidth,
   COLLAPSIBLE_PANELS,
   isCollapsiblePanel,
@@ -163,7 +171,7 @@ import {
   serializeSearchTagContent,
   type SearchTagEntry,
 } from './searchTags.ts';
-import { buildDynamicThemeCss, formatStatusDisplayValue } from './styleCss.ts';
+import { buildDynamicThemeCss, colorToHexInput, formatStatusDisplayValue } from './styleCss.ts';
 import {
   addFilesToProjectBody,
   ALL_CONTENT_TYPES,
@@ -479,6 +487,7 @@ export interface PsccSnapshot {
   readonly keyActionState: KeyActionTelemetry;
   readonly configSectionFocus: Readonly<Record<string, number>>;
   readonly configSectionOpen: Readonly<Record<string, boolean>>;
+  readonly panelColorPresetId: PanelColorPresetId;
   readonly dynamicThemeCss: string;
   readonly styleVersion: number;
   readonly lineNumbersVisible: boolean;
@@ -666,6 +675,8 @@ export class PsccController {
   private configSectionRegistry = new Map<string, string[]>();
   private configSectionFocus: Record<string, number> = {};
   private configSectionOpen: Record<string, boolean> = {};
+  private panelColorPresetId: PanelColorPresetId = 'default';
+  private userPanelColors: Record<string, string> = getDefaultPanelColors();
   private styleVersion = 0;
 
   // Performance batching, debounce, and derived-snapshot caches
@@ -1392,6 +1403,10 @@ export class PsccController {
     return true;
   }
 
+  isStatusImplemented(statusId: string): boolean {
+    return this.registry.hasStatus(statusId);
+  }
+
   listKeyBindingsWithStatus(): KeyBindingStatusEntry[] {
     return this.bindings.map((binding) => ({
       binding,
@@ -2002,7 +2017,7 @@ export class PsccController {
       }
 
       const initialDisplayMode: PaneDisplayMode =
-        meta?.category === 'html'
+        meta?.category === 'page' || meta?.category === 'html'
           ? 'Html'
           : meta?.category === 'table'
             ? 'Datagrid'
@@ -2064,10 +2079,12 @@ export class PsccController {
     };
 
     this.handlers.bind('ToolBar.Text.Focus', ({ args }) => {
+      if (args.mode === 'command') {
+        return false;
+      }
       const modeMap: Record<string, string> = {
         search: 'Search',
         highlighter: 'Highlighter',
-        command: 'Command',
       };
       const targetMode = modeMap[args.mode] ?? this.store.getString('ToolBar.Mode.Name');
       if (modeMap[args.mode]) {
@@ -2907,10 +2924,20 @@ export class PsccController {
       return { closed: paneId };
     }
 
+    const closingThinkId = closingPane.doc?.thinkid ?? null;
     const order = this.getOrderedPaneIds();
     const closingIdx = order.indexOf(paneId);
 
     this.panes.delete(paneId);
+    if (closingThinkId) {
+      const stillOpen = [...this.panes.values()].some((p) => p.doc?.thinkid === closingThinkId);
+      if (!stillOpen) {
+        this.workingTabIds = this.workingTabIds.filter((id) => id !== closingThinkId);
+        if (this.workingTabCursorId === closingThinkId) {
+          this.workingTabCursorId = this.workingTabIds[0] ?? '';
+        }
+      }
+    }
     const nextLayout = removePaneFromLayout(this.layout, paneId);
     const remainingOrder = this.getOrderedPaneIds();
     this.layout = nextLayout ?? createHorizontalPaneLayout(remainingOrder);
@@ -3795,6 +3822,7 @@ export class PsccController {
     this.hello = await this.host.hello();
     await this.loadPersistedScope('app');
     await this.loadPersistedScope('pc');
+    this.syncPanelColorPresetFromStore();
     this.persistenceLoaded = true;
 
     const savedVaultPath = this.store.getString('App.Vault.Path');
@@ -4982,8 +5010,19 @@ export class PsccController {
     return true;
   }
 
+  private hasOpenPaneContent(): boolean {
+    return [...this.panes.values()].some((p) => Boolean(p.doc) || Boolean(p.htmlPath));
+  }
+
   /** WorkingSetting Pane action: split focused pane in any of the 4 directions (`left`/`right`/`top`/`bottom`). */
   splitFocusedPane(dir: PaneEdgeDirection, kind?: PaneKind): string | null {
+    if (!this.hasOpenPaneContent()) {
+      this.setNotice({
+        kind: 'info',
+        message: '表示中のペインがないため分割できません。',
+      });
+      return null;
+    }
     const maxPanes = this.store.getNumber('WorkingPanel.Panes.MaxCount');
     if (this.panes.size >= maxPanes) {
       this.setNotice({
@@ -5013,6 +5052,13 @@ export class PsccController {
 
   /** WorkingSetting Pane action: add a new pane at the outer edge (`left`/`right`/`top`/`bottom`) of the root layout. */
   addPaneAtEdge(dir: PaneEdgeDirection, kind?: PaneKind): string | null {
+    if (!this.hasOpenPaneContent()) {
+      this.setNotice({
+        kind: 'info',
+        message: '表示中のペインがないため追加できません。',
+      });
+      return null;
+    }
     const maxPanes = this.store.getNumber('WorkingPanel.Panes.MaxCount');
     if (this.panes.size >= maxPanes) {
       this.setNotice({
@@ -5046,7 +5092,9 @@ export class PsccController {
         newPane.fileHistory = [refSource.thinkid];
         newPane.fileHistoryPos = 1;
       }
-    } else if (newPane.kind === 'html') {
+      return;
+    }
+    if (newPane.kind === 'html') {
       if (this.htmlFiles.length > 0) {
         newPane.htmlSource = 'file';
         newPane.htmlPath = this.htmlFiles[0].path;
@@ -5055,17 +5103,42 @@ export class PsccController {
         newPane.htmlSource = 'think';
         newPane.htmlPrepared = prepareSafeHtmlDocument(extractHtmlFromThinkBody('').html, { title: 'HTML' });
       }
+      return;
+    }
+
+    // Editor pane: prefer an open Working tab not currently shown in any Pane;
+    // otherwise reuse a Think already shown in a Pane.
+    const shownThinkIds = new Set<string>();
+    for (const p of this.panes.values()) {
+      if (p.id !== newPane.id && p.doc?.thinkid) {
+        shownThinkIds.add(p.doc.thinkid);
+      }
+    }
+    const hiddenWorkingThinkId = this.workingTabIds.find((tid) => !shownThinkIds.has(tid));
+    if (hiddenWorkingThinkId) {
+      void this.openThinkInPane(newPane.id, hiddenWorkingThinkId);
+      return;
+    }
+    const fallbackDoc =
+      anchor?.doc ??
+      [...this.panes.values()].find((p) => p.id !== newPane.id && p.doc)?.doc ??
+      null;
+    if (fallbackDoc) {
+      newPane.kind = 'reference';
+      newPane.doc = { ...fallbackDoc, dirty: false };
+      newPane.fileHistory = [fallbackDoc.thinkid];
+      newPane.fileHistoryPos = 1;
     }
   }
 
-  /** WorkingSetting Pane action: reset to a single clean pane (skipping dirty panes if unsaved). */
+  /** WorkingSetting Pane action: exclude all panes and clear open Working tabs (skipping if dirty). */
   clearAllPanes(): boolean {
     const dirtyPane = [...this.panes.values()].find((p) => p.kind === 'editor' && p.doc?.dirty);
     if (dirtyPane) {
       this.pendingClosePaneId = dirtyPane.id;
       this.setNotice({
         kind: 'info',
-        message: `未保存のペイン（${dirtyPane.id}）があるため全消去できません。先に保存または破棄してください。`,
+        message: `未保存のペイン（${dirtyPane.id}）があるため全除外できません。先に保存または破棄してください。`,
       });
       return false;
     }
@@ -5075,15 +5148,17 @@ export class PsccController {
     this.panes.set(fresh.id, fresh);
     this.layout = createSinglePaneLayout(fresh.id);
     this.focusedPaneId = fresh.id;
+    this.workingTabIds = [];
+    this.workingTabCursorId = '';
     this.paneMenuOpenForId = null;
     this.historyMenuOpenForId = null;
     this.focusMemory.setFocus({ panel: 'Working', subPanel: fresh.id, uiComponent: 'TextEditor' });
     this.syncAllPaneStatuses({ persistToStore: true });
-    this.setNotice({ kind: 'ok', message: 'ペインを初期化しました（編集ペイン1枚）。' });
+    this.setNotice({ kind: 'ok', message: 'すべてのペインを除外しました。' });
     return true;
   }
 
-  /** WorkingSetting Pane action: close panes whose Think is not in the currently loaded Seeds Bundle. */
+  /** WorkingSetting Pane action: exclude all panes and Working tabs whose Think is not in the currently loaded Seeds Project. */
   closePanesNotInSeedsBundle(): number {
     const seedsId = this.store.getString('SeedsPanel.Project.ID');
     if (!seedsId || seedsId === 'none') {
@@ -5097,17 +5172,25 @@ export class PsccController {
       if (!p) return false;
       if (p.kind === 'editor' && p.doc?.dirty) return false;
       const tid = p.doc?.thinkid;
+      if (this.panes.size <= 1 && !tid && !p.htmlPath) return false;
       return !tid || !allowed.has(tid);
     });
     let closed = 0;
     for (const id of candidates) {
-      if (this.panes.size <= 1) break;
       const res = this.performClosePane(id);
       if (res.closed) closed += 1;
     }
+    const prevTabCount = this.workingTabIds.length;
+    this.workingTabIds = this.workingTabIds.filter((tid) => allowed.has(tid));
+    if (this.workingTabCursorId && !allowed.has(this.workingTabCursorId)) {
+      this.workingTabCursorId = this.workingTabIds[0] ?? '';
+    }
+    if (this.workingTabIds.length !== prevTabCount) {
+      this.emit();
+    }
     this.setNotice({
       kind: 'ok',
-      message: `Project外のペインを ${closed} 枚閉じました。`,
+      message: `Project外のファイルを ${closed} 件除外しました。`,
     });
     return closed;
   }
@@ -5418,7 +5501,7 @@ export class PsccController {
   private getSectionsForConfigSubPanel(subPanel: string): string[] {
     const registered = this.configSectionRegistry.get(subPanel);
     if (registered && registered.length > 0) return registered;
-    if (subPanel === 'PanesConfig') return ['actions', 'panelColors'];
+    if (subPanel === 'PanesConfig') return ['actions'];
     if (subPanel === 'TextEditorConfig') {
       return ['configMemo', 'display', 'baseColors', 'commentColors', 'bulletColors', 'headingColors', 'indentColors', 'highlightColors'];
     }
@@ -5432,13 +5515,120 @@ export class PsccController {
     return this.configSectionOpen[key] ?? defaultOpen;
   }
 
-  toggleConfigSection(subPanel: string, sectionId: string, defaultOpen = true): boolean {
+  toggleConfigSection(
+    subPanel: string,
+    sectionId: string,
+    defaultOpen = true,
+    options?: { all?: boolean },
+  ): boolean {
     const key = `${subPanel}:${sectionId}`;
     const cur = this.configSectionOpen[key] ?? defaultOpen;
     const next = !cur;
-    this.configSectionOpen = { ...this.configSectionOpen, [key]: next };
+    if (options?.all) {
+      const sections = new Set(this.getSectionsForConfigSubPanel(subPanel));
+      sections.add(sectionId);
+      const updated: Record<string, boolean> = { ...this.configSectionOpen };
+      for (const id of sections) {
+        updated[`${subPanel}:${id}`] = next;
+      }
+      this.configSectionOpen = updated;
+    } else {
+      this.configSectionOpen = { ...this.configSectionOpen, [key]: next };
+    }
     this.emit();
     return next;
+  }
+
+  // ── Panel Color Preset Helpers (`Thinktank>設定>パネル表示>パネル色`) ──
+
+  private getCurrentPanelColorsFromStore(): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const row of PANEL_COLOR_ROWS) {
+      const spec = this.store.get(row.statusId) as StyleSpec | undefined;
+      out[row.statusId] = colorToHexInput(spec?.foreground, PANEL_COLOR_PRESETS[0].colors[row.statusId] ?? '#1d618f');
+    }
+    return out;
+  }
+
+  private persistPanelColorStateToLocalStorage(): void {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      localStorage.setItem('pscc:panelColorPresetId', this.panelColorPresetId);
+      localStorage.setItem('pscc:panelColorUserColors', JSON.stringify(this.userPanelColors));
+    } catch {
+      // ignore storage errors in restricted environments
+    }
+  }
+
+  private syncPanelColorPresetFromStore(): void {
+    const current = this.getCurrentPanelColorsFromStore();
+    let storedPreset: PanelColorPresetId | null = null;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const rawUser = localStorage.getItem('pscc:panelColorUserColors');
+        if (rawUser) {
+          const parsed = JSON.parse(rawUser) as Record<string, unknown>;
+          const merged = getDefaultPanelColors();
+          for (const row of PANEL_COLOR_ROWS) {
+            const val = parsed[row.statusId];
+            if (typeof val === 'string' && /^#[0-9a-f]{6}$/i.test(val)) {
+              merged[row.statusId] = val.toLowerCase();
+            }
+          }
+          this.userPanelColors = merged;
+        }
+        const rawPreset = localStorage.getItem('pscc:panelColorPresetId');
+        if (
+          rawPreset === 'default' ||
+          rawPreset === 'ocean' ||
+          rawPreset === 'forest' ||
+          rawPreset === 'warm' ||
+          rawPreset === 'user'
+        ) {
+          storedPreset = rawPreset;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    const matched = matchPanelColorPresetId(current);
+    if (matched === USER_PANEL_COLOR_PRESET_ID) {
+      this.panelColorPresetId = USER_PANEL_COLOR_PRESET_ID;
+      this.userPanelColors = { ...current };
+    } else if (storedPreset === USER_PANEL_COLOR_PRESET_ID) {
+      this.panelColorPresetId = USER_PANEL_COLOR_PRESET_ID;
+    } else {
+      this.panelColorPresetId = matched;
+    }
+  }
+
+  selectPanelColorPreset(presetId: PanelColorPresetId): void {
+    this.panelColorPresetId = presetId;
+    const colors =
+      presetId === USER_PANEL_COLOR_PRESET_ID
+        ? this.userPanelColors
+        : (PANEL_COLOR_PRESETS.find((p) => p.id === presetId)?.colors ?? PANEL_COLOR_PRESETS[0].colors);
+    this.runBatched(() => {
+      for (const row of PANEL_COLOR_ROWS) {
+        const hex = colors[row.statusId];
+        if (hex) {
+          this.updateStyleStatus(row.statusId, { foreground: hex });
+        }
+      }
+    });
+    this.persistPanelColorStateToLocalStorage();
+    this.emit();
+  }
+
+  updateUserPanelColor(statusId: string, hex: string): boolean {
+    if (this.panelColorPresetId !== USER_PANEL_COLOR_PRESET_ID) {
+      return false;
+    }
+    this.userPanelColors = { ...this.userPanelColors, [statusId]: hex };
+    this.updateStyleStatus(statusId, { foreground: hex });
+    this.persistPanelColorStateToLocalStorage();
+    return true;
   }
 
   // ── ToolBar 7-Mode Helpers (Command, Status, Search, Highlighter, KeyAction) ──
@@ -5959,7 +6149,7 @@ export class PsccController {
       thinkid = `${generateThinkId(now)}-${seq++}`;
     }
 
-    const category = (opts.category?.trim() || 'memo').toLowerCase();
+    const category = normalizeCategory(opts.category?.trim().toLowerCase() || 'memo');
     const body =
       category === 'project'
         ? createProjectTemplateBody({ title: initialTitle })
@@ -6515,6 +6705,7 @@ export class PsccController {
       keyActionState: { ...this.keyActionState },
       configSectionFocus: { ...this.configSectionFocus },
       configSectionOpen: { ...this.configSectionOpen },
+      panelColorPresetId: this.panelColorPresetId,
       dynamicThemeCss,
       styleVersion: this.styleVersion,
       lineNumbersVisible: this.store.getBoolean('TextEditor.LineNumbers.IsVisible'),

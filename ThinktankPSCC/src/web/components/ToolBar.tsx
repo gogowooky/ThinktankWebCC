@@ -1,11 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { formatCopyrightBarText } from '../../app/buildInfo.ts';
 import type { PsccController, PsccSnapshot } from '../../app/psccController.ts';
 
 export type ToolBarModeName =
-  | 'Status'
   | 'Highlighter'
   | 'KeyAction'
-  | 'Command'
   | 'Search'
   | 'Reminder'
   | 'Copyright';
@@ -18,16 +17,6 @@ interface ModeMeta {
 }
 
 const TOOLBAR_MODES: readonly ModeMeta[] = [
-  {
-    id: 'Status',
-    label: 'Status',
-    placeholder: 'Status IDs (CSV)...',
-    icon: (
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-      </svg>
-    ),
-  },
   {
     id: 'Highlighter',
     label: 'Highlighter',
@@ -47,17 +36,6 @@ const TOOLBAR_MODES: readonly ModeMeta[] = [
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
         <rect x="2" y="4" width="20" height="16" rx="2" />
         <path d="M6 8h.001M10 8h.001M14 8h.001M18 8h.001M8 12h.001M12 12h.001M16 12h.001M7 16h10" />
-      </svg>
-    ),
-  },
-  {
-    id: 'Command',
-    label: 'Command',
-    placeholder: 'Action ID / set|toggle|cycle|step 式...',
-    icon: (
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <polyline points="4 17 10 11 4 5" />
-        <line x1="12" y1="19" x2="20" y2="19" />
       </svg>
     ),
   },
@@ -96,7 +74,7 @@ const TOOLBAR_MODES: readonly ModeMeta[] = [
   },
 ];
 
-const COPYRIGHT_TEXT = 'ThinktankPSCC · Local-first Knowledge Workspace · © Thinktank';
+const COPYRIGHT_TEXT = formatCopyrightBarText();
 
 function vaultDisplayName(root?: string | null): string {
   if (!root) return '未選択';
@@ -109,70 +87,57 @@ export interface ToolBarProps {
   readonly controller: PsccController;
   readonly showBindingsDrawer: boolean;
   readonly onToggleBindingsDrawer: () => void;
+  readonly showStatusesDrawer: boolean;
+  readonly onToggleStatusesDrawer: () => void;
   readonly onOpenVaultClick: () => void;
 }
 
 /**
- * 7-mode bottom ToolBar (28px, always visible) ported from TTWebCC `ApplicationStatusBarArea.tsx`.
- * Modes: Status / Highlighter / KeyAction / Command / Search / Reminder / Copyright.
- * Also keeps DisplayMode toggle, compact Vault chip, ExMode badge, and PSCC KeyBindings drawer button.
+ * 5-mode bottom ToolBar (28px, always visible; Command and Status modes omitted).
+ * Modes: Highlighter / KeyAction / Search / Reminder / Copyright.
+ * Includes DisplayMode toggle, Vault chip, ExMode badge, KeyBindings drawer, and Statuses drawer.
  */
 export const ToolBar = React.memo(function ToolBar({
   snap,
   controller,
   showBindingsDrawer,
   onToggleBindingsDrawer,
+  showStatusesDrawer,
+  onToggleStatusesDrawer,
   onOpenVaultClick,
 }: ToolBarProps) {
-  const mode = (snap.toolBarMode as ToolBarModeName) || 'Copyright';
+  const rawMode = snap.toolBarMode as string;
+  const mode: ToolBarModeName = TOOLBAR_MODES.some((m) => m.id === rawMode)
+    ? (rawMode as ToolBarModeName)
+    : 'Copyright';
   const isThinkMode = snap.panelDisplayMode === 'Think';
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const [statusEditing, setStatusEditing] = useState(false);
-  const [statusDraft, setStatusDraft] = useState(snap.toolBarStatusText);
-  const [cmdSelectedIdx, setCmdSelectedIdx] = useState(0);
-  const [cmdFocused, setCmdFocused] = useState(false);
-  const [copyrightCompact, setCopyrightCompact] = useState(false);
 
-  useEffect(() => {
-    if (!statusEditing) setStatusDraft(snap.toolBarStatusText);
-  }, [snap.toolBarStatusText, statusEditing]);
-
-  useEffect(() => {
-    setCmdSelectedIdx(0);
-  }, [snap.toolBarCommandText, mode]);
+  const statusCount = controller.registry.listStatuses().length;
 
   // Focus text input when ToolBar is programmatically focused via keyboard / mode switch
   useEffect(() => {
     if (snap.focus.panel === 'ToolBar') {
-      if (mode === 'Highlighter' || mode === 'Command' || mode === 'Search' || mode === 'Reminder') {
+      if (mode === 'Highlighter' || mode === 'Search' || mode === 'Reminder') {
         inputRef.current?.focus({ preventScroll: true });
       }
     }
   }, [snap.focus.panel, snap.focus.subPanel, snap.domFocusVersion, mode]);
 
-  const commandCandidates = useMemo(
-    () => (mode === 'Command' ? controller.listCommandCandidates(snap.toolBarCommandText) : []),
-    [controller, mode, snap.toolBarCommandText],
-  );
-
-  const statusDisplayLine = useMemo(
-    () => (mode === 'Status' ? controller.getStatusDisplayLine(snap.toolBarStatusText) : ''),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [controller, mode, snap.toolBarStatusText, snap.statusSnapshot, snap.focus, snap.panes.length],
-  );
-
-  const currentMeta = TOOLBAR_MODES.find((m) => m.id === mode) ?? TOOLBAR_MODES[6];
+  const currentMeta = TOOLBAR_MODES.find((m) => m.id === mode) ?? TOOLBAR_MODES[TOOLBAR_MODES.length - 1];
 
   const activeInputValue =
     mode === 'Highlighter'
       ? snap.highlighterText
-      : mode === 'Command'
-        ? snap.toolBarCommandText
-        : mode === 'Search'
-          ? snap.toolBarSearchText
-          : mode === 'Reminder'
-            ? snap.toolBarReminderText
-            : '';
+      : mode === 'Search'
+        ? snap.toolBarSearchText
+        : mode === 'Reminder'
+          ? snap.toolBarReminderText
+          : '';
+
+  const tipHandlers = (label: string) => ({
+    'data-tb-tip': label,
+  });
 
   const handleModeSelect = (nextMode: ToolBarModeName) => {
     controller.executeExpression(`set ToolBar.Mode.Name ${nextMode}`);
@@ -182,8 +147,6 @@ export const ToolBar = React.memo(function ToolBar({
   const handleTextChange = (val: string) => {
     if (mode === 'Highlighter') {
       controller.store.set('ToolBar.HighlighterMode.Text', val);
-    } else if (mode === 'Command') {
-      controller.store.set('ToolBar.CommandMode.Text', val);
     } else if (mode === 'Search') {
       controller.store.set('ToolBar.SearchMode.Text', val);
     } else if (mode === 'Reminder') {
@@ -192,47 +155,6 @@ export const ToolBar = React.memo(function ToolBar({
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (mode === 'Command') {
-      if (e.key === 'ArrowDown' && commandCandidates.length > 0) {
-        e.preventDefault();
-        setCmdSelectedIdx((i) => (i + 1) % commandCandidates.length);
-        return;
-      }
-      if (e.key === 'ArrowUp' && commandCandidates.length > 0) {
-        e.preventDefault();
-        setCmdSelectedIdx((i) => (i - 1 + commandCandidates.length) % commandCandidates.length);
-        return;
-      }
-      if (e.key === 'Tab' && commandCandidates.length > 0) {
-        e.preventDefault();
-        const chosen = commandCandidates[Math.min(cmdSelectedIdx, commandCandidates.length - 1)];
-        if (chosen) handleTextChange(chosen.id);
-        return;
-      }
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        const trimmed = snap.toolBarCommandText.trim();
-        if (!trimmed && commandCandidates.length > 0) {
-          handleTextChange(commandCandidates[0].id);
-          return;
-        }
-        const exactAction = controller.registry.hasAction(trimmed);
-        const looksLikeCompleteExpr =
-          exactAction ||
-          trimmed.includes(' ') ||
-          /^(set|toggle|cycle|step)\s+/i.test(trimmed);
-        if (!looksLikeCompleteExpr && commandCandidates.length > 0) {
-          const chosen = commandCandidates[Math.min(cmdSelectedIdx, commandCandidates.length - 1)];
-          if (chosen && chosen.id !== trimmed) {
-            handleTextChange(chosen.id);
-            return;
-          }
-        }
-        controller.executeToolBarCommand(trimmed);
-        return;
-      }
-    }
-
     if (e.key === 'Enter') {
       if (mode === 'Highlighter' && snap.highlighterText.trim()) {
         e.preventDefault();
@@ -245,50 +167,6 @@ export const ToolBar = React.memo(function ToolBar({
   };
 
   const renderCenter = () => {
-    if (mode === 'Status') {
-      if (statusEditing) {
-        return (
-          <div className="pscc-tb-input-wrap" data-toolbar-panel="Status">
-            <input
-              className="pscc-tb-input"
-              aria-label="Statusモード表示項目"
-              value={statusDraft}
-              autoFocus
-              placeholder="Status IDs (カンマ区切り)"
-              onChange={(e) => setStatusDraft(e.target.value)}
-              onBlur={() => {
-                setStatusEditing(false);
-                controller.executeExpression(`set ToolBar.StatusMode.Text ${JSON.stringify(statusDraft)}`);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  setStatusEditing(false);
-                  controller.executeExpression(`set ToolBar.StatusMode.Text ${JSON.stringify(statusDraft)}`);
-                } else if (e.key === 'Escape') {
-                  setStatusEditing(false);
-                  setStatusDraft(snap.toolBarStatusText);
-                }
-              }}
-            />
-          </div>
-        );
-      }
-      return (
-        <div
-          className="pscc-tb-status-view"
-          data-toolbar-panel="Status"
-          data-focus-primary="true"
-          tabIndex={0}
-          title="クリックまたはフォーカスで表示するStatus ID(CSV)を編集"
-          onClick={() => setStatusEditing(true)}
-          onFocus={() => setStatusEditing(true)}
-        >
-          <span>{statusDisplayLine}</span>
-        </div>
-      );
-    }
-
     if (mode === 'KeyAction') {
       const ka = snap.keyActionState;
       const focusDisplay = `${snap.focus.panel}.${snap.focus.subPanel}.${snap.focus.uiComponent}`;
@@ -335,19 +213,14 @@ export const ToolBar = React.memo(function ToolBar({
           data-toolbar-panel="Copyright"
           data-focus-primary="true"
           tabIndex={-1}
-          title="クリックで表示切替"
-          onClick={() => setCopyrightCompact((v) => !v)}
+          {...tipHandlers(COPYRIGHT_TEXT)}
         >
-          <span>
-            {copyrightCompact
-              ? `ThinktankPSCC · Panes:${snap.panes.length} · Zoom:${snap.zoom}% · Inbox:${snap.inboxPendingCount} · Sync:${snap.syncState}`
-              : COPYRIGHT_TEXT}
-          </span>
+          <span>{COPYRIGHT_TEXT}</span>
         </div>
       );
     }
 
-    // Input-based modes: Highlighter, Command, Search, Reminder
+    // Input-based modes: Highlighter, Search, Reminder
     return (
       <div className="pscc-tb-input-wrap" data-toolbar-panel={mode}>
         {mode === 'Highlighter' && (
@@ -356,7 +229,7 @@ export const ToolBar = React.memo(function ToolBar({
               type="button"
               className={`pscc-hl-opt-btn${snap.highlighterOptions.isCaseSensitive ? ' active' : ''}`}
               aria-pressed={snap.highlighterOptions.isCaseSensitive}
-              title="大文字・小文字を区別 (ToolBar.HighlighterMode.IsCaseSensitive)"
+              {...tipHandlers('大文字・小文字を区別 (ToolBar.HighlighterMode.IsCaseSensitive)')}
               onClick={() => controller.executeExpression('toggle ToolBar.HighlighterMode.IsCaseSensitive')}
             >
               aA
@@ -365,7 +238,7 @@ export const ToolBar = React.memo(function ToolBar({
               type="button"
               className={`pscc-hl-opt-btn${snap.highlighterOptions.isRegex ? ' active' : ''}`}
               aria-pressed={snap.highlighterOptions.isRegex}
-              title="正規表現 (ToolBar.HighlighterMode.IsRegex)"
+              {...tipHandlers('正規表現 (ToolBar.HighlighterMode.IsRegex)')}
               onClick={() => controller.executeExpression('toggle ToolBar.HighlighterMode.IsRegex')}
             >
               .*
@@ -374,7 +247,7 @@ export const ToolBar = React.memo(function ToolBar({
               type="button"
               className={`pscc-hl-opt-btn${snap.highlighterOptions.isWidthSensitive ? ' active' : ''}`}
               aria-pressed={snap.highlighterOptions.isWidthSensitive}
-              title="全角・半角を区別 (ToolBar.HighlighterMode.IsWidthSensitive)"
+              {...tipHandlers('全角・半角を区別 (ToolBar.HighlighterMode.IsWidthSensitive)')}
               onClick={() => controller.executeExpression('toggle ToolBar.HighlighterMode.IsWidthSensitive')}
             >
               全半
@@ -386,7 +259,7 @@ export const ToolBar = React.memo(function ToolBar({
           <button
             type="button"
             className={`pscc-btn mini pscc-tb-search-site${snap.searchMenuOpen ? ' active' : ''}`}
-            title="検索サイトを選択 (Alt+Enter / ToolBar.Text.ShowMenu mode=search)"
+            {...tipHandlers('検索サイトを選択 (Alt+Enter / ToolBar.Text.ShowMenu mode=search)')}
             onClick={() => controller.executeExpression('ToolBar.Text.ShowMenu mode=search')}
           >
             {snap.toolBarSearchSiteId} ▾
@@ -405,7 +278,6 @@ export const ToolBar = React.memo(function ToolBar({
           list={mode === 'Highlighter' ? 'pscc-hl-history' : undefined}
           onChange={(e) => handleTextChange(e.target.value)}
           onFocus={() => {
-            if (mode === 'Command') setCmdFocused(true);
             if (snap.focus.panel !== 'ToolBar' || snap.focus.subPanel !== mode) {
               controller.setFocus(
                 { panel: 'ToolBar', subPanel: mode, uiComponent: 'None' },
@@ -416,9 +288,6 @@ export const ToolBar = React.memo(function ToolBar({
           onBlur={() => {
             if (mode === 'Highlighter' && snap.highlighterText.trim()) {
               controller.addHighlighterHistory(snap.highlighterText);
-            }
-            if (mode === 'Command') {
-              setTimeout(() => setCmdFocused(false), 120);
             }
           }}
           onKeyDown={handleInputKeyDown}
@@ -438,22 +307,11 @@ export const ToolBar = React.memo(function ToolBar({
           <button
             type="button"
             className="pscc-tb-icon-btn"
-            title="クリア (Alt+C)"
             aria-label="入力をクリア"
+            {...tipHandlers('クリア (Alt+C)')}
             onClick={() => controller.executeExpression('ToolBar.Text.Clear mode=current')}
           >
             ×
-          </button>
-        )}
-
-        {mode === 'Command' && (
-          <button
-            type="button"
-            className="pscc-btn mini primary"
-            title="コマンドを実行 (Enter)"
-            onClick={() => controller.executeToolBarCommand()}
-          >
-            実行
           </button>
         )}
 
@@ -461,37 +319,11 @@ export const ToolBar = React.memo(function ToolBar({
           <button
             type="button"
             className="pscc-btn mini primary"
-            title="外部ブラウザで検索 (Enter)"
+            {...tipHandlers('外部ブラウザで検索 (Enter)')}
             onClick={() => controller.executeExpression('ToolBar.Text.Search mode=search')}
           >
             検索
           </button>
-        )}
-
-        {/* Command Incremental Search Popup */}
-        {mode === 'Command' && (cmdFocused || snap.toolBarCommandText.trim().length > 0) && commandCandidates.length > 0 && (
-          <div className="pscc-tb-popup pscc-cmd-popup" role="listbox" aria-label="コマンド候補">
-            {commandCandidates.map((c, idx) => {
-              const active = idx === Math.min(cmdSelectedIdx, commandCandidates.length - 1);
-              return (
-                <button
-                  type="button"
-                  key={`${c.kind}-${c.id}`}
-                  role="option"
-                  aria-selected={active}
-                  className={`pscc-cmd-row${active ? ' active' : ''}`}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    handleTextChange(c.id);
-                    inputRef.current?.focus();
-                  }}
-                >
-                  <code className="pscc-cmd-id">{c.id}</code>
-                  <span className="pscc-cmd-desc">{c.description}</span>
-                </button>
-              );
-            })}
-          </div>
         )}
 
         {/* Search Site Picker Popup */}
@@ -536,7 +368,9 @@ export const ToolBar = React.memo(function ToolBar({
       <div className="pscc-statusbar-left">
         <span
           className="pscc-tb-indicator"
-          title={`実行モード: ${snap.hostKind === 'webview2' ? 'PC (WebView2)' : 'Memory'} · Sync: ${snap.syncState}`}
+          {...tipHandlers(
+            `実行モード: ${snap.hostKind === 'webview2' ? 'PC (WebView2)' : 'Memory'} · Sync: ${snap.syncState}`,
+          )}
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
             <rect x="2" y="3" width="20" height="14" rx="2" />
@@ -548,8 +382,10 @@ export const ToolBar = React.memo(function ToolBar({
         <button
           type="button"
           className={`pscc-tb-icon-btn${isThinkMode ? ' active' : ''}`}
-          title={isThinkMode ? 'Thinkモード（クリックでEditモードへ切替）' : 'Editモード（クリックでThinkモードへ切替）'}
           aria-label={isThinkMode ? 'Thinkモード（Editモードへ切替）' : 'Editモード（Thinkモードへ切替）'}
+          {...tipHandlers(
+            isThinkMode ? 'Thinkモード（クリックでEditモードへ切替）' : 'Editモード（クリックでThinkモードへ切替）',
+          )}
           onClick={(e) => {
             e.stopPropagation();
             controller.executeExpression(
@@ -575,7 +411,7 @@ export const ToolBar = React.memo(function ToolBar({
         <button
           type="button"
           className="pscc-vault-chip"
-          title={`Vault: ${snap.vault?.root ?? '未選択'}（クリックで切替）`}
+          {...tipHandlers(`Vault: ${snap.vault?.root ?? '未選択'}（クリックで切替）`)}
           onClick={(e) => {
             e.stopPropagation();
             onOpenVaultClick();
@@ -584,7 +420,7 @@ export const ToolBar = React.memo(function ToolBar({
           {vaultDisplayName(snap.vault?.root)}
         </button>
         {snap.exMode !== 'None' && (
-          <span className="pscc-badge exmode" title="拡張ショートカットモード">
+          <span className="pscc-badge exmode" {...tipHandlers('拡張ショートカットモード')}>
             {snap.exMode}
             {snap.exModeModKey ? ` (${snap.exModeModKey})` : ''}
           </span>
@@ -594,7 +430,7 @@ export const ToolBar = React.memo(function ToolBar({
       {/* Center: Mode-specific ToolBar Content */}
       <div className="pscc-statusbar-center pscc-tb-center">{renderCenter()}</div>
 
-      {/* Right: 7 Mode Switch Icons + KeyBindings Drawer Toggle */}
+      {/* Right: 6 Mode Switch Icons + KeyBindings & Statuses Drawer Toggles */}
       <div className="pscc-statusbar-right">
         <div className="pscc-tb-modes" role="tablist" aria-label="ToolBarモード切替 (Alt+A → Z/Shift+Z)">
           {TOOLBAR_MODES.map((m) => (
@@ -605,8 +441,8 @@ export const ToolBar = React.memo(function ToolBar({
               aria-selected={mode === m.id}
               aria-label={m.label}
               className={`pscc-tb-mode-btn${mode === m.id ? ' active' : ''}`}
-              title={`${m.label} モード (Alt+A → Z/Shift+Z)`}
               data-toolbar-mode-btn={m.id}
+              {...tipHandlers(`${m.label} モード (Alt+A → Z/Shift+Z)`)}
               onClick={(e) => {
                 e.stopPropagation();
                 handleModeSelect(m.id);
@@ -622,13 +458,27 @@ export const ToolBar = React.memo(function ToolBar({
         <button
           type="button"
           className={`pscc-btn mini ${showBindingsDrawer ? 'active' : ''}`}
-          title="キーバインディング一覧"
+          data-toolbar-drawer-btn="keybindings"
+          {...tipHandlers('キーバインディング一覧')}
           onClick={(e) => {
             e.stopPropagation();
             onToggleBindingsDrawer();
           }}
         >
           キー ({snap.implementedBindingsCount}/{snap.bindingsCount})
+        </button>
+
+        <button
+          type="button"
+          className={`pscc-btn mini ${showStatusesDrawer ? 'active' : ''}`}
+          data-toolbar-drawer-btn="statuses"
+          {...tipHandlers('ステータス一覧')}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleStatusesDrawer();
+          }}
+        >
+          ステータス ({statusCount})
         </button>
       </div>
     </footer>

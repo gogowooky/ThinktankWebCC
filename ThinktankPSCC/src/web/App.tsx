@@ -20,7 +20,8 @@ import {
   type CollapsiblePanelId,
 } from '../app/panelLayout.ts';
 import type { PsccController, PsccPaneInfo, PsccSnapshot } from '../app/psccController.ts';
-import { matchesKeyBindingSearch, PANE_DRAG_MIME, THINK_DRAG_MIME } from '../app/thinkListUtils.ts';
+import { PANE_DRAG_MIME, THINK_DRAG_MIME } from '../app/thinkListUtils.ts';
+import { GlobalFloatingTooltip } from './components/FloatingTooltip.tsx';
 import { MarkdownViewer } from './components/MarkdownViewer.tsx';
 import { MonacoEditorView } from './components/MonacoEditorView.tsx';
 import {
@@ -43,6 +44,7 @@ import {
   WorkingSettingPanelView,
 } from './components/SidePanels.tsx';
 import { ToolBar } from './components/ToolBar.tsx';
+import { KeyBindingsDrawer, StatusesDrawer, StatusMonitorBar } from './components/ToolBarDrawers.tsx';
 
 function findElementUnderDrag(
   e: React.DragEvent,
@@ -149,7 +151,7 @@ const PaneCard = React.memo(function PaneCard({
       ? pane.htmlPath
       : pane.title;
 
-  const contentType = pane.doc?.category ?? (pane.kind === 'html' ? 'html' : 'memo');
+  const contentType = pane.doc?.category ?? (pane.kind === 'html' ? 'page' : 'memo');
 
   const tableDisplayMode = String(snap.statusSnapshot['Table.CellContent.Display'] ?? 'Line');
   const tableAlign = String(snap.statusSnapshot['Table.CellContent.Position'] ?? 'Left').toLowerCase() as
@@ -210,7 +212,7 @@ const PaneCard = React.memo(function PaneCard({
 
         <span
           className="pscc-pane-title"
-          title={pane.doc ? `${pane.doc.title} (${pane.doc.thinkid})` : displayTitle || '（無題）'}
+          data-tip={pane.doc ? `${pane.doc.title} (${pane.doc.thinkid})` : displayTitle || '（無題）'}
         >
           {pane.doc?.dirty && (
             <span className="pscc-pane-dirty" aria-label="未保存の変更があります">
@@ -370,7 +372,7 @@ const PaneCard = React.memo(function PaneCard({
               docKey={pane.doc.thinkid}
               controller={controller}
               value={pane.doc.body}
-              language={pane.doc.category === 'html' ? 'html' : 'markdown'}
+              language={pane.doc.category === 'page' || pane.doc.category === 'html' ? 'html' : 'markdown'}
               readOnly={isEditorReadOnly}
               fontSize={fontSize}
                 lineNumbersVisible={snap.lineNumbersVisible}
@@ -616,13 +618,13 @@ const PaneCard = React.memo(function PaneCard({
                 </optgroup>
               </select>
 
-              <span className="pscc-html-security" title="sandbox属性＋厳格CSPでスクリプト無効・外部通信ゼロ">
+              <span className="pscc-html-security" data-tip="sandbox属性＋厳格CSPでスクリプト無効・外部通信ゼロ">
                 スクリプト無効 · 外部接続遮断
               </span>
               {pane.htmlPrepared && pane.htmlPrepared.blockedExternalRefs.length > 0 && (
                 <span
                   className="pscc-badge stub"
-                  title={pane.htmlPrepared.blockedExternalRefs.join('\n')}
+                  data-tip={pane.htmlPrepared.blockedExternalRefs.join('\n')}
                 >
                   外部参照 {pane.htmlPrepared.blockedExternalRefs.length}件遮断
                 </span>
@@ -698,7 +700,7 @@ function PaneGroupView({
               className={`pscc-splitter ${isVertical ? 'vertical' : 'horizontal'}${isDraggingSplitter ? ' dragging' : ''}`}
               role="separator"
               aria-orientation={isVertical ? 'horizontal' : 'vertical'}
-              title="ドラッグしてペインサイズを調整"
+              data-tip="ドラッグしてペインサイズを調整"
               onMouseDown={(e) =>
                 onStartDrag(group.id, group.orientation, idx - 1, containerRef.current, e)
               }
@@ -797,8 +799,20 @@ export function App({
   initialViewportWidth?: number;
 }) {
   const [snap, setSnap] = useState<PsccSnapshot>(() => controller.getSnapshot());
-  const [showBindingsDrawer, setShowBindingsDrawer] = useState(false);
+  const [activeDrawer, setActiveDrawer] = useState<'none' | 'bindings' | 'statuses'>('none');
   const [bindingFilter, setBindingFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [monitoredStatusIds, setMonitoredStatusIds] = useState<string[]>([]);
+
+  const handleToggleMonitorStatus = useCallback((statusId: string) => {
+    setMonitoredStatusIds((prev) =>
+      prev.includes(statusId) ? prev.filter((id) => id !== statusId) : [...prev, statusId],
+    );
+  }, []);
+
+  const handleClearMonitoredStatuses = useCallback(() => {
+    setMonitoredStatusIds([]);
+  }, []);
   const [vaultInput, setVaultInput] = useState('');
   const [showVaultPrompt, setShowVaultPrompt] = useState(false);
   const [isDraggingSplitter, setIsDraggingSplitter] = useState(false);
@@ -1116,17 +1130,6 @@ export function App({
     for (const p of snap.panes) map.set(p.id, p);
     return map;
   }, [snap.panes]);
-
-  const bindingsWithStatus = useMemo(() => {
-    const all = snap.bindingsCount > 0 ? controller.listKeyBindingsWithStatus() : [];
-    if (!bindingFilter.trim()) return all;
-    return all.filter(({ binding, status }) =>
-      matchesKeyBindingSearch(
-        `${binding.keySpec.raw}\n${binding.expression.raw}\n${binding.description}\n${status}`,
-        bindingFilter,
-      ),
-    );
-  }, [controller, snap.bindingsCount, bindingFilter]);
 
   const handleOpenVaultClick = useCallback(async () => {
     if (snap.hostKind === 'webview2') {
@@ -1679,75 +1682,56 @@ export function App({
         </div>
       )}
 
-      {/* ── Bottom 7-Mode ToolBar (28px, always visible) ── */}
+      {/* ── Bottom 6-Mode ToolBar (28px, always visible) ── */}
       <ToolBar
         snap={snap}
         controller={controller}
-        showBindingsDrawer={showBindingsDrawer}
-        onToggleBindingsDrawer={() => setShowBindingsDrawer((v) => !v)}
+        showBindingsDrawer={activeDrawer === 'bindings'}
+        onToggleBindingsDrawer={() =>
+          setActiveDrawer((cur) => (cur === 'bindings' ? 'none' : 'bindings'))
+        }
+        showStatusesDrawer={activeDrawer === 'statuses'}
+        onToggleStatusesDrawer={() =>
+          setActiveDrawer((cur) => (cur === 'statuses' ? 'none' : 'statuses'))
+        }
         onOpenVaultClick={() => void handleOpenVaultClick()}
       />
 
-      {showBindingsDrawer && (
-        <aside className="pscc-drawer" aria-label="キーバインディング一覧">
-          <div className="pscc-panel-header">
-            <span>
-              キーバインディング ({snap.implementedBindingsCount} 実装済 /{' '}
-              {snap.bindingsCount - snap.implementedBindingsCount} 未実装)
-            </span>
-            <button type="button" className="pscc-btn mini" onClick={() => setShowBindingsDrawer(false)}>
-              閉じる
-            </button>
-          </div>
-          <input
-            className="pscc-search"
-            placeholder="カンマ区切りAND / -除外 で検索（キー・式・説明・状態）..."
-            value={bindingFilter}
-            onChange={(e) => setBindingFilter(e.target.value)}
-          />
-          <div className="pscc-drawer-table-wrap">
-            <table className="pscc-drawer-table">
-              <thead>
-                <tr>
-                  <th>状態</th>
-                  <th>キー</th>
-                  <th>操作式</th>
-                  <th>試す</th>
-                </tr>
-              </thead>
-              <tbody>
-                {bindingsWithStatus.map(({ binding, status }, idx) => (
-                  <tr key={`${binding.lineNumber}-${idx}`}>
-                    <td>
-                      <span className={`pscc-badge ${status === 'implemented' ? 'impl' : 'stub'}`}>
-                        {status === 'implemented' ? '実装済' : '未実装'}
-                      </span>
-                    </td>
-                    <td>
-                      <code>{binding.keySpec.raw}</code>
-                    </td>
-                    <td>
-                      <code>{binding.expression.raw}</code>
-                      <div style={{ color: 'var(--tt-text-muted)' }}>{binding.description}</div>
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className="pscc-btn mini"
-                        onClick={() =>
-                          controller.executeExpression(binding.expression.raw, { key: binding.keySpec.raw })
-                        }
-                      >
-                        実行
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </aside>
+      {activeDrawer === 'bindings' && (
+        <KeyBindingsDrawer
+          snap={snap}
+          controller={controller}
+          filter={bindingFilter}
+          onFilterChange={setBindingFilter}
+          onClose={() => setActiveDrawer('none')}
+        />
       )}
+
+      {activeDrawer === 'statuses' && (
+        <StatusesDrawer
+          snap={snap}
+          controller={controller}
+          filter={statusFilter}
+          onFilterChange={setStatusFilter}
+          monitoredStatusIds={monitoredStatusIds}
+          onToggleMonitorStatus={handleToggleMonitorStatus}
+          onClearMonitoredStatuses={handleClearMonitoredStatuses}
+          onClose={() => setActiveDrawer('none')}
+        />
+      )}
+
+      {activeDrawer !== 'statuses' && monitoredStatusIds.length > 0 && (
+        <StatusMonitorBar
+          snap={snap}
+          controller={controller}
+          monitoredStatusIds={monitoredStatusIds}
+          onToggleMonitorStatus={handleToggleMonitorStatus}
+          onClearMonitoredStatuses={handleClearMonitoredStatuses}
+          onOpenStatusesDrawer={() => setActiveDrawer('statuses')}
+        />
+      )}
+
+      <GlobalFloatingTooltip />
     </div>
   );
 }

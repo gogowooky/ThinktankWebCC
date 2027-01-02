@@ -101,7 +101,8 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
           type="button"
           className="pscc-section-header-btn"
           aria-expanded={isBasicOpen}
-          onClick={() => controller.toggleConfigSection(subPanel, 'basic', true)}
+          data-tip="クリック: 開閉 / Shift+クリック: 全項目を開閉"
+          onClick={(e) => controller.toggleConfigSection(subPanel, 'basic', true, { all: e.shiftKey })}
         >
           <span>{isBasicOpen ? '▾' : '▸'}</span>
           <span>基本情報</span>
@@ -132,7 +133,7 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
                   type="button"
                   className={`pscc-btn mini ${savedFlag ? 'active' : 'primary'}`}
                   disabled={saving || !titleValue.trim() || snap.isRemoteCopy}
-                  title="タイトルを保存"
+                  data-tip="タイトルを保存"
                   onClick={() => void handleSaveTitle()}
                 >
                   {savedFlag ? '保存済' : '保存'}
@@ -140,7 +141,7 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
                 <button
                   type="button"
                   className="pscc-btn mini"
-                  title="Projectをクリア"
+                  data-tip="Projectをクリア"
                   onClick={() => void controller.loadProject('Seeds', null)}
                 >
                   ×
@@ -165,7 +166,8 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
           type="button"
           className="pscc-section-header-btn"
           aria-expanded={isMembersOpen}
-          onClick={() => controller.toggleConfigSection(subPanel, 'members', true)}
+          data-tip="クリック: 開閉 / Shift+クリック: 全項目を開閉"
+          onClick={(e) => controller.toggleConfigSection(subPanel, 'members', true, { all: e.shiftKey })}
         >
           <span>{isMembersOpen ? '▾' : '▸'}</span>
           <span>参照 Think ({seedsState.population.length}件)</span>
@@ -192,7 +194,7 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
                       <button
                         type="button"
                         className="pscc-profile-id-link"
-                        title={`${id} をペインに開く`}
+                        data-tip={`${id} をペインに開く`}
                         onClick={() => void controller.openThinkInFocusedOrEditorPane(id)}
                       >
                         <code>{id.slice(0, 10)}</code>
@@ -202,7 +204,7 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
                         type="button"
                         className="pscc-btn mini"
                         disabled={snap.isRemoteCopy}
-                        title="Projectから除外"
+                        data-tip="Projectから除外"
                         onClick={() => void controller.excludeIdsFromProject('Seeds', [id])}
                       >
                         ×
@@ -225,7 +227,7 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
                       <button
                         type="button"
                         className="pscc-profile-id-link"
-                        title={`${id} をペインに開く`}
+                        data-tip={`${id} をペインに開く`}
                         onClick={() => void controller.openThinkInFocusedOrEditorPane(id)}
                       >
                         <code>{id.slice(0, 10)}</code>
@@ -235,7 +237,7 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
                         type="button"
                         className="pscc-btn mini"
                         disabled={snap.isRemoteCopy}
-                        title="Projectから除外"
+                        data-tip="Projectから除外"
                         onClick={() => void controller.excludeIdsFromProject('Seeds', [id])}
                       >
                         ×
@@ -256,7 +258,8 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
             type="button"
             className="pscc-section-header-btn"
             aria-expanded={isMetaOpen}
-            onClick={() => controller.toggleConfigSection(subPanel, 'meta', true)}
+            data-tip="クリック: 開閉 / Shift+クリック: 全項目を開閉"
+            onClick={(e) => controller.toggleConfigSection(subPanel, 'meta', true, { all: e.shiftKey })}
           >
             <span>{isMetaOpen ? '▾' : '▸'}</span>
             <span>メタデータ</span>

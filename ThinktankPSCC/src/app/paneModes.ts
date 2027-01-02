@@ -26,6 +26,7 @@ const CATEGORY_ALLOWED_MODES: Readonly<Record<string, readonly PaneDisplayMode[]
   memo: ['Texteditor', 'Markdown'],
   aiview: ['Texteditor', 'Markdown'],
   skill: ['Texteditor', 'Markdown'],
+  page: ['Texteditor', 'Html'],
   html: ['Texteditor', 'Html'],
   links: ['Texteditor', 'Markdown', 'Html'],
   project: ['Texteditor'],
@@ -99,14 +100,14 @@ export function getPaneModeButtonMeta(
   const cat = (category ?? '').trim().toLowerCase();
   switch (mode) {
     case 'Texteditor': {
-      const title = cat === 'html' ? 'HTMLソース編集' : 'テキストエディタ';
+      const title = cat === 'page' || cat === 'html' ? 'ページソース編集' : 'テキストエディタ';
       const tip = cat === 'aiview' ? `${title}（読み取り専用）` : title;
       return { actionId: 'mode-texteditor', title, tip };
     }
     case 'Markdown':
       return { actionId: 'mode-markdown', title: 'Markdown', tip: 'Markdown' };
     case 'Html': {
-      const title = cat === 'links' ? 'リンク先表示' : 'HTML表示';
+      const title = cat === 'links' ? 'リンク先表示' : 'ページ表示';
       return { actionId: 'mode-html', title, tip: title };
     }
     case 'Datagrid':

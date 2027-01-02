@@ -89,10 +89,8 @@ export const PANEL_UI_MODES: Readonly<Record<CollapsiblePanelId, readonly string
     'Aichat',
     'Texteditor',
     'Chatsetting',
-    'Skillsetting',
     'Markdown',
     'Datagrid',
-    'Html',
   ],
   Harvest: ['Aiview', 'Aichat', 'Settings'],
 };

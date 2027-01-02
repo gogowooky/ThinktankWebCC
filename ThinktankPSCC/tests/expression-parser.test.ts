@@ -56,7 +56,7 @@ describe('Operation expression parser & dispatcher', () => {
 
     // cycle (writable enum + read-only KeyFocused exception via hook)
     dispatcher.execute('cycle ToolBar.Mode.Name next');
-    expect(store.get('ToolBar.Mode.Name')).toBe('Status');
+    expect(store.get('ToolBar.Mode.Name')).toBe('Highlighter');
     dispatcher.execute('cycle Thinktank.KeyFocused.Panel next');
     expect(store.get('Thinktank.KeyFocused.Panel')).toBe('Seeds');
 

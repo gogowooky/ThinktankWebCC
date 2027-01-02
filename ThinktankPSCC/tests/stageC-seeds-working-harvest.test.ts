@@ -327,24 +327,22 @@ describe('Stage C: Seeds Bundle ops, WorkingSetting Area, Harvest AI shells, and
     ctrl.dispose();
   });
 
-  it('switches all 7 ToolBar modes via ExApp Z/Shift+Z, executes Command actions, searches externally, and reflects Highlighter in both Editor and Think list', async () => {
+  it('switches all 5 ToolBar modes via ExApp Z/Shift+Z (Command & Status omitted), searches externally, and reflects Highlighter in both Editor and Think list', async () => {
     const host = createStageCHost();
     const ctrl = new PsccController(host, defaultBindingsText);
     await ctrl.initialize();
 
-    // Verify key cycling through all 7 modes via [ExApp] Shift+Z (next) and [ExApp] Z (prev)
-    ctrl.executeExpression('set ToolBar.Mode.Name Status');
+    // Verify key cycling through all 5 modes via [ExApp] Shift+Z (next) and [ExApp] Z (prev)
+    ctrl.executeExpression('set ToolBar.Mode.Name Highlighter');
     const seenModes: string[] = [ctrl.getSnapshot().toolBarMode];
     ctrl.handleKeyInput({ key: 'a', altKey: true }); // Enter ExApp (Alt held)
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 4; i++) {
       ctrl.handleKeyInput({ key: 'Z', altKey: true, shiftKey: true });
       seenModes.push(ctrl.getSnapshot().toolBarMode);
     }
     expect(seenModes).toEqual([
-      'Status',
       'Highlighter',
       'KeyAction',
-      'Command',
       'Search',
       'Reminder',
       'Copyright',
@@ -356,13 +354,15 @@ describe('Stage C: Seeds Bundle ops, WorkingSetting Area, Harvest AI shells, and
     ctrl.handleKeyUp({ key: 'Alt', altKey: false });
     expect(ctrl.getSnapshot().exMode).toBe('None');
 
-    // 1. Status mode live CSV formatting + SSR
-    ctrl.executeExpression('set ToolBar.Mode.Name Status');
+    // 1. Status CSV formatting helper + ToolBar omits Status & Command mode buttons
     const statusLine = ctrl.getStatusDisplayLine('Application.PanelDisplay.Mode, ToolBar.Mode.Name');
     expect(statusLine).toContain('Edit');
-    expect(statusLine).toContain('Status');
-    const statusHtml = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
-    expect(statusHtml).toContain('data-toolbar-panel="Status"');
+    expect(statusLine).toContain('Reminder');
+    const tbHtml = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    expect(tbHtml).not.toContain('data-toolbar-mode-btn="Status"');
+    expect(tbHtml).not.toContain('data-toolbar-mode-btn="Command"');
+    expect(tbHtml).toContain('data-toolbar-drawer-btn="keybindings"');
+    expect(tbHtml).toContain('data-toolbar-drawer-btn="statuses"');
 
     // 2. KeyAction mode telemetry + SSR
     ctrl.executeExpression('set ToolBar.Mode.Name KeyAction');
@@ -374,8 +374,7 @@ describe('Stage C: Seeds Bundle ops, WorkingSetting Area, Harvest AI shells, and
     expect(kaHtml).toContain('data-toolbar-panel="KeyAction"');
     expect(kaHtml).toContain('Left');
 
-    // 3. Command mode incremental candidates + Action & Status expression execution
-    ctrl.executeExpression('set ToolBar.Mode.Name Command');
+    // 3. Programmatic command execution helper still works directly
     const candidates = ctrl.listCommandCandidates('WorkingPanel.Pane');
     expect(candidates.some((c) => c.id === 'WorkingPanel.Pane.Add')).toBe(true);
 

@@ -8,6 +8,7 @@ import { createMemoryPsccHost } from '../src/app/hostAdapter.ts';
 import { PsccController } from '../src/app/psccController.ts';
 import { matchesKeyBindingSearch } from '../src/app/thinkListUtils.ts';
 import { App } from '../src/web/App.tsx';
+import { KeyBindingsDrawer, StatusesDrawer, StatusMonitorBar } from '../src/web/components/ToolBarDrawers.tsx';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const psccRoot = resolve(__dirname, '..');
@@ -36,9 +37,48 @@ describe('Thinktank Settings collapsible sections & ThinkListPanel drawer/icons'
     // Default open: contents of all three sections are rendered
     expect(openHtml).toContain('Vaultを開く');
     expect(openHtml).toContain('data-cli-row="claude"');
+    expect(openHtml).toContain('<span>パネル表示</span>');
+    expect(openHtml).toContain('パネル構成');
+    expect(openHtml).toContain('文字サイズ');
+    expect(openHtml).toContain('パネル色');
+    expect(openHtml).toContain('aria-label="パネル色セット"');
+    expect(openHtml).toContain('>Default<');
+    expect(openHtml).toContain('>Ocean<');
+    expect(openHtml).toContain('>Forest<');
+    expect(openHtml).toContain('>Warm<');
+    expect(openHtml).toContain('>User<');
+    expect(openHtml).toContain('aria-label="パネル色見本"');
+    expect(openHtml).toContain('data-swatch-tip="Thinktank"');
+    expect(openHtml).toContain('data-swatch-editable="false"');
     expect(openHtml).toContain('100%');
 
-    // Collapse Vault, ローカル AI CLI, and 表示
+    // Non-User preset is read-only
+    expect(ctrl.updateUserPanelColor('Thinktank.Theme', '#123456')).toBe(false);
+    // Switching to User allows editing and preserves custom color across preset switches
+    ctrl.selectPanelColorPreset('user');
+    const userHtml = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    expect(userHtml).toContain('data-swatch-editable="true"');
+    expect(ctrl.updateUserPanelColor('Thinktank.Theme', '#123456')).toBe(true);
+    ctrl.selectPanelColorPreset('ocean');
+    expect(ctrl.updateUserPanelColor('Thinktank.Theme', '#654321')).toBe(false);
+    ctrl.selectPanelColorPreset('user');
+    expect((ctrl.store.get('Thinktank.Theme') as { foreground?: { hex?: string } }).foreground?.hex).toBe('#123456');
+
+    // Shift+toggle (all: true) collapses all sections in ThinktankConfig at once, then opens all
+    ctrl.toggleConfigSection('ThinktankConfig', 'vault', true, { all: true });
+    const allClosedHtml = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    expect(allClosedHtml).not.toContain('Vaultを開く');
+    expect(allClosedHtml).not.toContain('data-cli-row="claude"');
+    expect(allClosedHtml).not.toContain('100%');
+    expect(allClosedHtml).toContain('aria-expanded="false"');
+
+    ctrl.toggleConfigSection('ThinktankConfig', 'vault', true, { all: true });
+    const allReopenedHtml = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    expect(allReopenedHtml).toContain('Vaultを開く');
+    expect(allReopenedHtml).toContain('data-cli-row="claude"');
+    expect(allReopenedHtml).toContain('100%');
+
+    // Collapse Vault, ローカル AI CLI, and 表示 individually
     ctrl.toggleConfigSection('ThinktankConfig', 'vault', true);
     ctrl.toggleConfigSection('ThinktankConfig', 'cli', true);
     ctrl.toggleConfigSection('ThinktankConfig', 'display', true);
@@ -80,8 +120,8 @@ describe('Thinktank Settings collapsible sections & ThinkListPanel drawer/icons'
     expect(ribbonHtml).not.toContain('aria-label="フィルター選択"');
 
     // Title/keyword filter icon is 標 and content filter icon is 記
-    expect(html).toContain('<span class="pscc-filter-label" title="タイトル・キーワード絞り込み">標</span>');
-    expect(html).toContain('<span class="pscc-filter-label" title="本文全文検索">記</span>');
+    expect(html).toContain('<span class="pscc-filter-label" data-tip="タイトル・キーワード絞り込み">標</span>');
+    expect(html).toContain('<span class="pscc-filter-label" data-tip="本文全文検索">記</span>');
 
     // Drawer source contains all consolidated items inside data-list-menu-drawer
     const listSrc = readFileSync(resolve(psccRoot, 'src/web/components/ThinkListPanel.tsx'), 'utf8');
@@ -95,10 +135,10 @@ describe('Thinktank Settings collapsible sections & ThinkListPanel drawer/icons'
     expect(listSrc).toContain('`${panel}>Think一覧 各種設定`');
     expect(listSrc).toContain('className="pscc-btn mini"');
     expect(listSrc).toContain('className="pscc-list-drawer-icon-btn"');
-    expect(listSrc).toContain('title="Thinktank projectにリセット"');
+    expect(listSrc).toContain('data-tip="Thinktank projectにリセット"');
     expect(listSrc).toContain('aria-label="リセット"');
     // Drawer toggle button has tooltip "各種設定" and uses monitor-cog SVG
-    expect(ribbonHtml).toContain('title="各種設定"');
+    expect(ribbonHtml).toContain('data-tip="各種設定"');
     expect(ribbonHtml).toContain('aria-label="各種設定"');
     expect(ribbonHtml).toContain('<circle cx="18" cy="6" r="3"');
 
@@ -363,9 +403,9 @@ describe('Thinktank Settings collapsible sections & ThinkListPanel drawer/icons'
       /<div class="pscc-menu-ribbon" role="toolbar" aria-label="Working Think一覧リボン">([\s\S]*?)<\/div>/,
     );
     expect(workingRibbonMatch).not.toBeNull();
-    expect(workingRibbonMatch![1]).toContain('title="各種設定"');
+    expect(workingRibbonMatch![1]).toContain('data-tip="各種設定"');
     expect(workingRibbonMatch![1]).toContain('<circle cx="18" cy="6" r="3"');
-    expect(workingRibbonMatch![1]).toContain('title="新規作成"');
+    expect(workingRibbonMatch![1]).toContain('data-tip="新規作成"');
     expect(workingRibbonMatch![1]).toContain('data-working-create-trigger="true"');
     expect(htmlEmpty).not.toContain('開いているThinkはありません。');
     // Source defines full content-type dropdown menu and columns-sort-only settings drawer
@@ -414,6 +454,144 @@ describe('Thinktank Settings collapsible sections & ThinkListPanel drawer/icons'
     expect(paneSettingsHtml).not.toContain('＋参照');
     expect(paneSettingsHtml).not.toContain('＋HTML');
     expect(paneSettingsHtml).not.toContain('＋ 新規Think');
+    expect(paneSettingsHtml).not.toContain('<span>パネル色</span>');
+    expect(paneSettingsHtml).toContain('>除外<');
+    expect(paneSettingsHtml).toContain('>選択除<');
+    expect(paneSettingsHtml).toContain('>全除外<');
+    expect(paneSettingsHtml).toContain('>Project外<');
+    expect(paneSettingsHtml).not.toContain('>消去<');
+    expect(paneSettingsHtml).not.toContain('>選択消<');
+    expect(paneSettingsHtml).not.toContain('>全消去<');
+
+    // Reopen a Think outside the loaded Seeds project -> Project外 excludes even the last remaining pane
+    await ctrl.openThinkInEditor(created!.thinkid);
+    expect(ctrl.getSnapshot().workingTabs).toHaveLength(1);
+    const excluded = ctrl.closePanesNotInSeedsBundle();
+    expect(excluded).toBe(1);
+    expect(ctrl.getSnapshot().workingTabs).toHaveLength(0);
+    expect(ctrl.getSnapshot().focusedPane?.doc).toBeNull();
+
+    // Reopen and verify clearAllPanes excludes all panes and working tabs
+    await ctrl.openThinkInEditor(created!.thinkid);
+    expect(ctrl.getSnapshot().workingTabs).toHaveLength(1);
+    expect(ctrl.clearAllPanes()).toBe(true);
+    expect(ctrl.getSnapshot().workingTabs).toHaveLength(0);
+    expect(ctrl.getSnapshot().focusedPane?.doc).toBeNull();
+
+    // When no pane is open, split and add are disallowed
+    expect(ctrl.splitFocusedPane('right')).toBeNull();
+    expect(ctrl.addPaneAtEdge('right')).toBeNull();
+
+    // When 2 Thinks exist in Working tabs (1 shown, 1 hidden), split shows the hidden Think first
+    const secondThink = await ctrl.createNewThink('2件目メモ', { category: 'memo' });
+    expect(secondThink).toBeTruthy();
+    await ctrl.openThinkInEditor(created!.thinkid);
+    expect(ctrl.getSnapshot().workingTabs).toHaveLength(2);
+    const splitId = ctrl.splitFocusedPane('right');
+    expect(splitId).not.toBeNull();
+    await new Promise((r) => setTimeout(r, 20));
+    const shownIds = ctrl.getSnapshot().panes.map((p) => p.doc?.thinkid);
+    expect(shownIds).toContain(created!.thinkid);
+    expect(shownIds).toContain(secondThink!.thinkid);
+
+    // When all Working tabs are already shown in Panes, addPaneAtEdge reuses an already-shown Think
+    const edgeId = ctrl.addPaneAtEdge('bottom');
+    expect(edgeId).not.toBeNull();
+    const edgePane = ctrl.getSnapshot().panes.find((p) => p.id === edgeId);
+    expect(edgePane?.doc?.thinkid).toBeTruthy();
+
+    ctrl.dispose();
+  });
+
+  it('groups KeyBindingsDrawer by Key (allowing multiple actions), shows unregistered actions, renders StatusesDrawer, omits ToolBar Command mode, and uses floating tooltips on ToolBar icons', async () => {
+    const host = createMemoryPsccHost({ vaultRoot: '/vault' });
+    const minimalBindings = [
+      '> panel, subPanel, uiComponent, key, operation, description',
+      'Working, *, TextEditor, Alt+F, ToolBar.Text.Focus mode=search, 検索へフォーカス',
+      'ToolBar, Search, *, Alt+F, ToolBar.Text.Unfocus mode=search, 検索から戻る',
+    ].join('\n');
+    const ctrl = new PsccController(host, minimalBindings);
+    await ctrl.initialize();
+    const snap = ctrl.getSnapshot();
+
+    // KeyBindingsDrawer groups the 2 Alt+F bindings under a single key cell (rowSpan="2")
+    const kbHtml = renderToStaticMarkup(
+      React.createElement(KeyBindingsDrawer, {
+        snap,
+        controller: ctrl,
+        filter: '',
+        onFilterChange: () => {},
+        onClose: () => {},
+      }),
+    );
+    expect(kbHtml).toContain('rowspan="2"');
+    expect(kbHtml).toContain('2件');
+    expect(kbHtml).toContain('ToolBar.Text.Focus mode=search');
+    expect(kbHtml).toContain('ToolBar.Text.Unfocus mode=search');
+    // Unregistered actions appear with "未登録" status badge
+    expect(kbHtml).toContain('>未登録<');
+    expect(kbHtml).toContain('data-kb-unregistered="WorkingPanel.Pane.Add"');
+
+    // StatusesDrawer renders モニター(状態左)・状態(実装/未実装)・ID・値・選択値・試す + realtime monitor panel
+    const stHtml = renderToStaticMarkup(
+      React.createElement(StatusesDrawer, {
+        snap,
+        controller: ctrl,
+        filter: '',
+        onFilterChange: () => {},
+        monitoredStatusIds: ['Application.PanelDisplay.Mode'],
+        onToggleMonitorStatus: () => {},
+        onClearMonitoredStatuses: () => {},
+        onClose: () => {},
+      }),
+    );
+    expect(stHtml).toContain('<th>モニター</th><th>状態</th><th>ID</th><th>値</th><th>選択値</th><th>試す</th>');
+    expect(stHtml).toContain('data-status-monitor-panel="true"');
+    expect(stHtml).toContain('data-monitored-status="Application.PanelDisplay.Mode"');
+    expect(stHtml).toContain('aria-label="Application.PanelDisplay.Mode をモニター"');
+    expect(stHtml).toContain('>実装<');
+    expect(stHtml).toContain('data-status-row="Application.PanelDisplay.Mode"');
+    expect(stHtml).toContain('Think | Edit');
+
+    // Floating StatusMonitorBar reflects live changes when status changes
+    ctrl.executeExpression('set Application.PanelDisplay.Mode Think');
+    const monHtml = renderToStaticMarkup(
+      React.createElement(StatusMonitorBar, {
+        snap: ctrl.getSnapshot(),
+        controller: ctrl,
+        monitoredStatusIds: ['Application.PanelDisplay.Mode'],
+        onToggleMonitorStatus: () => {},
+        onClearMonitoredStatuses: () => {},
+        onOpenStatusesDrawer: () => {},
+      }),
+    );
+    expect(monHtml).toContain('data-status-monitor-floating="true"');
+    expect(monHtml).toContain('Think');
+
+    // ToolBar omits Command & Status modes, shows repo/branch/updatedAt/version/copyright in Copyright mode,
+    // and uses floating tooltip attributes instead of native title on mode icons
+    ctrl.executeExpression('set ToolBar.Mode.Name Copyright');
+    const appHtml = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    expect(appHtml).not.toContain('data-toolbar-mode-btn="Command"');
+    expect(appHtml).not.toContain('data-toolbar-mode-btn="Status"');
+    expect(appHtml).toContain('data-toolbar-drawer-btn="keybindings"');
+    expect(appHtml).toContain('data-toolbar-drawer-btn="statuses"');
+    expect(appHtml).toContain('ThinktankWebCC');
+    expect(appHtml).toContain('v0.1.0');
+    expect(appHtml).toContain('© Thinktank');
+    const hlModeBtn = appHtml.match(/<button[^>]*data-toolbar-mode-btn="Highlighter"[^>]*>/);
+    expect(hlModeBtn).not.toBeNull();
+    expect(hlModeBtn![0]).toContain('data-tb-tip=');
+    expect(hlModeBtn![0]).not.toContain(' title=');
+
+    // Think file category 'html' is renamed to 'page' ('ページ', short 'Pg') with backward-compatible normalization
+    expect(ctrl.getSnapshot().panelLists.Thinktank.contentTypes).toContain('page');
+    expect(ctrl.getSnapshot().panelLists.Thinktank.contentTypes).not.toContain('html');
+    const createdPage = await ctrl.createNewThink('新規ページ', { category: 'html' });
+    expect(createdPage?.category).toBe('page');
+    const listWithPageHtml = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    expect(listWithPageHtml).toContain('data-pane-type-badge="page"');
+    expect(listWithPageHtml).toContain('>Pg<');
 
     ctrl.dispose();
   });

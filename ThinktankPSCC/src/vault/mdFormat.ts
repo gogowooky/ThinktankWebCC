@@ -14,7 +14,7 @@ export const VALID_CATEGORIES = [
   'table',
   'links',
   'chat',
-  'html',
+  'page',
   'skill',
 ] as const;
 
@@ -54,6 +54,7 @@ export function normalizeCategory(value: string | undefined): string {
   const v = (value ?? '').trim();
   if (!v || v === 'abstract') return 'memo';
   if (v === 'bundle') return 'project';
+  if (v === 'html') return 'page';
   return v;
 }
 

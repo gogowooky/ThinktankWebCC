@@ -5,18 +5,6 @@ import type { StyleAttribute, StyleSpec } from '../../registry/types.ts';
 
 const FULL_WIDTH_DIGITS = ['１', '２', '３', '４', '５', '６'] as const;
 
-const PANEL_COLOR_ROWS: readonly { statusId: string; label: string; tip: string }[] = [
-  { statusId: 'Thinktank.Theme', label: 'Thinktank', tip: 'Thinktankパネルの基礎色' },
-  { statusId: 'Seeds.Theme', label: 'Seeds', tip: 'Seedsパネルの基礎色' },
-  { statusId: 'Working.Theme', label: 'Working', tip: 'Workingパネルの基礎色' },
-  { statusId: 'Harvest.Theme', label: 'Harvest', tip: 'Harvestパネルの基礎色' },
-  { statusId: 'ToolBar.Theme', label: 'ToolBar', tip: 'ToolBarの基礎色' },
-  { statusId: 'FocusingBorder.Theme', label: 'Border', tip: 'スプリッター強調色' },
-  { statusId: 'DDGhost.Added.Theme', label: 'Added', tip: 'D&D追加ゴースト色' },
-  { statusId: 'DDGhost.Divided.Theme', label: 'Divided', tip: 'D&D分割ゴースト色' },
-  { statusId: 'DDGhost.Replaced.Theme', label: 'Replaced', tip: 'D&D置換ゴースト色' },
-];
-
 const CONFIG_MEMO_ROWS: readonly { target: ConfigTarget; label: string; memo: string }[] = [
   { target: 'keyBinding', label: 'キー設定', memo: 'ThinktankKeyBinding' },
   { target: 'colorBinding', label: '色設定', memo: 'ThinktankColorBinding' },
@@ -54,7 +42,7 @@ function ColorStyleRow({
   const hasBg = spec.background !== undefined;
   return (
     <div className="pscc-color-row">
-      <span className="pscc-color-label" title={statusId}>{label}</span>
+      <span className="pscc-color-label" data-tip={statusId}>{label}</span>
       <input
         type="color"
         className="pscc-color-picker"
@@ -62,7 +50,7 @@ function ColorStyleRow({
         value={colorToHexInput(spec.foreground, '#e6ebf5')}
         onChange={(e) => controller.updateStyleStatus(statusId, { foreground: e.target.value })}
       />
-      <label className="pscc-mini-check" title="太字">
+      <label className="pscc-mini-check" data-tip="太字">
         <input
           type="checkbox"
           checked={attrs.has('bold')}
@@ -72,7 +60,7 @@ function ColorStyleRow({
         />
         B
       </label>
-      <label className="pscc-mini-check" title="下線">
+      <label className="pscc-mini-check" data-tip="下線">
         <input
           type="checkbox"
           checked={attrs.has('underline')}
@@ -82,7 +70,7 @@ function ColorStyleRow({
         />
         U
       </label>
-      <label className="pscc-mini-check" title="背景色あり/なし">
+      <label className="pscc-mini-check" data-tip="背景色あり/なし">
         <input
           type="checkbox"
           checked={hasBg}
@@ -122,7 +110,7 @@ function EmphasisStyleRow({
   const hasBg = spec.background !== undefined;
   return (
     <div className="pscc-color-row wrap">
-      <span className="pscc-color-label" title={`${marker}文字${marker}`}>{label}</span>
+      <span className="pscc-color-label" data-tip={`${marker}文字${marker}`}>{label}</span>
       {(['bold', 'italic', 'underline', 'strikethrough'] as const).map((attr) => {
         const short = attr === 'bold' ? 'B' : attr === 'italic' ? 'I' : attr === 'underline' ? 'U' : 'S';
         return (
@@ -192,8 +180,8 @@ export function WorkingPaneSettings({
   const subPanel = 'PanesConfig';
   const focusedIdx = snap.configSectionFocus[subPanel] ?? -1;
   const isActionsOpen = controller.getConfigSectionState(subPanel, 'actions', true);
-  const isColorsOpen = controller.getConfigSectionState(subPanel, 'panelColors', true);
   const hasFocus = Boolean(snap.focusedPane);
+  const hasOpenPane = snap.panes.some((p) => Boolean(p.doc) || Boolean(p.htmlPath));
   const hasBundle = Boolean(snap.panelLists.Seeds.projectId && snap.panelLists.Seeds.projectId !== 'none');
 
   return (
@@ -204,7 +192,8 @@ export function WorkingPaneSettings({
           type="button"
           className="pscc-section-header-btn"
           aria-expanded={isActionsOpen}
-          onClick={() => controller.toggleConfigSection(subPanel, 'actions', true)}
+          data-tip="クリック: 開閉 / Shift+クリック: 全項目を開閉"
+          onClick={(e) => controller.toggleConfigSection(subPanel, 'actions', true, { all: e.shiftKey })}
         >
           <span>{isActionsOpen ? '▾' : '▸'}</span>
           <span>アクション ({snap.panes.length}/{snap.maxPanes})</span>
@@ -219,8 +208,8 @@ export function WorkingPaneSettings({
                   type="button"
                   data-focus-primary="true"
                   className="pscc-btn mini"
-                  disabled={!hasFocus}
-                  title="フォーカスペインの左に分割して追加"
+                  disabled={!hasFocus || !hasOpenPane}
+                  data-tip="フォーカスペインの左に分割して追加"
                   onClick={() => controller.splitFocusedPane('left')}
                 >
                   左
@@ -228,8 +217,8 @@ export function WorkingPaneSettings({
                 <button
                   type="button"
                   className="pscc-btn mini"
-                  disabled={!hasFocus}
-                  title="フォーカスペインの右に分割して追加"
+                  disabled={!hasFocus || !hasOpenPane}
+                  data-tip="フォーカスペインの右に分割して追加"
                   onClick={() => controller.splitFocusedPane('right')}
                 >
                   右
@@ -237,8 +226,8 @@ export function WorkingPaneSettings({
                 <button
                   type="button"
                   className="pscc-btn mini"
-                  disabled={!hasFocus}
-                  title="フォーカスペインの上に分割して追加"
+                  disabled={!hasFocus || !hasOpenPane}
+                  data-tip="フォーカスペインの上に分割して追加"
                   onClick={() => controller.splitFocusedPane('top')}
                 >
                   上
@@ -246,8 +235,8 @@ export function WorkingPaneSettings({
                 <button
                   type="button"
                   className="pscc-btn mini"
-                  disabled={!hasFocus}
-                  title="フォーカスペインの下に分割して追加"
+                  disabled={!hasFocus || !hasOpenPane}
+                  data-tip="フォーカスペインの下に分割して追加"
                   onClick={() => controller.splitFocusedPane('bottom')}
                 >
                   下
@@ -261,7 +250,8 @@ export function WorkingPaneSettings({
                 <button
                   type="button"
                   className="pscc-btn mini"
-                  title="左端に追加"
+                  disabled={!hasOpenPane}
+                  data-tip="左端に追加"
                   onClick={() => controller.addPaneAtEdge('left')}
                 >
                   左端
@@ -269,7 +259,8 @@ export function WorkingPaneSettings({
                 <button
                   type="button"
                   className="pscc-btn mini"
-                  title="右端に追加"
+                  disabled={!hasOpenPane}
+                  data-tip="右端に追加"
                   onClick={() => controller.addPaneAtEdge('right')}
                 >
                   右端
@@ -277,7 +268,8 @@ export function WorkingPaneSettings({
                 <button
                   type="button"
                   className="pscc-btn mini"
-                  title="上端に追加"
+                  disabled={!hasOpenPane}
+                  data-tip="上端に追加"
                   onClick={() => controller.addPaneAtEdge('top')}
                 >
                   上端
@@ -285,7 +277,8 @@ export function WorkingPaneSettings({
                 <button
                   type="button"
                   className="pscc-btn mini"
-                  title="下端に追加"
+                  disabled={!hasOpenPane}
+                  data-tip="下端に追加"
                   onClick={() => controller.addPaneAtEdge('bottom')}
                 >
                   下端
@@ -294,30 +287,30 @@ export function WorkingPaneSettings({
             </div>
 
             <div className="pscc-action-line">
-              <span className="pscc-action-tag">消去</span>
+              <span className="pscc-action-tag">除外</span>
               <div className="pscc-action-btns">
                 <button
                   type="button"
                   className="pscc-btn mini danger"
                   disabled={!hasFocus}
-                  title="フォーカスペインを消去 (WorkingPanel.Pane.Close)"
+                  data-tip="フォーカスしているPaneのファイルを除外 (WorkingPanel.Pane.Close)"
                   onClick={() => controller.executeExpression('WorkingPanel.Pane.Close')}
                 >
-                  選択消
+                  選択除
                 </button>
                 <button
                   type="button"
                   className="pscc-btn mini danger"
-                  title="ペインを1枚へ初期化"
+                  data-tip="すべてのPaneを除外"
                   onClick={() => controller.clearAllPanes()}
                 >
-                  全消去
+                  全除外
                 </button>
                 <button
                   type="button"
                   className="pscc-btn mini danger"
                   disabled={!hasBundle}
-                  title="選択中ProjectにないPaneをすべて消去"
+                  data-tip="選択中Projectに含まれないファイルをすべて除外"
                   onClick={() => controller.closePanesNotInSeedsBundle()}
                 >
                   Project外
@@ -332,7 +325,7 @@ export function WorkingPaneSettings({
                   type="button"
                   className="pscc-btn mini"
                   disabled={!hasFocus}
-                  title="幅を均等化"
+                  data-tip="幅を均等化"
                   onClick={() => controller.equalizePanes('width')}
                 >
                   ↔ 幅均等
@@ -341,46 +334,13 @@ export function WorkingPaneSettings({
                   type="button"
                   className="pscc-btn mini"
                   disabled={!hasFocus}
-                  title="高さを均等化"
+                  data-tip="高さを均等化"
                   onClick={() => controller.equalizePanes('height')}
                 >
                   ↕ 高さ均等
                 </button>
               </div>
             </div>
-          </div>
-        )}
-      </section>
-
-      {/* Section 1: パネル色 */}
-      <section className={`pscc-settings-section${focusedIdx === 1 ? ' section-focused' : ''}`}>
-        <button
-          type="button"
-          className="pscc-section-header-btn"
-          aria-expanded={isColorsOpen}
-          onClick={() => controller.toggleConfigSection(subPanel, 'panelColors', true)}
-        >
-          <span>{isColorsOpen ? '▾' : '▸'}</span>
-          <span>パネル色</span>
-        </button>
-
-        {isColorsOpen && (
-          <div className="pscc-settings-subsections">
-            {PANEL_COLOR_ROWS.map(({ statusId, label, tip }) => {
-              const spec = getStyleSpec(controller, statusId);
-              return (
-                <div key={statusId} className="pscc-color-row">
-                  <span className="pscc-color-label" title={tip}>{label}</span>
-                  <input
-                    type="color"
-                    className="pscc-color-picker"
-                    aria-label={`${label}のテーマ色`}
-                    value={colorToHexInput(spec.foreground, '#1d618f')}
-                    onChange={(e) => controller.updateStyleStatus(statusId, { foreground: e.target.value })}
-                  />
-                </div>
-              );
-            })}
           </div>
         )}
       </section>
@@ -425,7 +385,8 @@ export function WorkingTextEditorSettings({
           type="button"
           className="pscc-section-header-btn"
           aria-expanded={isConfigOpen}
-          onClick={() => controller.toggleConfigSection(subPanel, 'configMemo', true)}
+          data-tip="クリック: 開閉 / Shift+クリック: 全項目を開閉"
+          onClick={(e) => controller.toggleConfigSection(subPanel, 'configMemo', true, { all: e.shiftKey })}
         >
           <span>{isConfigOpen ? '▾' : '▸'}</span>
           <span>設定メモ入出力</span>
@@ -435,13 +396,13 @@ export function WorkingTextEditorSettings({
           <div className="pscc-settings-subsections">
             {CONFIG_MEMO_ROWS.map(({ target, label, memo }, rowIdx) => (
               <div key={target} className="pscc-action-line">
-                <span className="pscc-action-tag wide" title={memo}>{label}</span>
+                <span className="pscc-action-tag wide" data-tip={memo}>{label}</span>
                 <div className="pscc-action-btns">
                   <button
                     type="button"
                     data-focus-primary={rowIdx === 0 ? 'true' : undefined}
                     className="pscc-btn mini"
-                    title={`${memo}から読み込む (TextEditor.Config.Load target=${target})`}
+                    data-tip={`${memo}から読み込む (TextEditor.Config.Load target=${target})`}
                     onClick={() => controller.executeExpression(`TextEditor.Config.Load target=${target}`)}
                   >
                     読込
@@ -449,7 +410,7 @@ export function WorkingTextEditorSettings({
                   <button
                     type="button"
                     className="pscc-btn mini"
-                    title={`${label}を既定値へ戻す (TextEditor.Config.Reset target=${target})`}
+                    data-tip={`${label}を既定値へ戻す (TextEditor.Config.Reset target=${target})`}
                     onClick={() => controller.executeExpression(`TextEditor.Config.Reset target=${target}`)}
                   >
                     既定
@@ -458,7 +419,7 @@ export function WorkingTextEditorSettings({
                     type="button"
                     className="pscc-btn mini"
                     disabled={!snap.vault || snap.vault.isReadOnly}
-                    title={`${memo}へ書き戻す (TextEditor.Config.Save target=${target})`}
+                    data-tip={`${memo}へ書き戻す (TextEditor.Config.Save target=${target})`}
                     onClick={() => controller.executeExpression(`TextEditor.Config.Save target=${target}`)}
                   >
                     書出
@@ -476,7 +437,8 @@ export function WorkingTextEditorSettings({
           type="button"
           className="pscc-section-header-btn"
           aria-expanded={isDisplayOpen}
-          onClick={() => controller.toggleConfigSection(subPanel, 'display', true)}
+          data-tip="クリック: 開閉 / Shift+クリック: 全項目を開閉"
+          onClick={(e) => controller.toggleConfigSection(subPanel, 'display', true, { all: e.shiftKey })}
         >
           <span>{isDisplayOpen ? '▾' : '▸'}</span>
           <span>表示設定 (Alt+O)</span>
@@ -586,7 +548,8 @@ export function WorkingTextEditorSettings({
           type="button"
           className="pscc-section-header-btn"
           aria-expanded={isBaseColorOpen}
-          onClick={() => controller.toggleConfigSection(subPanel, 'baseColors', false)}
+          data-tip="クリック: 開閉 / Shift+クリック: 全項目を開閉"
+          onClick={(e) => controller.toggleConfigSection(subPanel, 'baseColors', false, { all: e.shiftKey })}
         >
           <span>{isBaseColorOpen ? '▾' : '▸'}</span>
           <span>基本色・強調・リンク</span>
@@ -629,7 +592,8 @@ export function WorkingTextEditorSettings({
           type="button"
           className="pscc-section-header-btn"
           aria-expanded={isCommentColorOpen}
-          onClick={() => controller.toggleConfigSection(subPanel, 'commentColors', false)}
+          data-tip="クリック: 開閉 / Shift+クリック: 全項目を開閉"
+          onClick={(e) => controller.toggleConfigSection(subPanel, 'commentColors', false, { all: e.shiftKey })}
         >
           <span>{isCommentColorOpen ? '▾' : '▸'}</span>
           <span>コメント色</span>
@@ -663,7 +627,8 @@ export function WorkingTextEditorSettings({
           type="button"
           className="pscc-section-header-btn"
           aria-expanded={isBulletColorOpen}
-          onClick={() => controller.toggleConfigSection(subPanel, 'bulletColors', false)}
+          data-tip="クリック: 開閉 / Shift+クリック: 全項目を開閉"
+          onClick={(e) => controller.toggleConfigSection(subPanel, 'bulletColors', false, { all: e.shiftKey })}
         >
           <span>{isBulletColorOpen ? '▾' : '▸'}</span>
           <span>項目色</span>
@@ -697,7 +662,8 @@ export function WorkingTextEditorSettings({
           type="button"
           className="pscc-section-header-btn"
           aria-expanded={isHeadingColorOpen}
-          onClick={() => controller.toggleConfigSection(subPanel, 'headingColors', false)}
+          data-tip="クリック: 開閉 / Shift+クリック: 全項目を開閉"
+          onClick={(e) => controller.toggleConfigSection(subPanel, 'headingColors', false, { all: e.shiftKey })}
         >
           <span>{isHeadingColorOpen ? '▾' : '▸'}</span>
           <span>セクション色</span>
@@ -723,7 +689,8 @@ export function WorkingTextEditorSettings({
           type="button"
           className="pscc-section-header-btn"
           aria-expanded={isIndentColorOpen}
-          onClick={() => controller.toggleConfigSection(subPanel, 'indentColors', false)}
+          data-tip="クリック: 開閉 / Shift+クリック: 全項目を開閉"
+          onClick={(e) => controller.toggleConfigSection(subPanel, 'indentColors', false, { all: e.shiftKey })}
         >
           <span>{isIndentColorOpen ? '▾' : '▸'}</span>
           <span>字下げ色</span>
@@ -749,7 +716,8 @@ export function WorkingTextEditorSettings({
           type="button"
           className="pscc-section-header-btn"
           aria-expanded={isHighlightColorOpen}
-          onClick={() => controller.toggleConfigSection(subPanel, 'highlightColors', true)}
+          data-tip="クリック: 開閉 / Shift+クリック: 全項目を開閉"
+          onClick={(e) => controller.toggleConfigSection(subPanel, 'highlightColors', true, { all: e.shiftKey })}
         >
           <span>{isHighlightColorOpen ? '▾' : '▸'}</span>
           <span>ハイライト色 (1〜6)</span>
@@ -859,7 +827,7 @@ export function WorkingChatSettings({ controller }: { controller: PsccController
                 type="button"
                 data-focus-primary="true"
                 className="pscc-ws-icon-btn"
-                title="新規chatファイルを作成"
+                data-tip="新規chatファイルを作成"
                 aria-label="新規chatファイルを作成"
                 onClick={() => controller.notifyUnimplemented('新規chatファイルを作成', 'AIChat作成')}
               >
@@ -893,7 +861,7 @@ export function WorkingSkillSettings({ controller }: { controller: PsccControlle
                 type="button"
                 data-focus-primary="true"
                 className="pscc-ws-icon-btn"
-                title="新規Skillファイルを作成"
+                data-tip="新規Skillファイルを作成"
                 aria-label="新規Skillファイルを作成"
                 onClick={() => controller.notifyUnimplemented('新規Skillファイルを作成', 'Skill管理')}
               >
@@ -905,7 +873,7 @@ export function WorkingSkillSettings({ controller }: { controller: PsccControlle
               <button
                 type="button"
                 className="pscc-ws-icon-btn"
-                title="SKILL.mdを読み込む"
+                data-tip="SKILL.mdを読み込む"
                 aria-label="SKILL.mdを読み込む"
                 onClick={() => controller.notifyUnimplemented('SKILL.mdを読み込む', 'Skill読込')}
               >
@@ -924,7 +892,7 @@ export function WorkingSkillSettings({ controller }: { controller: PsccControlle
               <button
                 type="button"
                 className="pscc-ws-icon-btn"
-                title="表示中のSkillをSKILL.mdで保存"
+                data-tip="表示中のSkillをSKILL.mdで保存"
                 aria-label="表示中のSkillをSKILL.mdで保存"
                 onClick={() => controller.notifyUnimplemented('SKILL.mdで保存', 'Skill書出')}
               >
@@ -969,7 +937,7 @@ export function WorkingDataGridSettings({
               type="button"
               data-focus-primary="true"
               className="pscc-ws-icon-btn"
-              title="新規テーブルファイルを作成"
+              data-tip="新規テーブルファイルを作成"
               aria-label="新規テーブルファイルを作成"
               onClick={() => controller.notifyUnimplemented('新規テーブルファイルを作成', 'DataGrid作成')}
             >
@@ -986,7 +954,7 @@ export function WorkingDataGridSettings({
             <button
               type="button"
               className="pscc-ws-icon-btn"
-              title="CSV / XLSX を読み取って新規テーブルを作成"
+              data-tip="CSV / XLSX を読み取って新規テーブルを作成"
               aria-label="CSV / XLSX を読み取って新規テーブルを作成"
               onClick={() => controller.notifyUnimplemented('CSV / XLSX 読取', 'DataGridインポート')}
             >
@@ -1003,7 +971,7 @@ export function WorkingDataGridSettings({
             <button
               type="button"
               className="pscc-ws-icon-btn"
-              title="表示中のテーブルデータを CSV で保存"
+              data-tip="表示中のテーブルデータを CSV で保存"
               aria-label="表示中のテーブルデータを CSV で保存"
               onClick={() => controller.notifyUnimplemented('CSV で保存', 'DataGridエクスポート')}
             >
@@ -1031,7 +999,7 @@ export function WorkingDataGridSettings({
               type="button"
               className={`pscc-ws-icon-btn${cellDisplay === 'FitToColumn' ? ' active' : ''}`}
               aria-pressed={cellDisplay === 'FitToColumn'}
-              title="Table.CellContent.Display を切替"
+              data-tip="Table.CellContent.Display を切替"
               aria-label="折返し"
               onClick={() => controller.executeExpression('cycle Table.CellContent.Display next')}
             >
@@ -1049,7 +1017,7 @@ export function WorkingDataGridSettings({
               type="button"
               className={`pscc-ws-icon-btn${cellPosition === 'Left' ? ' active' : ''}`}
               aria-pressed={cellPosition === 'Left'}
-              title="set Table.CellContent.Position Left"
+              data-tip="set Table.CellContent.Position Left"
               aria-label="左寄"
               onClick={() => controller.executeExpression('set Table.CellContent.Position Left')}
             >
@@ -1066,7 +1034,7 @@ export function WorkingDataGridSettings({
               type="button"
               className={`pscc-ws-icon-btn${cellPosition === 'Center' ? ' active' : ''}`}
               aria-pressed={cellPosition === 'Center'}
-              title="set Table.CellContent.Position Center"
+              data-tip="set Table.CellContent.Position Center"
               aria-label="中央寄"
               onClick={() => controller.executeExpression('set Table.CellContent.Position Center')}
             >
@@ -1083,7 +1051,7 @@ export function WorkingDataGridSettings({
               type="button"
               className={`pscc-ws-icon-btn${cellPosition === 'Right' ? ' active' : ''}`}
               aria-pressed={cellPosition === 'Right'}
-              title="set Table.CellContent.Position Right"
+              data-tip="set Table.CellContent.Position Right"
               aria-label="右寄"
               onClick={() => controller.executeExpression('set Table.CellContent.Position Right')}
             >
@@ -1117,7 +1085,7 @@ export function WorkingHtmlSettings({ controller }: { controller: PsccController
               type="button"
               data-focus-primary="true"
               className="pscc-ws-icon-btn"
-              title="HTML表示ペインを追加"
+              data-tip="HTML表示ペインを追加"
               aria-label="Htmlファイルを新規作成"
               onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=html dir=right')}
             >
@@ -1158,7 +1126,7 @@ export function WorkingMarkdownSettings({
               type="button"
               data-focus-primary="true"
               className="pscc-btn mini"
-              title="右にMarkdown参照ペインを追加"
+              data-tip="右にMarkdown参照ペインを追加"
               onClick={() => controller.executeExpression('WorkingPanel.Pane.Add kind=reference dir=right')}
             >
               ＋参照ペイン

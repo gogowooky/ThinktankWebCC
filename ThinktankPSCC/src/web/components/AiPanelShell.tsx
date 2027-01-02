@@ -125,7 +125,8 @@ export function CliStatusSection({
             type="button"
             className="pscc-section-header-btn"
             aria-expanded={isOpen}
-            onClick={() => controller.toggleConfigSection(subPanel, sectionId, defaultOpen)}
+            data-tip="クリック: 開閉 / Shift+クリック: 全項目を開閉"
+            onClick={(e) => controller.toggleConfigSection(subPanel, sectionId, defaultOpen, { all: e.shiftKey })}
           >
             <span>{isOpen ? '▾' : '▸'}</span>
             <span>ローカル AI CLI</span>
@@ -168,7 +169,7 @@ export function CliStatusSection({
                   </span>
                   <span
                     className={`pscc-cli-badge ${badge.tone}`}
-                    title={badge.title}
+                    data-tip={badge.title}
                     data-cli-badge={meta.cliId}
                   >
                     {badge.label}
@@ -257,7 +258,7 @@ export function AiPanelShell({ panel, mode, snap, controller }: AiPanelShellProp
           <button
             type="button"
             className="pscc-ribbon-btn"
-            title={`${summaryLabel}を作成`}
+            data-tip={`${summaryLabel}を作成`}
             onClick={() =>
               controller.notifyUnimplemented(`${panel} ${summaryLabel}を作成`, 'AI CLI要約生成')
             }
@@ -267,7 +268,7 @@ export function AiPanelShell({ panel, mode, snap, controller }: AiPanelShellProp
           <button
             type="button"
             className="pscc-ribbon-btn"
-            title="版の比較"
+            data-tip="版の比較"
             onClick={() => controller.notifyUnimplemented(`${panel} 版の比較`, 'AIView版比較')}
           >
             版の比較
@@ -343,7 +344,7 @@ export function AiPanelShell({ panel, mode, snap, controller }: AiPanelShellProp
         </select>
         <span
           className={`pscc-cli-badge on-ribbon ${badge.tone}`}
-          title={badge.title}
+          data-tip={badge.title}
           data-cli-status={badge.tone}
         >
           {badge.label}
@@ -351,7 +352,7 @@ export function AiPanelShell({ panel, mode, snap, controller }: AiPanelShellProp
         <button
           type="button"
           className="pscc-ribbon-btn"
-          title={`${meta.label} のログイン状態を確認`}
+          data-tip={`${meta.label} のログイン状態を確認`}
           disabled={cliStatus.login === 'checking'}
           onClick={() => void controller.checkCliLogin(meta.cliId, true)}
         >
@@ -361,7 +362,7 @@ export function AiPanelShell({ panel, mode, snap, controller }: AiPanelShellProp
         <button
           type="button"
           className="pscc-ribbon-btn"
-          title="会話履歴を chat Think として Vault に保存"
+          data-tip="会話履歴を chat Think として Vault に保存"
           disabled={!canSave}
           onClick={() => void controller.saveAiChatAsThink(panel, { openInPane: true })}
         >
@@ -370,7 +371,7 @@ export function AiPanelShell({ panel, mode, snap, controller }: AiPanelShellProp
         <button
           type="button"
           className="pscc-ribbon-btn"
-          title="新規相談（履歴クリア）"
+          data-tip="新規相談（履歴クリア）"
           onClick={() => {
             setDraft('');
             controller.resetAiChat(panel);
@@ -384,7 +385,7 @@ export function AiPanelShell({ panel, mode, snap, controller }: AiPanelShellProp
         <span>相談コンテキスト:</span>
         <strong>{linkedProject ? linkedProject.title : 'Project未選択'}</strong>
         {linkedProject && (
-          <label className="pscc-ai-context-toggle" title="質問に現在Projectの内容を含める">
+          <label className="pscc-ai-context-toggle" data-tip="質問に現在Projectの内容を含める">
             <input
               type="checkbox"
               checked={includeBundle}

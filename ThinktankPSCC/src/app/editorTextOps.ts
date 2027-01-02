@@ -1159,6 +1159,7 @@ function classifyBracketTag(rawBracket: string, tagName: string, value: string):
     lower === 'project' ||
     lower === 'skill' ||
     lower === 'table' ||
+    lower === 'page' ||
     lower === 'html' ||
     lower === 'aiview' ||
     lower === 'aiwork' ||

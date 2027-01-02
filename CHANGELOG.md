@@ -2,6 +2,15 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.82 feat(pscc): ToolBarドローワー刷新・フローティングツールチップ・パネル配色プリセット・ビルド情報バー追加
+
+- 日付: 2027-01-02
+
+- `ToolBarDrawers.tsx` を新設して `KeyBindingsDrawer`（キー単位グループ化・未登録アクション表示）と `StatusesDrawer` を整理し、ToolBar から Command モードを廃止、`FloatingTooltip.tsx` によるポータル型フローティングツールチップを導入。
+- `panelColorPresets.ts` を追加してパネル配色プリセット（Default / Ocean / Forest / Warm / User）の切替・編集UIを実装。
+- `buildInfo.ts` と `vite.config.ts` でビルド時のリポジトリ・ブランチ・更新日・版情報を Copyright バーへ自動埋め込みするよう対応。
+- Working 設定タブから `Skill設定`・`Html設定` を整理し、`ThinktankPSCC/tests/thinktank-ui-drawer-settings.test.ts` ほか関連テストを更新。
+
 ### v2.7.81 feat(pscc): Thinktankルートproject導入・Think一覧2行レイアウト/列分離・Working空状態UI整備
 
 - 日付: 2027-01-01

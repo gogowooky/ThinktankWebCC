@@ -59,7 +59,7 @@ export function AbstractProjectView({
           type="button"
           className="pscc-ribbon-btn"
           disabled={!snap.vault || snap.vault.isReadOnly}
-          title="新規Projectを作成してロード"
+          data-tip="新規Projectを作成してロード"
           aria-label="新規Projectを作成"
           onClick={() => void controller.createProject(panel)}
         >
@@ -71,7 +71,7 @@ export function AbstractProjectView({
         <button
           type="button"
           className="pscc-ribbon-btn"
-          title="Thinktank projectに戻す"
+          data-tip="Thinktank projectに戻す"
           aria-label="Thinktank projectに戻す"
           onClick={() => void controller.loadProject(panel, null)}
         >
@@ -101,7 +101,7 @@ export function AbstractProjectView({
               type="button"
               className={`pscc-ribbon-btn${projectDoc.dirty ? ' active' : ''}`}
               disabled={snap.isRemoteCopy}
-              title={projectDoc.dirty ? 'プロジェクトを保存 (未保存の変更あり / Ctrl+S)' : 'プロジェクトを保存 (Ctrl+S)'}
+              data-tip={projectDoc.dirty ? 'プロジェクトを保存 (未保存の変更あり / Ctrl+S)' : 'プロジェクトを保存 (Ctrl+S)'}
               aria-label="プロジェクトを保存"
               onClick={() => void controller.saveProjectDoc(panel)}
             >

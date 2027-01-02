@@ -25,7 +25,8 @@ const TYPE_META: Readonly<Record<string, { short: string; label: string }>> = {
   table: { short: 'T', label: 'テーブル' },
   links: { short: 'L', label: 'リンク' },
   chat: { short: 'C', label: 'チャット' },
-  html: { short: 'H', label: 'HTML' },
+  page: { short: 'Pg', label: 'ページ' },
+  html: { short: 'Pg', label: 'ページ' },
   skill: { short: 'S', label: 'Skill' },
 };
 
@@ -222,7 +223,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
         <button
           type="button"
           className={`pscc-ribbon-btn${showMenuDrawer ? ' active' : ''}${listState.activeIconGroup === 'menu' && listState.activeIconIndex === 0 ? ' icon-focused' : ''}`}
-          title="各種設定"
+          data-tip="各種設定"
           aria-label="各種設定"
           aria-expanded={showMenuDrawer}
           data-list-menu-drawer-toggle="true"
@@ -247,7 +248,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
           type="button"
           className={`pscc-ribbon-btn${allVisibleChecked ? ' active' : ''}${listState.activeIconGroup === 'menu' && listState.activeIconIndex === 1 ? ' icon-focused' : ''}`}
           disabled={visibleIds.length === 0}
-          title={allVisibleChecked ? '全チェックをクリア' : '表示中を全てチェック'}
+          data-tip={allVisibleChecked ? '全チェックをクリア' : '表示中を全てチェック'}
           aria-label={allVisibleChecked ? '全チェックをクリア' : '表示中を全てチェック'}
           onClick={() => {
             if (allVisibleChecked) controller.clearAllChecks();
@@ -269,7 +270,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
           type="button"
           className={`pscc-ribbon-btn${listState.isCheckedOnly ? ' active' : ''}${listState.activeIconGroup === 'menu' && listState.activeIconIndex === 2 ? ' icon-focused' : ''}`}
           disabled={!hasChecked && !listState.isCheckedOnly}
-          title="チェック済みアイテムのみ表示"
+          data-tip="チェック済みアイテムのみ表示"
           aria-label="チェック済みアイテムのみ表示"
           onClick={() => controller.toggleListCheckedOnly(panel)}
         >
@@ -282,7 +283,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
           type="button"
           className="pscc-ribbon-btn danger"
           disabled={!hasChecked || !listState.projectDoc || snap.vault?.isReadOnly}
-          title="チェック中のアイテムをProjectから除外"
+          data-tip="チェック中のアイテムをProjectから除外"
           aria-label="チェック中のアイテムをProjectから除外"
           onClick={() => void controller.excludeCheckedFromProject(panel)}
         >
@@ -298,7 +299,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
           type="button"
           className="pscc-ribbon-btn danger"
           disabled={!hasChecked || !snap.vault || snap.vault.isReadOnly}
-          title="チェック中のアイテムを削除（trash/へ退避）"
+          data-tip="チェック中のアイテムを削除（trash/へ退避）"
           aria-label="チェック中のアイテムを削除"
           onClick={() => void controller.deleteCheckedThinks()}
         >
@@ -309,11 +310,11 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
         </button>
         <span className="pscc-ribbon-spacer" />
         {hasChecked && (
-          <span className="pscc-ribbon-count" title="表示中チェック / 全チェック">
+          <span className="pscc-ribbon-count" data-tip="表示中チェック / 全チェック">
             ✓{visibleCheckedCount}/{snap.checkedIds.length}
           </span>
         )}
-        <span className="pscc-ribbon-count" title="表示件数 / 母集合件数">
+        <span className="pscc-ribbon-count" data-tip="表示件数 / 母集合件数">
           {listState.filteredThinks.length}/{listState.population.length}
         </span>
       </div>
@@ -375,7 +376,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
                 <button
                   type="button"
                   className="pscc-list-drawer-icon-btn"
-                  title="Thinktank projectにリセット"
+                  data-tip="Thinktank projectにリセット"
                   aria-label="リセット"
                   onClick={() => void controller.loadProject(panel, null)}
                 >
@@ -488,7 +489,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
             className={`pscc-filter-row${dragFieldOver === 'title' ? ' drop-hover' : ''}`}
             {...makeFilterDropProps('title')}
           >
-            <span className="pscc-filter-label" title="タイトル・キーワード絞り込み">
+            <span className="pscc-filter-label" data-tip="タイトル・キーワード絞り込み">
               標
             </span>
             <div className="pscc-filter-input-wrap">
@@ -509,7 +510,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
                 <button
                   type="button"
                   className="pscc-filter-mini-btn"
-                  title="検索履歴"
+                  data-tip="検索履歴"
                   onClick={() => setShowHistory((v) => !v)}
                 >
                   ▾
@@ -537,7 +538,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
               type="button"
               className="pscc-filter-mini-btn"
               disabled={!listState.titleText}
-              title="クリア"
+              data-tip="クリア"
               onClick={() => controller.setListFilterText(panel, 'TitleText', '')}
             >
               ×
@@ -550,7 +551,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
             className={`pscc-filter-row${dragFieldOver === 'createdDate' ? ' drop-hover' : ''}`}
             {...makeFilterDropProps('createdDate')}
           >
-            <span className="pscc-filter-label" title="作成日(ID)フィルター">
+            <span className="pscc-filter-label" data-tip="作成日(ID)フィルター">
               作
             </span>
             <input
@@ -563,7 +564,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
             <input
               className={`pscc-filter-range${createdRangeInvalid ? ' invalid' : ''}`}
               placeholder="@7d/+-3d"
-              title="範囲指定: +Nd / -Nd / +-Nd / @Nd (y/m/w/d)"
+              data-tip="範囲指定: +Nd / -Nd / +-Nd / @Nd (y/m/w/d)"
               value={listState.createdRange}
               onChange={(e) => controller.setListFilterText(panel, 'CreatedRange', e.target.value)}
             />
@@ -571,7 +572,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
               type="button"
               className="pscc-filter-mini-btn"
               disabled={!listState.createdDate && !listState.createdRange}
-              title="作成日フィルターをクリア"
+              data-tip="作成日フィルターをクリア"
               onClick={() => {
                 controller.setListFilterText(panel, 'CreatedDate', '');
                 controller.setListFilterText(panel, 'CreatedRange', '');
@@ -587,7 +588,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
             className={`pscc-filter-row${dragFieldOver === 'updatedDate' ? ' drop-hover' : ''}`}
             {...makeFilterDropProps('updatedDate')}
           >
-            <span className="pscc-filter-label" title="更新日フィルター">
+            <span className="pscc-filter-label" data-tip="更新日フィルター">
               更
             </span>
             <input
@@ -600,7 +601,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
             <input
               className={`pscc-filter-range${updatedRangeInvalid ? ' invalid' : ''}`}
               placeholder="@7d/+-3d"
-              title="範囲指定: +Nd / -Nd / +-Nd / @Nd (y/m/w/d)"
+              data-tip="範囲指定: +Nd / -Nd / +-Nd / @Nd (y/m/w/d)"
               value={listState.updatedRange}
               onChange={(e) => controller.setListFilterText(panel, 'UpdatedRange', e.target.value)}
             />
@@ -608,7 +609,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
               type="button"
               className="pscc-filter-mini-btn"
               disabled={!listState.updatedDate && !listState.updatedRange}
-              title="更新日フィルターをクリア"
+              data-tip="更新日フィルターをクリア"
               onClick={() => {
                 controller.setListFilterText(panel, 'UpdatedDate', '');
                 controller.setListFilterText(panel, 'UpdatedRange', '');
@@ -624,7 +625,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
             className={`pscc-filter-row${dragFieldOver === 'content' ? ' drop-hover' : ''}`}
             {...makeFilterDropProps('content')}
           >
-            <span className="pscc-filter-label" title="本文全文検索">
+            <span className="pscc-filter-label" data-tip="本文全文検索">
               記
             </span>
             <input
@@ -642,7 +643,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
               type="button"
               className="pscc-filter-mini-btn"
               disabled={!listState.contentText}
-              title="クリア"
+              data-tip="クリア"
               onClick={() => controller.setListFilterText(panel, 'ContentText', '')}
             >
               ×
@@ -666,9 +667,8 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
                   className={`pscc-type-btn${active ? ' active' : ''}${iconFocused ? ' icon-focused' : ''}`}
                   aria-pressed={active}
                   aria-label={meta.label}
-                  data-tip={meta.label}
+                  data-tip={`${meta.label}（Shift+クリック: 他を反転）`}
                   data-tip-side={tipSide}
-                  title={`${meta.label}（Shift+クリック: 他を反転）`}
                   onClick={(e) => {
                     if (e.shiftKey) {
                       controller.invertOtherListContentTypes(panel, type);
@@ -804,12 +804,12 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
                 onClick={(e) => handleCheckClick(e, item, idx)}
               />
 
-              <span className={`pscc-cat-badge cat-${item.category}`} title={meta.label}>
+              <span className={`pscc-cat-badge cat-${item.category}`} data-tip={meta.label}>
                 {meta.short}
               </span>
 
               {isSeedsRefOnly && (
-                <span className="pscc-ref-tag" title="他Project所有のため #参照 として含まれます">
+                <span className="pscc-ref-tag" data-tip="他Project所有のため #参照 として含まれます">
                   参
                 </span>
               )}
@@ -840,7 +840,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
                   <button
                     type="button"
                     className="pscc-btn mini"
-                    title={`このprojectを${panel}へロード`}
+                    data-tip={`このprojectを${panel}へロード`}
                     onClick={(e) => {
                       e.stopPropagation();
                       void controller.loadProject(panel, item.thinkid);
@@ -852,7 +852,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
                 <button
                   type="button"
                   className="pscc-btn mini"
-                  title="参照ペインで開く"
+                  data-tip="参照ペインで開く"
                   onClick={(e) => {
                     e.stopPropagation();
                     void controller.openThinkInReference(item.thinkid);

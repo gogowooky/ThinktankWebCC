@@ -1,11 +1,20 @@
 import React, { useState } from 'react';
 import {
+  PANEL_COLOR_PRESETS,
+  PANEL_COLOR_ROWS,
+  USER_PANEL_COLOR_PRESET_ID,
+  USER_PANEL_COLOR_PRESET_LABEL,
+  type PanelColorPresetId,
+} from '../../app/panelColorPresets.ts';
+import {
   panelModeToFocusTarget,
   type CollapsiblePanelId,
   type ResolvedPanelLayoutEntry,
 } from '../../app/panelLayout.ts';
 import type { PsccController, PsccSnapshot } from '../../app/psccController.ts';
+import { colorToHexInput } from '../../app/styleCss.ts';
 import { THINK_DRAG_MIME } from '../../app/thinkListUtils.ts';
+import type { StyleSpec } from '../../registry/types.ts';
 import { AbstractProjectView } from './AbstractProjectView.tsx';
 import { AiPanelShell, CliStatusSection } from './AiPanelShell.tsx';
 import {
@@ -13,13 +22,11 @@ import {
   IconAiView,
   IconChat,
   IconEditor,
-  IconHtml,
   IconList,
   IconMarkdown,
   IconPanes,
   IconProject,
   IconSettings,
-  IconSkill,
   IconTable,
   PanelArea,
   PanelSplitter,
@@ -31,10 +38,8 @@ import { ThinkListPanel } from './ThinkListPanel.tsx';
 import {
   WorkingChatSettings,
   WorkingDataGridSettings,
-  WorkingHtmlSettings,
   WorkingMarkdownSettings,
   WorkingPaneSettings,
-  WorkingSkillSettings,
   WorkingTextEditorSettings,
 } from './WorkingSettingsView.tsx';
 import { WorkingThinkTabsView } from './WorkingThinkTabsView.tsx';
@@ -69,10 +74,8 @@ const WORKING_SETTING_TABS: readonly VerticalTabItem[] = [
     dividerBefore: true,
   },
   { mode: 'Chatsetting', label: 'Chat設定', id: 'WorkingChatSetting', icon: <IconChat /> },
-  { mode: 'Skillsetting', label: 'Skill設定', id: 'WorkingSkillSetting', icon: <IconSkill /> },
   { mode: 'Markdown', label: 'Markdown設定', id: 'WorkingMarkdown', icon: <IconMarkdown /> },
   { mode: 'Datagrid', label: 'DataGrid設定', id: 'WorkingDataGrid', icon: <IconTable /> },
-  { mode: 'Html', label: 'Html設定', id: 'WorkingHtml', icon: <IconHtml /> },
 ];
 
 const HARVEST_TABS: readonly VerticalTabItem[] = [
@@ -87,6 +90,64 @@ function vaultBaseName(root?: string | null): string {
   if (!root) return 'Thinktank';
   const parts = root.replace(/\\/g, '/').split('/').filter(Boolean);
   return parts[parts.length - 1] || root;
+}
+
+function PanelColorPresetControls({
+  snap,
+  controller,
+}: {
+  snap: PsccSnapshot;
+  controller: PsccController;
+}) {
+  const activePresetId = snap.panelColorPresetId;
+  const isUserPreset = activePresetId === USER_PANEL_COLOR_PRESET_ID;
+
+  const currentPanelColors: Record<string, string> = {};
+  for (const row of PANEL_COLOR_ROWS) {
+    const spec = controller.store.get(row.statusId) as StyleSpec | undefined;
+    currentPanelColors[row.statusId] = colorToHexInput(spec?.foreground, '#1d618f');
+  }
+
+  return (
+    <>
+      <div className="pscc-settings-row" style={{ justifyContent: 'space-between' }}>
+        <span className="pscc-settings-label">パネル色</span>
+        <select
+          className="pscc-select"
+          aria-label="パネル色セット"
+          value={activePresetId}
+          onChange={(e) => controller.selectPanelColorPreset(e.target.value as PanelColorPresetId)}
+        >
+          {PANEL_COLOR_PRESETS.map((preset) => (
+            <option key={preset.id} value={preset.id}>
+              {preset.label}
+            </option>
+          ))}
+          <option value={USER_PANEL_COLOR_PRESET_ID}>{USER_PANEL_COLOR_PRESET_LABEL}</option>
+        </select>
+      </div>
+      <div className="pscc-panel-color-swatches" role="group" aria-label="パネル色見本">
+        {PANEL_COLOR_ROWS.map(({ statusId, label }) => (
+          <span
+            key={statusId}
+            className={`pscc-panel-color-swatch-wrap${isUserPreset ? ' editable' : ' readonly'}`}
+            data-panel-color-swatch={statusId}
+            data-swatch-tip={label}
+            data-swatch-editable={isUserPreset ? 'true' : 'false'}
+          >
+            <input
+              type="color"
+              className="pscc-color-picker pscc-panel-color-swatch"
+              aria-label={label}
+              disabled={!isUserPreset}
+              value={currentPanelColors[statusId]}
+              onChange={(e) => controller.updateUserPanelColor(statusId, e.target.value)}
+            />
+          </span>
+        ))}
+      </div>
+    </>
+  );
 }
 
 interface CommonPanelProps {
@@ -241,7 +302,8 @@ export function ThinktankPanelView({
                     type="button"
                     className="pscc-section-header-btn"
                     aria-expanded={vaultOpen}
-                    onClick={() => controller.toggleConfigSection(subPanel, 'vault', true)}
+                    data-tip="クリック: 開閉 / Shift+クリック: 全項目を開閉"
+                    onClick={(e) => controller.toggleConfigSection(subPanel, 'vault', true, { all: e.shiftKey })}
                   >
                     <span>{vaultOpen ? '▾' : '▸'}</span>
                     <span>Vault</span>
@@ -250,7 +312,7 @@ export function ThinktankPanelView({
                     <>
                       <div className="pscc-settings-kv">
                         <span className="pscc-settings-label">現在のVault</span>
-                        <code className="pscc-settings-value" title={snap.vault?.root ?? '未選択'}>
+                        <code className="pscc-settings-value" data-tip={snap.vault?.root ?? '未選択'}>
                           {snap.vault ? snap.vault.root : '未選択'}
                         </code>
                       </div>
@@ -295,7 +357,8 @@ export function ThinktankPanelView({
                     type="button"
                     className="pscc-section-header-btn"
                     aria-expanded={panelAiOpen}
-                    onClick={() => controller.toggleConfigSection(subPanel, 'panelAi', true)}
+                    data-tip="クリック: 開閉 / Shift+クリック: 全項目を開閉"
+                    onClick={(e) => controller.toggleConfigSection(subPanel, 'panelAi', true, { all: e.shiftKey })}
                   >
                     <span>{panelAiOpen ? '▾' : '▸'}</span>
                     <span>パネルAI</span>
@@ -339,14 +402,16 @@ export function ThinktankPanelView({
                     type="button"
                     className="pscc-section-header-btn"
                     aria-expanded={displayOpen}
-                    onClick={() => controller.toggleConfigSection(subPanel, 'display', true)}
+                    data-tip="クリック: 開閉 / Shift+クリック: 全項目を開閉"
+                    onClick={(e) => controller.toggleConfigSection(subPanel, 'display', true, { all: e.shiftKey })}
                   >
                     <span>{displayOpen ? '▾' : '▸'}</span>
-                    <span>表示</span>
+                    <span>パネル表示</span>
                   </button>
                   {displayOpen && (
                     <>
                       <div className="pscc-settings-row">
+                        <span className="pscc-settings-label">パネル構成</span>
                         <button
                           type="button"
                           className={`pscc-btn ${snap.panelDisplayMode === 'Think' ? 'active' : ''}`}
@@ -363,11 +428,11 @@ export function ThinktankPanelView({
                         </button>
                       </div>
                       <div className="pscc-settings-row">
-                        <span className="pscc-settings-label">サイズ</span>
+                        <span className="pscc-settings-label">文字サイズ</span>
                         <button
                           type="button"
                           className="pscc-btn mini"
-                          title="縮小"
+                          data-tip="縮小"
                           onClick={() => controller.executeExpression('step Application.Display.Zoom -10')}
                         >
                           A-
@@ -376,7 +441,7 @@ export function ThinktankPanelView({
                         <button
                           type="button"
                           className="pscc-btn mini"
-                          title="拡大"
+                          data-tip="拡大"
                           onClick={() => controller.executeExpression('step Application.Display.Zoom +10')}
                         >
                           A+
@@ -384,12 +449,13 @@ export function ThinktankPanelView({
                         <button
                           type="button"
                           className="pscc-btn mini"
-                          title="100%へ戻す"
+                          data-tip="100%へ戻す"
                           onClick={() => controller.executeExpression('set Application.Display.Zoom 100')}
                         >
                           100%
                         </button>
                       </div>
+                      <PanelColorPresetControls snap={snap} controller={controller} />
                     </>
                   )}
                 </section>
@@ -646,13 +712,9 @@ export function WorkingSettingPanelView({
 
           {state.mode === 'Chatsetting' && <WorkingChatSettings controller={controller} />}
 
-          {state.mode === 'Skillsetting' && <WorkingSkillSettings controller={controller} />}
-
           {state.mode === 'Datagrid' && (
             <WorkingDataGridSettings snap={snap} controller={controller} />
           )}
-
-          {state.mode === 'Html' && <WorkingHtmlSettings controller={controller} />}
 
           {state.mode === 'Markdown' && (
             <WorkingMarkdownSettings snap={snap} controller={controller} />

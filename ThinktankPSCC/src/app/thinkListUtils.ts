@@ -71,7 +71,8 @@ export function parseContentTypesCsv(csv: string): Set<string> {
   const out = new Set<string>();
   for (const part of csv.split(',')) {
     const trimmed = part.trim().toLowerCase();
-    if (trimmed && valid.has(trimmed)) out.add(trimmed);
+    const normalized = trimmed === 'html' ? 'page' : trimmed === 'bundle' ? 'project' : trimmed;
+    if (normalized && valid.has(normalized)) out.add(normalized);
   }
   return out;
 }

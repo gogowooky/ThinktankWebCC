@@ -284,8 +284,8 @@ describe('2026-12-24 Night Fixes — [ExApp], Working>Think一覧 vertical tabs,
     ctrl.executeExpression('set WorkingPanel.FocusedPane.Mode Html');
     expect(ctrl.getSnapshot().focusedPane?.displayMode).toBe('Html');
     const htmlModeMarkup = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
-    expect(htmlModeMarkup).toContain('data-tip="HTMLソース編集"');
-    expect(htmlModeMarkup).toContain('data-tip="HTML表示"');
+    expect(htmlModeMarkup).toContain('data-tip="ページソース編集"');
+    expect(htmlModeMarkup).toContain('data-tip="ページ表示"');
 
     // 3. links -> Texteditor + Markdown + Html (リンク先表示)
     await ctrl.openThinkInPane(paneId, '2026-12-24-200003');

@@ -70,11 +70,6 @@ export const VerticalTabBar = React.memo(function VerticalTabBar({
         className="pscc-vtab-toggle"
         onClick={handleToggleClick}
         data-tip={isOpen ? '閉じる (Ctrl+Shift: 段階的に開く / Shift: 段階的に閉じる)' : '開く (Ctrl+Shift: 段階的に開く)'}
-        title={
-          isOpen
-            ? 'エリアを閉じる（Ctrl+Shift+クリック: 段階的に開く / Shift+クリック: 段階的に閉じる）'
-            : 'エリアを開く（Ctrl+Shift+クリック: 段階的に開く）'
-        }
         aria-label={isOpen ? `${panelId}エリアを閉じる` : `${panelId}エリアを開く`}
         aria-expanded={isOpen}
       >
@@ -104,7 +99,6 @@ export const VerticalTabBar = React.memo(function VerticalTabBar({
                 disabled={tab.disabled}
                 className={`pscc-vtab-btn${isActive ? ' active' : ''}`}
                 data-tip={tab.label}
-                title={tab.label}
                 onClick={() => {
                   if (!tab.disabled) onSelectMode(tab.mode);
                 }}
@@ -119,7 +113,7 @@ export const VerticalTabBar = React.memo(function VerticalTabBar({
       <div className="pscc-vtab-spacer" />
 
       {bottomLabel && (
-        <div className="pscc-vtab-label-wrap" title={bottomLabel}>
+        <div className="pscc-vtab-label-wrap" data-tip={bottomLabel}>
           <span className="pscc-vtab-label">{bottomLabel}</span>
         </div>
       )}
@@ -207,7 +201,7 @@ export function PanelSplitter({
       role="separator"
       aria-orientation="vertical"
       aria-label={`${panel}パネルの幅を調整`}
-      title="ドラッグしてパネル幅を調整"
+      data-tip="ドラッグしてパネル幅を調整"
       onMouseDown={handleMouseDown}
     />
   );
@@ -606,12 +600,14 @@ const PANE_TYPE_SHORT_LABELS: Readonly<Record<string, string>> = {
   table: 'T',
   links: 'L',
   chat: 'C',
-  html: 'H',
+  page: 'Pg',
+  html: 'Pg',
   skill: 'S',
 };
 
 export function PaneContentTypeIcon({ contentType }: { contentType?: string; size?: number }) {
-  const normalized = contentType === 'bundle' ? 'project' : (contentType ?? 'memo');
+  const normalized =
+    contentType === 'bundle' ? 'project' : contentType === 'html' ? 'page' : (contentType ?? 'memo');
   const label = PANE_TYPE_SHORT_LABELS[normalized] ?? (normalized.slice(0, 2).toUpperCase() || 'M');
   return (
     <span

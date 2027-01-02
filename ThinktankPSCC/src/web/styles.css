@@ -146,92 +146,7 @@ a {
 ::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.45); border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(128, 128, 128, 0.7); }
 
-/* ── Custom Tooltips ([data-tip]) ─────────────────────────────────────── */
-[data-tip] {
-  position: relative;
-}
-
-[data-tip]::after {
-  content: attr(data-tip);
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  background: rgba(15, 15, 20, 0.95);
-  color: #fff;
-  font-size: calc(10px * var(--tt-font-scale, 1));
-  font-weight: 400;
-  font-family: system-ui, sans-serif;
-  white-space: nowrap;
-  padding: 3px 7px;
-  border-radius: 4px;
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  z-index: 20000;
-  transition: opacity 0.12s ease, visibility 0.12s ease;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
-  text-align: center;
-}
-
-[data-tip]:hover {
-  z-index: 20001;
-}
-
-[data-tip]:hover::after {
-  opacity: 1;
-  visibility: visible;
-}
-
-[data-tip-side="right"]::after {
-  bottom: 50%;
-  left: calc(100% + 8px);
-  transform: translateY(50%);
-}
-
-[data-tip-side="left"]::after {
-  bottom: 50%;
-  right: calc(100% + 8px);
-  left: auto;
-  transform: translateY(50%);
-}
-
-[data-tip-side="bottom"]::after {
-  top: calc(100% + 8px);
-  bottom: auto;
-  left: 50%;
-  transform: translateX(-50%);
-}
-
-[data-tip-side="top-start"]::after {
-  bottom: calc(100% + 8px);
-  left: 0;
-  right: auto;
-  transform: none;
-}
-
-[data-tip-side="top-end"]::after {
-  bottom: calc(100% + 8px);
-  right: 0;
-  left: auto;
-  transform: none;
-}
-
-[data-tip-side="bottom-start"]::after {
-  top: calc(100% + 6px);
-  bottom: auto;
-  left: 0;
-  right: auto;
-  transform: none;
-}
-
-[data-tip-side="bottom-end"]::after {
-  top: calc(100% + 6px);
-  bottom: auto;
-  right: 0;
-  left: auto;
-  transform: none;
-}
+/* ── Custom Tooltips: handled globally by GlobalFloatingTooltip (portal + fixed) ── */
 
 /* ── App Shell & 4-Panel Horizontal Layout (AppLayout.css) ────────────── */
 .pscc-shell {
@@ -328,21 +243,7 @@ a {
   --on-ribbon-rgb: var(--harvest-on-ribbon-rgb);
 }
 
-.pscc-vtab[data-side="left"] [data-tip]::after {
-  bottom: 50% !important;
-  left: calc(100% + 10px) !important;
-  right: auto !important;
-  top: auto !important;
-  transform: translateY(50%) !important;
-}
-
-.pscc-vtab[data-side="right"] [data-tip]::after {
-  bottom: 50% !important;
-  right: calc(100% + 10px) !important;
-  left: auto !important;
-  top: auto !important;
-  transform: translateY(50%) !important;
-}
+/* VerticalTabBar tooltips are positioned left/right by GlobalFloatingTooltip */
 
 .pscc-vtab-toggle {
   display: flex;
@@ -1454,6 +1355,7 @@ body[data-focus-column="WorkingSetting"] .pscc-vtab--working .pscc-vtab-toggle,
 .pscc-cat-badge.cat-project { color: #873960; background: rgba(135, 57, 96, 0.12); }
 .pscc-cat-badge.cat-aiview  { color: #1d618f; background: rgba(29, 97, 143, 0.12); }
 .pscc-cat-badge.cat-table   { color: #2e7d32; background: rgba(46, 125, 50, 0.12); }
+.pscc-cat-badge.cat-page,
 .pscc-cat-badge.cat-html    { color: #b45309; background: rgba(180, 83, 9, 0.12); }
 
 .pscc-ref-tag {
@@ -2093,6 +1995,72 @@ body[data-focus-column="WorkingSetting"] .pscc-vtab--working .pscc-vtab-toggle,
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+}
+
+.pscc-panel-color-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+}
+
+.pscc-panel-color-swatch-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+}
+
+.pscc-panel-color-swatch-wrap.readonly {
+  cursor: default;
+}
+
+.pscc-panel-color-swatch {
+  width: 22px;
+  height: 22px;
+  padding: 1px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.pscc-panel-color-swatch:disabled {
+  cursor: default;
+  pointer-events: none;
+  opacity: 0.92;
+}
+
+.pscc-floating-tooltip {
+  position: fixed;
+  z-index: 30000;
+  pointer-events: none;
+  background: rgba(15, 15, 20, 0.96);
+  color: #ffffff;
+  font-size: calc(11px * var(--tt-font-scale, 1));
+  line-height: 1.35;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  max-width: min(360px, calc(100vw - 16px));
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.pscc-floating-tooltip--above {
+  transform: translate(-50%, -100%);
+}
+
+.pscc-floating-tooltip--below {
+  transform: translate(-50%, 0);
+}
+
+.pscc-floating-tooltip--right {
+  transform: translate(0, -50%);
+}
+
+.pscc-floating-tooltip--left {
+  transform: translate(-100%, -50%);
 }
 
 .pscc-zoom-val {
@@ -3308,6 +3276,12 @@ body[data-focus-column="Working"] .pscc-pane.focused .pscc-pane-title-text,
   color: #e0af68;
 }
 
+.pscc-badge.unregistered {
+  background: rgba(154, 165, 206, 0.18);
+  color: #a9b1d6;
+  border: 1px solid rgba(154, 165, 206, 0.32);
+}
+
 /* ── Floating Toast Notification (zero layout shift!) ─────────────────── */
 .pscc-toast {
   position: fixed;
@@ -3454,6 +3428,169 @@ body[data-focus-column="Working"] .pscc-pane.focused .pscc-pane-title-text,
 
 .pscc-drawer-table tr:hover td {
   background: rgba(255, 255, 255, 0.04);
+}
+
+.pscc-drawer--status {
+  width: min(860px, calc(100vw - 16px));
+}
+
+.pscc-kb-key-cell {
+  white-space: nowrap;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.pscc-kb-key-count {
+  font-size: calc(10px * var(--tt-font-scale, 1));
+  color: #8b95b5;
+  margin-top: 2px;
+}
+
+.pscc-kb-focus-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: calc(10px * var(--tt-font-scale, 1));
+  background: rgba(122, 162, 247, 0.16);
+  color: #8ab4f8;
+}
+
+.pscc-drawer-subdesc {
+  color: #9aa5c4;
+  font-size: calc(10px * var(--tt-font-scale, 1));
+  margin-top: 2px;
+}
+
+.pscc-drawer-args-hint {
+  color: #7dcfff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: calc(10px * var(--tt-font-scale, 1));
+  margin-top: 2px;
+}
+
+.pscc-drawer-muted {
+  color: #7a839e;
+}
+
+.pscc-status-val-code {
+  word-break: break-all;
+  color: #c0caf5;
+}
+
+.pscc-status-choices {
+  color: #a9b1d6;
+  font-size: calc(10px * var(--tt-font-scale, 1));
+  word-break: break-word;
+}
+
+.pscc-status-try-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pscc-status-try-select {
+  max-width: 120px;
+  background: rgba(0, 0, 0, 0.28);
+  color: #e6ebf5;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.pscc-status-try-input {
+  width: 96px;
+  padding: 2px 5px;
+  font-size: calc(11px * var(--tt-font-scale, 1));
+}
+
+.pscc-status-monitor-cell {
+  text-align: center;
+  width: 48px;
+}
+
+.pscc-status-row-monitored td {
+  background: rgba(122, 162, 247, 0.08);
+}
+
+.pscc-status-monitor-panel {
+  padding: 6px 10px;
+  background: rgba(15, 18, 28, 0.55);
+  border-bottom: 1px solid #3c4048;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pscc-status-monitor-floating {
+  position: fixed;
+  right: 8px;
+  bottom: 34px;
+  z-index: 950;
+  max-width: min(680px, calc(100vw - 16px));
+  background: rgba(31, 34, 48, 0.96);
+  color: #dce3f8;
+  border: 1px solid #3c4048;
+  border-radius: 6px;
+  padding: 6px 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pscc-status-monitor-floating .pscc-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.pscc-status-monitor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: calc(10px * var(--tt-font-scale, 1));
+  color: #9ba5c4;
+  font-weight: 600;
+}
+
+.pscc-status-monitor-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.pscc-status-monitor-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(122, 162, 247, 0.14);
+  border: 1px solid rgba(122, 162, 247, 0.3);
+  font-size: calc(11px * var(--tt-font-scale, 1));
+}
+
+.pscc-status-monitor-eq {
+  color: #7a839e;
+}
+
+.pscc-status-monitor-val {
+  color: #9ece6a;
+  font-weight: 600;
+}
+
+.pscc-status-monitor-remove {
+  border: none;
+  background: transparent;
+  color: #9ba5c4;
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.pscc-status-monitor-remove:hover {
+  color: #ffffff;
 }
 
 /* ── Working>Think一覧 Vertical Tabs (WorkingThinkTabsView) ─────────────── */

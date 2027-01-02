@@ -20,7 +20,8 @@ const TYPE_CREATE_LABELS: Readonly<Record<string, string>> = {
   table: 'テーブル',
   links: 'リンク',
   chat: 'チャット',
-  html: 'HTML',
+  page: 'ページ',
+  html: 'ページ',
   skill: 'Skill',
 };
 
@@ -213,7 +214,7 @@ export function WorkingThinkTabsView({
         <button
           type="button"
           className={`pscc-ribbon-btn${showSettingsDrawer ? ' active' : ''}`}
-          title="各種設定"
+          data-tip="各種設定"
           aria-label="各種設定"
           aria-expanded={showSettingsDrawer}
           data-working-settings-drawer-toggle="true"
@@ -243,7 +244,7 @@ export function WorkingThinkTabsView({
             type="button"
             className={`pscc-ribbon-btn${showCreateMenu ? ' active' : ''}`}
             disabled={!canCreate}
-            title="新規作成"
+            data-tip="新規作成"
             aria-label="新規作成"
             aria-haspopup="menu"
             aria-expanded={showCreateMenu}
@@ -298,7 +299,7 @@ export function WorkingThinkTabsView({
         </div>
 
         <span className="pscc-ribbon-spacer" />
-        <span className="pscc-ribbon-count" title="開いているThink件数">
+        <span className="pscc-ribbon-count" data-tip="開いているThink件数">
           {tabs.length}
         </span>
       </div>
@@ -461,7 +462,7 @@ export function WorkingThinkTabsView({
                   data-focus-primary={isPrimary ? 'true' : undefined}
                   data-working-tab-btn={tab.thinkid}
                   className="pscc-working-tab-main"
-                  title={`${tab.title} (${tab.thinkid})`}
+                  data-tip={`${tab.title} (${tab.thinkid})`}
                   onClick={() => void controller.activateWorkingTab(tab.thinkid)}
                   onKeyDown={(e) => handleTabKeyDown(e, tab, idx)}
                 >
@@ -484,7 +485,7 @@ export function WorkingThinkTabsView({
                   {showPaneBadges && paneNums.length > 0 && (
                     <span
                       className="pscc-working-tab-pane-badge"
-                      title={`表示中のペイン: ${paneNums.map((n) => `#${n}`).join(', ')}`}
+                      data-tip={`表示中のペイン: ${paneNums.map((n) => `#${n}`).join(', ')}`}
                     >
                       {paneNums.map((n) => `#${n}`).join(',')}
                     </span>
@@ -495,7 +496,7 @@ export function WorkingThinkTabsView({
                   className="pscc-working-tab-close"
                   data-working-tab-close={tab.thinkid}
                   aria-label={`${tab.title || tab.thinkid} のタブを閉じる`}
-                  title="タブを閉じる"
+                  data-tip="タブを閉じる"
                   onClick={(e) => {
                     e.stopPropagation();
                     void controller.closeWorkingTab(tab.thinkid);
