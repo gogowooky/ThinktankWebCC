@@ -2,6 +2,14 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.85 feat(pscc): ルートproject特別扱い廃止・Projectビュー設定切替統合・Metadata表示モード追加
+
+- 日付: 2027-01-02
+
+- ルート `Thinktank` project の特別扱いを廃止し、初期状態を project 未選択（Thinktank は Vault 名表示・全 Think 対象、Seeds/Harvest は空表示）へ変更して選択解除で未選択へ戻せるよう整理。
+- `AbstractProjectView` に TextEditor と設定値ビュー（`SeedsSettingsView`）の切替・新規作成／選択解除アイコンを統合。
+- Working Pane および Project エディタに `showMetadata` / `rawMetadataText` による Metadata 表示モード（Shift+クリック切替）を追加し、関連 UI・テスト群を更新。
+
 ### v2.7.84 chore: git-update時にThinktankPSCCのversionも同期更新するよう変更
 
 - 日付: 2027-01-02

@@ -104,9 +104,9 @@ describe('Stage C: Seeds Bundle ops, WorkingSetting Area, Harvest AI shells, and
 
     ctrl.executeExpression('set Application.PanelDisplay.Mode Think');
 
-    // Both Thinktank and Seeds default to the root "Thinktank" project
-    expect(ctrl.getSnapshot().panelLists.Thinktank.projectId).toBe('2026-12-23-070000');
-    expect(ctrl.getSnapshot().panelLists.Seeds.projectId).toBe('2026-12-23-070000');
+    // Initially neither Thinktank nor Seeds has a project selected
+    expect(ctrl.getSnapshot().panelLists.Thinktank.projectId).toBe('none');
+    expect(ctrl.getSnapshot().panelLists.Seeds.projectId).toBe('none');
 
     // Drop BundleA onto Seeds loads it as active Bundle
     await ctrl.dropThinkOnProjectPanel('Seeds', '2026-12-23-080000');

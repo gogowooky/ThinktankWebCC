@@ -188,7 +188,6 @@ import {
   parseProjectBody,
   parseTitleHistory,
   removeProjectTargetIds,
-  ROOT_PROJECT_TITLE,
   serializeContentTypesCsv,
   serializeFilterVisibility,
   serializeListColumns,
@@ -292,6 +291,8 @@ export interface PsccPaneInfo {
   readonly caretPos: number;
   readonly selectionEnd: number;
   readonly selectionVersion: number;
+  readonly showMetadata: boolean;
+  readonly rawMetadataText: string | null;
   readonly foldedLines: readonly number[];
   readonly findWidgetMode: 'none' | 'find' | 'replace';
   readonly isFocused: boolean;
@@ -365,6 +366,8 @@ interface InternalPane {
   caretPos: number;
   selectionEnd: number;
   selectionVersion: number;
+  showMetadata: boolean;
+  rawMetadataText: string | null;
   foldedLines: Set<number>;
   findWidgetMode: 'none' | 'find' | 'replace';
   undoState: EditorUndoState;
@@ -521,7 +524,16 @@ export interface PsccSnapshot {
   readonly cliStatuses: Readonly<Record<AiCliId, AiCliRuntimeStatus>>;
   readonly aiChats: Readonly<Record<CollapsiblePanelId, AiChatSessionState>>;
   readonly projectEditors: Readonly<
-    Record<ThinkListPanelId, { readonly caretPos: number; readonly selectionEnd: number; readonly selectionVersion: number }>
+    Record<
+      ThinkListPanelId,
+      {
+        readonly caretPos: number;
+        readonly selectionEnd: number;
+        readonly selectionVersion: number;
+        readonly showMetadata: boolean;
+        readonly rawMetadataText: string | null;
+      }
+    >
   >;
   readonly cursorMenu: CursorMenuState | null;
   readonly statusSnapshot: Readonly<Record<string, StatusValue>>;
@@ -623,10 +635,34 @@ export class PsccController {
   };
   private projectEditorState: Record<
     ThinkListPanelId,
-    { caretPos: number; selectionEnd: number; selectionVersion: number; foldedLines: Set<number>; undoState: EditorUndoState }
+    {
+      caretPos: number;
+      selectionEnd: number;
+      selectionVersion: number;
+      showMetadata: boolean;
+      rawMetadataText: string | null;
+      foldedLines: Set<number>;
+      undoState: EditorUndoState;
+    }
   > = {
-    Thinktank: { caretPos: 0, selectionEnd: 0, selectionVersion: 0, foldedLines: new Set(), undoState: createEmptyUndoState() },
-    Seeds: { caretPos: 0, selectionEnd: 0, selectionVersion: 0, foldedLines: new Set(), undoState: createEmptyUndoState() },
+    Thinktank: {
+      caretPos: 0,
+      selectionEnd: 0,
+      selectionVersion: 0,
+      showMetadata: false,
+      rawMetadataText: null,
+      foldedLines: new Set(),
+      undoState: createEmptyUndoState(),
+    },
+    Seeds: {
+      caretPos: 0,
+      selectionEnd: 0,
+      selectionVersion: 0,
+      showMetadata: false,
+      rawMetadataText: null,
+      foldedLines: new Set(),
+      undoState: createEmptyUndoState(),
+    },
   };
   private bodySearchHitsByPanel: Record<ThinkListPanelId, Set<string> | null> = {
     Thinktank: null,
@@ -1223,6 +1259,8 @@ export class PsccController {
       caretPos: 0,
       selectionEnd: 0,
       selectionVersion: 0,
+      showMetadata: false,
+      rawMetadataText: null,
       foldedLines: new Set(),
       findWidgetMode: 'none',
       undoState: createEmptyUndoState(),
@@ -1363,6 +1401,10 @@ export class PsccController {
 
     pane.kind = targetKind;
     pane.displayMode = targetMode;
+    if (targetMode !== 'Texteditor') {
+      pane.showMetadata = false;
+      pane.rawMetadataText = null;
+    }
     if (targetKind === 'html') {
       if (pane.doc) {
         pane.htmlSource = 'think';
@@ -2817,6 +2859,8 @@ export class PsccController {
         set selectionVersion(v: number) {
           self.projectEditorState[panel].selectionVersion = v;
         },
+        showMetadata: false,
+        rawMetadataText: null,
         get foldedLines() {
           return self.projectEditorState[panel].foldedLines;
         },
@@ -3927,13 +3971,6 @@ export class PsccController {
       this.syncAllPaneStatuses({ persistToStore: true });
     }
 
-    if (!this.projectDocs.Thinktank) {
-      await this.ensureDefaultProject('Thinktank');
-    }
-    if (!this.projectDocs.Seeds) {
-      await this.ensureDefaultProject('Seeds');
-    }
-
     this.setNotice({
       kind: 'info',
       message: `Vaultを開きました: ${info.root} (${this.thinks.length}件${info.isReadOnly ? '・閲覧専用' : ''}${this.htmlFiles.length > 0 ? ` / HTML ${this.htmlFiles.length}件` : ''})`,
@@ -4331,18 +4368,6 @@ export class PsccController {
     await this.runPanelBodySearch('Thinktank', query);
   }
 
-  private isRootProjectId(projectId: string): boolean {
-    if (!projectId || projectId === 'none') return false;
-    if (this.projectDocs.Thinktank?.thinkid === projectId) {
-      return this.projectDocs.Thinktank.title.trim() === ROOT_PROJECT_TITLE;
-    }
-    if (this.projectDocs.Seeds?.thinkid === projectId) {
-      return this.projectDocs.Seeds.title.trim() === ROOT_PROJECT_TITLE;
-    }
-    const meta = this.thinks.find((t) => t.thinkid === projectId);
-    return Boolean(meta?.category === 'project' && meta.title.trim() === ROOT_PROJECT_TITLE);
-  }
-
   private buildBundleNameMap(): Map<string, string> {
     const key = `${this.thinksVersion}:${this.projectCacheVersion}`;
     if (key === this.cachedBundleKey) {
@@ -4351,7 +4376,6 @@ export class PsccController {
     const map = new Map<string, string>();
     const titleById = new Map(this.thinks.map((t) => [t.thinkid, t.title]));
     for (const [projId, parsed] of this.projectCache.entries()) {
-      if (parsed.targetsAll || this.isRootProjectId(projId)) continue;
       const projTitle = titleById.get(projId) ?? projId;
       for (const memberId of parsed.targetIds) {
         if (!map.has(memberId)) map.set(memberId, projTitle);
@@ -4371,15 +4395,9 @@ export class PsccController {
     if (!projectId || projectId === 'none') {
       return panel === 'Seeds' ? [] : this.thinks;
     }
-    if (this.isRootProjectId(projectId)) {
-      return this.thinks.filter((item) => item.thinkid !== projectId);
-    }
     const parsed = this.projectCache.get(projectId);
     if (!parsed) {
       return panel === 'Seeds' ? [] : this.thinks;
-    }
-    if (parsed.targetsAll) {
-      return this.thinks.filter((item) => item.thinkid !== projectId);
     }
     const memberSet = new Set<string>([...parsed.targetIds, ...parsed.referenceIds]);
     return this.thinks.filter((item) => memberSet.has(item.thinkid));
@@ -4460,7 +4478,7 @@ export class PsccController {
     const byId = new Map(this.thinks.map((t) => [t.thinkid, t]));
     const childrenOf = (projId: string): ThinkListItem[] => {
       const parsed = this.projectCache.get(projId);
-      if (!parsed || parsed.targetsAll || this.isRootProjectId(projId)) return [];
+      if (!parsed) return [];
       const out: ThinkListItem[] = [];
       for (const childId of parsed.targetIds) {
         if (childId === projId) continue;
@@ -4655,7 +4673,6 @@ export class PsccController {
   /** Find which non-root project owns `thinkid` in its `# 対象` section (single ownership rule). */
   findOwnerProjectId(thinkid: string): string | undefined {
     for (const [projId, parsed] of this.projectCache.entries()) {
-      if (parsed.targetsAll || this.isRootProjectId(projId)) continue;
       if (parsed.targetIds.includes(thinkid)) {
         return projId;
       }
@@ -4685,6 +4702,8 @@ export class PsccController {
       caretPos: 0,
       selectionEnd: 0,
       selectionVersion: 0,
+      showMetadata: false,
+      rawMetadataText: null,
       foldedLines: new Set(),
       undoState: createEmptyUndoState(),
     };
@@ -4692,45 +4711,20 @@ export class PsccController {
   }
 
   async loadProject(panel: ThinkListPanelId, projectId: string | null): Promise<OpenThinkDoc | null> {
-    if (!projectId || projectId === 'none') {
-      return this.ensureDefaultProject(panel);
-    }
     const cur = this.projectDocs[panel];
     if (cur?.dirty) {
       await this.saveProjectDoc(panel);
     }
+    const nextId = !projectId || projectId === 'none' ? 'none' : projectId;
     const statusId = `${listStatusPrefix(panel)}.Project.ID`;
-    this.executeExpression(`set ${statusId} ${JSON.stringify(projectId)}`);
-    await this.syncLoadedProjectDoc(panel, projectId);
+    this.executeExpression(`set ${statusId} ${JSON.stringify(nextId)}`);
+    await this.syncLoadedProjectDoc(panel, nextId);
     return this.projectDocs[panel];
-  }
-
-  private async ensureDefaultProject(panel: ThinkListPanelId): Promise<OpenThinkDoc | null> {
-    if (!this.vault) return null;
-    const existing = this.thinks
-      .filter((t) => t.category === 'project' && t.title.trim() === ROOT_PROJECT_TITLE)
-      .sort((a, b) => a.thinkid.localeCompare(b.thinkid))[0];
-    if (existing) {
-      return this.loadProject(panel, existing.thinkid);
-    }
-    if (this.vault.isReadOnly) return null;
-    return this.createProject(panel, { title: ROOT_PROJECT_TITLE, targetsAll: true });
-  }
-
-  async openRootProject(panel: ThinkListPanelId = 'Thinktank'): Promise<OpenThinkDoc | null> {
-    if (!this.vault) return null;
-    const existing = this.thinks
-      .filter((t) => t.category === 'project' && t.title.trim() === ROOT_PROJECT_TITLE)
-      .sort((a, b) => a.thinkid.localeCompare(b.thinkid))[0];
-    if (existing) {
-      return this.loadProject(panel, existing.thinkid);
-    }
-    return this.createProject(panel, { title: ROOT_PROJECT_TITLE, targetsAll: true });
   }
 
   async createProject(
     panel: ThinkListPanelId,
-    opts: { title?: string; fromChecked?: boolean; targetsAll?: boolean } = {},
+    opts: { title?: string; fromChecked?: boolean } = {},
   ): Promise<OpenThinkDoc | null> {
     if (!this.vault || this.vault.isReadOnly) {
       this.setNotice({ kind: 'error', message: '書き込み可能なVaultが開かれていません。' });
@@ -4751,7 +4745,7 @@ export class PsccController {
           .map((id) => this.thinks.find((t) => t.thinkid === id))
           .filter((t): t is ThinkListItem => Boolean(t))
       : [];
-    const body = createProjectTemplateBody({ title, targets, targetsAll: opts.targetsAll });
+    const body = createProjectTemplateBody({ title, targets });
 
     const md = serializeMdRecord({
       thinkid,
@@ -4791,12 +4785,89 @@ export class PsccController {
       caretPos: 0,
       selectionEnd: 0,
       selectionVersion: 0,
+      showMetadata: false,
+      rawMetadataText: null,
       foldedLines: new Set(),
       undoState: createEmptyUndoState(),
     };
     this.setNotice({ kind: 'ok', message: `プロジェクトを作成しました: ${title} (${thinkid})` });
     this.emit();
     return createdDoc;
+  }
+
+  setProjectMetadataMode(panel: ThinkListPanelId, enabled: boolean): boolean {
+    const doc = this.projectDocs[panel];
+    if (!doc) return false;
+    const edState = this.projectEditorState[panel];
+    if (enabled) {
+      edState.showMetadata = true;
+      edState.rawMetadataText = serializeMdRecord({
+        thinkid: doc.thinkid,
+        category: doc.category || 'project',
+        title: doc.title,
+        keywords: doc.keywords || null,
+        relatedIds: doc.relatedIds || null,
+        projectIds: doc.projectIds || null,
+        parentId: doc.parentId || null,
+        createdAt: doc.createdAt,
+        updatedAt: doc.updatedAt,
+        body: doc.body,
+      });
+    } else {
+      edState.showMetadata = false;
+      edState.rawMetadataText = null;
+    }
+    edState.caretPos = 0;
+    edState.selectionEnd = 0;
+    edState.selectionVersion += 1;
+    this.emit();
+    return true;
+  }
+
+  toggleProjectMetadataMode(panel: ThinkListPanelId): boolean {
+    const doc = this.projectDocs[panel];
+    if (!doc) return false;
+    return this.setProjectMetadataMode(panel, !this.projectEditorState[panel].showMetadata);
+  }
+
+  editProjectRawMetadata(
+    panel: ThinkListPanelId,
+    rawText: string,
+    caretPos?: number,
+    selectionEnd?: number,
+  ): void {
+    const doc = this.projectDocs[panel];
+    if (!doc || this.vault?.isReadOnly) return;
+    const edState = this.projectEditorState[panel];
+    edState.rawMetadataText = rawText;
+    const parsed = parseMdRecord(rawText, doc.thinkid);
+    const nextDoc: OpenThinkDoc = parsed.hasFrontmatter
+      ? {
+          ...doc,
+          category: parsed.category || 'project',
+          title: parsed.title,
+          keywords: parsed.keywords ?? '',
+          relatedIds: parsed.relatedIds ?? '',
+          projectIds: parsed.projectIds ?? '',
+          parentId: parsed.parentId ?? '',
+          createdAt: parsed.createdAt || doc.createdAt,
+          updatedAt: parsed.updatedAt || doc.updatedAt,
+          body: parsed.body.replace(/\r\n/g, '\n'),
+          dirty: true,
+        }
+      : {
+          ...doc,
+          body: rawText.replace(/\r\n/g, '\n'),
+          dirty: true,
+        };
+    this.projectDocs[panel] = nextDoc;
+    if (caretPos !== undefined) {
+      edState.caretPos = clampPos(rawText, caretPos);
+      edState.selectionEnd = clampPos(rawText, selectionEnd ?? caretPos);
+    }
+    this.projectCache.set(nextDoc.thinkid, parseProjectBody(nextDoc.body));
+    this.projectCacheVersion += 1;
+    this.emit();
   }
 
   editProjectDoc(
@@ -5969,6 +6040,8 @@ export class PsccController {
       pane.caretPos = 0;
       pane.selectionEnd = 0;
       pane.selectionVersion += 1;
+      pane.showMetadata = false;
+      pane.rawMetadataText = null;
       pane.foldedLines = new Set();
       pane.undoState = createEmptyUndoState();
       this.paneMenuOpenForId = null;
@@ -6235,6 +6308,92 @@ export class PsccController {
   }
 
   /** Edit a specific editor pane's Think document. */
+  setPaneMetadataMode(paneId: string, enabled: boolean): boolean {
+    const pane = this.panes.get(paneId);
+    if (!pane || !pane.doc) return false;
+    this.focusPaneById(paneId, { syncDomFocus: false });
+    if (pane.displayMode !== 'Texteditor') {
+      const conv = this.tryConvertPaneDisplayMode(pane, 'Texteditor');
+      if (!conv.ok) {
+        this.setNotice({ kind: 'error', message: conv.reason });
+        return false;
+      }
+      this.syncAllPaneStatuses({ persistToStore: true });
+    }
+    if (enabled) {
+      pane.showMetadata = true;
+      pane.rawMetadataText = serializeMdRecord({
+        thinkid: pane.doc.thinkid,
+        category: pane.doc.category,
+        title: pane.doc.title,
+        keywords: pane.doc.keywords || null,
+        relatedIds: pane.doc.relatedIds || null,
+        projectIds: pane.doc.projectIds || null,
+        parentId: pane.doc.parentId || null,
+        createdAt: pane.doc.createdAt,
+        updatedAt: pane.doc.updatedAt,
+        body: pane.doc.body,
+      });
+    } else {
+      pane.showMetadata = false;
+      pane.rawMetadataText = null;
+    }
+    pane.caretPos = 0;
+    pane.selectionEnd = 0;
+    pane.selectionVersion += 1;
+    this.emit();
+    return true;
+  }
+
+  togglePaneMetadataMode(paneId: string): boolean {
+    const pane = this.panes.get(paneId);
+    if (!pane || !pane.doc) return false;
+    const nextEnabled = pane.displayMode !== 'Texteditor' ? true : !pane.showMetadata;
+    return this.setPaneMetadataMode(paneId, nextEnabled);
+  }
+
+  editPaneRawMetadata(
+    paneId: string,
+    rawText: string,
+    caretPos?: number,
+    selectionEnd?: number,
+  ): void {
+    const pane = this.panes.get(paneId);
+    if (!pane || pane.kind !== 'editor' || !pane.doc || this.vault?.isReadOnly) return;
+    pane.rawMetadataText = rawText;
+    const parsed = parseMdRecord(rawText, pane.doc.thinkid);
+    if (parsed.hasFrontmatter) {
+      pane.doc = {
+        ...pane.doc,
+        category: parsed.category,
+        title: parsed.title,
+        keywords: parsed.keywords ?? '',
+        relatedIds: parsed.relatedIds ?? '',
+        projectIds: parsed.projectIds ?? '',
+        parentId: parsed.parentId ?? '',
+        createdAt: parsed.createdAt || pane.doc.createdAt,
+        updatedAt: parsed.updatedAt || pane.doc.updatedAt,
+        body: parsed.body.replace(/\r\n/g, '\n'),
+        dirty: true,
+      };
+    } else {
+      pane.doc = {
+        ...pane.doc,
+        body: rawText.replace(/\r\n/g, '\n'),
+        dirty: true,
+      };
+    }
+    if (caretPos !== undefined) {
+      pane.caretPos = clampPos(rawText, caretPos);
+      pane.selectionEnd = clampPos(rawText, selectionEnd ?? caretPos);
+      if (pane.id === this.focusedPaneId) {
+        this.store.setInternal('TextEditor.CurrentEditor.CursorPos', pane.caretPos);
+      }
+    }
+    this.schedulePaneAutoSave(paneId);
+    this.emit();
+  }
+
   editPaneThink(
     paneId: string,
     patch: { title?: string; body?: string; keywords?: string; category?: string; caretPos?: number; selectionEnd?: number },
@@ -6587,6 +6746,8 @@ export class PsccController {
         caretPos: p.caretPos,
         selectionEnd: p.selectionEnd,
         selectionVersion: p.selectionVersion,
+        showMetadata: p.showMetadata,
+        rawMetadataText: p.rawMetadataText,
         foldedLines: [...p.foldedLines].sort((a, b) => a - b),
         findWidgetMode: p.findWidgetMode,
         isFocused: p.id === this.focusedPaneId,
@@ -6812,11 +6973,15 @@ export class PsccController {
           caretPos: this.projectEditorState.Thinktank.caretPos,
           selectionEnd: this.projectEditorState.Thinktank.selectionEnd,
           selectionVersion: this.projectEditorState.Thinktank.selectionVersion,
+          showMetadata: this.projectEditorState.Thinktank.showMetadata,
+          rawMetadataText: this.projectEditorState.Thinktank.rawMetadataText,
         },
         Seeds: {
           caretPos: this.projectEditorState.Seeds.caretPos,
           selectionEnd: this.projectEditorState.Seeds.selectionEnd,
           selectionVersion: this.projectEditorState.Seeds.selectionVersion,
+          showMetadata: this.projectEditorState.Seeds.showMetadata,
+          rawMetadataText: this.projectEditorState.Seeds.rawMetadataText,
         },
       },
       cursorMenu: this.cursorMenu,
@@ -6904,10 +7069,7 @@ export class PsccController {
     if (!projectDoc) return null;
     const parsed = parseProjectBody(projectDoc.body);
     const titleById = new Map(this.thinks.map((t) => [t.thinkid, t.title]));
-    const targetTitles =
-      parsed.targetsAll || this.isRootProjectId(projectDoc.thinkid)
-        ? this.thinks.filter((t) => t.thinkid !== projectDoc.thinkid).map((t) => t.title)
-        : parsed.targetIds.map((id) => titleById.get(id) ?? id);
+    const targetTitles = parsed.targetIds.map((id) => titleById.get(id) ?? id);
     const referenceTitles = parsed.referenceIds.map((id) => titleById.get(id) ?? id);
     return {
       projectTitle: projectDoc.title,

@@ -227,6 +227,7 @@ const PaneCard = React.memo(function PaneCard({
           )}
           <span className="pscc-pane-title-text">
             {displayTitle || '（無題）'}
+            {pane.displayMode === 'Texteditor' && pane.showMetadata ? ' [Meta]' : ''}
             {pane.displayMode === 'Texteditor' && isEditorReadOnly ? ' [閲覧専用]' : ''}
           </span>
         </span>
@@ -235,16 +236,30 @@ const PaneCard = React.memo(function PaneCard({
           <div className="pscc-pane-media">
             {pane.allowedModes.map((mode) => {
               const meta = getPaneModeButtonMeta(mode, contentType);
+              const isMetaActive = mode === 'Texteditor' && pane.displayMode === 'Texteditor' && pane.showMetadata;
+              const btnTip =
+                mode === 'Texteditor' && contentType !== 'page'
+                  ? `${meta.tip}（Shift+クリック: Metadata付き）`
+                  : meta.tip;
               return (
                 <button
                   key={mode}
                   type="button"
-                  className={`pscc-pane-btn${pane.displayMode === mode ? ' active' : ''}`}
+                  className={`pscc-pane-btn${pane.displayMode === mode ? ' active' : ''}${isMetaActive ? ' metadata-mode' : ''}`}
                   data-pane-action={meta.actionId}
-                  data-tip={meta.tip}
+                  data-metadata-mode={isMetaActive ? 'true' : undefined}
+                  data-tip={btnTip}
                   data-tip-side="left"
                   aria-label={meta.title}
-                  onClick={() => switchMode(mode)}
+                  onClick={(e) => {
+                    if (mode === 'Texteditor' && e.shiftKey) {
+                      controller.togglePaneMetadataMode(pane.id);
+                    } else if (mode === 'Texteditor' && pane.showMetadata) {
+                      controller.setPaneMetadataMode(pane.id, false);
+                    } else {
+                      switchMode(mode);
+                    }
+                  }}
                 >
                   {renderPaneModeIcon(mode)}
                 </button>
@@ -375,10 +390,10 @@ const PaneCard = React.memo(function PaneCard({
           >
             <MonacoEditorView
               bridgeId={pane.id}
-              docKey={pane.doc.thinkid}
+              docKey={pane.showMetadata ? `${pane.doc.thinkid}:meta` : pane.doc.thinkid}
               controller={controller}
-              value={pane.doc.body}
-              language={pane.doc.category === 'page' ? 'html' : 'markdown'}
+              value={pane.showMetadata ? (pane.rawMetadataText ?? pane.doc.body) : pane.doc.body}
+              language={pane.doc.category === 'page' && !pane.showMetadata ? 'html' : 'markdown'}
               readOnly={isEditorReadOnly}
               fontSize={fontSize}
                 lineNumbersVisible={snap.lineNumbersVisible}
@@ -393,13 +408,17 @@ const PaneCard = React.memo(function PaneCard({
                 caretPos={pane.caretPos}
                 selectionEnd={pane.selectionEnd}
                 selectionVersion={pane.selectionVersion}
-                onChange={(nextBody, nextCaret, nextSelEnd) =>
-                  controller.editPaneThink(pane.id, {
-                    body: nextBody,
-                    caretPos: nextCaret,
-                    selectionEnd: nextSelEnd,
-                  })
-                }
+                onChange={(nextBody, nextCaret, nextSelEnd) => {
+                  if (pane.showMetadata) {
+                    controller.editPaneRawMetadata(pane.id, nextBody, nextCaret, nextSelEnd);
+                  } else {
+                    controller.editPaneThink(pane.id, {
+                      body: nextBody,
+                      caretPos: nextCaret,
+                      selectionEnd: nextSelEnd,
+                    });
+                  }
+                }}
                 onSelectionChange={(start, end) => controller.setPaneSelection(pane.id, start, end)}
                 onFocus={() => controller.focusPaneById(pane.id, { syncDomFocus: false })}
                 onThinkDrop={(thinkid, _altKey, insertOffset) => {

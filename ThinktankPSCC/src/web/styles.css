@@ -2564,6 +2564,13 @@ body[data-focus-column="Working"] .pscc-pane.focused .pscc-pane-title-text,
   color: rgb(var(--on-ribbon-rgb, 255 255 255));
 }
 
+.pscc-pane-btn.metadata-mode,
+.pscc-ribbon-btn.metadata-mode {
+  background: rgba(245, 158, 11, 0.28);
+  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.75);
+  color: #fde68a;
+}
+
 .pscc-pane-btn.save-dirty {
   color: #ffb74d;
   background: rgba(224, 123, 58, 0.22);

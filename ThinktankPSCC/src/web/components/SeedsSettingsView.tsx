@@ -1,21 +1,27 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { PsccController, PsccSnapshot } from '../../app/psccController.ts';
-import { toLocalDateKey } from '../../app/thinkListUtils.ts';
+import { toLocalDateKey, type ThinkListPanelId } from '../../app/thinkListUtils.ts';
 
 export interface SeedsSettingsViewProps {
+  readonly panel?: ThinkListPanelId;
+  readonly readOnlyTitle?: boolean;
   readonly snap: PsccSnapshot;
   readonly controller: PsccController;
 }
 
 /**
- * SeedsPanel Bundle profile settings view (Stage C).
- * Ported from TTWebCC `SeedsSettingsView.tsx`:
- * - Displays and edits the loaded Bundle's title (saves frontmatter + line 1).
+ * Project profile settings view (used in `Seeds>設定` and `Thinktank/Seeds>プロジェクト` 設定値 mode).
+ * - Displays and edits the loaded Project's title (saves frontmatter + line 1).
  * - Shows ID, created/updated dates, category, filter line, `# 対象` / `# 参照` members with open & exclude controls.
  * - Section collapse state integrates with `FocusedPanel.Config.SectionMove` / `SectionToggle`.
  */
-export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) {
-  const seedsState = snap.panelLists.Seeds;
+export function SeedsSettingsView({
+  panel = 'Seeds',
+  readOnlyTitle = false,
+  snap,
+  controller,
+}: SeedsSettingsViewProps) {
+  const seedsState = snap.panelLists[panel];
   const projectDoc = seedsState.projectDoc;
   const [titleValue, setTitleValue] = useState(projectDoc?.title ?? '');
   const [saving, setSaving] = useState(false);
@@ -46,7 +52,7 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
     if (!projectDoc || !titleValue.trim() || snap.isRemoteCopy) return;
     setSaving(true);
     try {
-      const ok = await controller.updateProjectTitle('Seeds', titleValue);
+      const ok = await controller.updateProjectTitle(panel, titleValue);
       if (ok) {
         setSavedFlag(true);
         setTimeout(() => setSavedFlag(false), 1500);
@@ -67,10 +73,10 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
           <select
             className="pscc-select"
             data-focus-primary="true"
-            aria-label="Seeds Projectを選択"
+            aria-label={`${panel} Projectを選択`}
             value=""
             onChange={(e) => {
-              if (e.target.value) void controller.loadProject('Seeds', e.target.value);
+              if (e.target.value) void controller.loadProject(panel, e.target.value);
             }}
           >
             <option value="">(Projectを選択...)</option>
@@ -84,7 +90,7 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
             type="button"
             className="pscc-btn primary"
             disabled={!snap.vault || snap.vault.isReadOnly}
-            onClick={() => void controller.createProject('Seeds')}
+            onClick={() => void controller.createProject(panel)}
           >
             ＋新規Project
           </button>
@@ -112,41 +118,45 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
           <dl className="pscc-profile-dl">
             <dt>タイトル</dt>
             <dd>
-              <div className="pscc-profile-field">
-                <input
-                  className="pscc-input"
-                  data-focus-primary="true"
-                  aria-label="Projectタイトル"
-                  type="text"
-                  value={titleValue}
-                  disabled={snap.isRemoteCopy}
-                  placeholder="（無題）"
-                  onChange={(e) => {
-                    setTitleValue(e.target.value.slice(0, 100));
-                    setSavedFlag(false);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void handleSaveTitle();
-                  }}
-                />
-                <button
-                  type="button"
-                  className={`pscc-btn mini ${savedFlag ? 'active' : 'primary'}`}
-                  disabled={saving || !titleValue.trim() || snap.isRemoteCopy}
-                  data-tip="タイトルを保存"
-                  onClick={() => void handleSaveTitle()}
-                >
-                  {savedFlag ? '保存済' : '保存'}
-                </button>
-                <button
-                  type="button"
-                  className="pscc-btn mini"
-                  data-tip="Projectをクリア"
-                  onClick={() => void controller.loadProject('Seeds', null)}
-                >
-                  ×
-                </button>
-              </div>
+              {readOnlyTitle ? (
+                <span data-project-settings-title="true">{projectDoc.title || '（無題）'}</span>
+              ) : (
+                <div className="pscc-profile-field">
+                  <input
+                    className="pscc-input"
+                    data-focus-primary="true"
+                    aria-label="Projectタイトル"
+                    type="text"
+                    value={titleValue}
+                    disabled={snap.isRemoteCopy}
+                    placeholder="（無題）"
+                    onChange={(e) => {
+                      setTitleValue(e.target.value.slice(0, 100));
+                      setSavedFlag(false);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void handleSaveTitle();
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className={`pscc-btn mini ${savedFlag ? 'active' : 'primary'}`}
+                    disabled={saving || !titleValue.trim() || snap.isRemoteCopy}
+                    data-tip="タイトルを保存"
+                    onClick={() => void handleSaveTitle()}
+                  >
+                    {savedFlag ? '保存済' : '保存'}
+                  </button>
+                  <button
+                    type="button"
+                    className="pscc-btn mini"
+                    data-tip="Projectをクリア"
+                    onClick={() => void controller.loadProject(panel, null)}
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
             </dd>
             <dt>ID</dt>
             <dd><code>{projectDoc.thinkid}</code></dd>
@@ -205,7 +215,7 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
                         className="pscc-btn mini"
                         disabled={snap.isRemoteCopy}
                         data-tip="Projectから除外"
-                        onClick={() => void controller.excludeIdsFromProject('Seeds', [id])}
+                        onClick={() => void controller.excludeIdsFromProject(panel, [id])}
                       >
                         ×
                       </button>
@@ -238,7 +248,7 @@ export function SeedsSettingsView({ snap, controller }: SeedsSettingsViewProps) 
                         className="pscc-btn mini"
                         disabled={snap.isRemoteCopy}
                         data-tip="Projectから除外"
-                        onClick={() => void controller.excludeIdsFromProject('Seeds', [id])}
+                        onClick={() => void controller.excludeIdsFromProject(panel, [id])}
                       >
                         ×
                       </button>

@@ -325,7 +325,7 @@ describe('Fidelity & Responsiveness Fix (2026-12-24)', () => {
     }
     expect(headerSlice).not.toContain('data-pane-action="mode-html"');
     expect(headerSlice).not.toContain('data-pane-action="pane-menu"');
-    expect(headerSlice).toContain('data-tip="テキストエディタ"');
+    expect(headerSlice).toContain('data-tip="テキストエディタ（Shift+クリック: Metadata付き）"');
     expect(headerSlice).toContain('data-tip="Markdown"');
     expect(headerSlice).toContain('data-tip="ファイル履歴 (Shift+Alt+Backspace)"');
     expect(headerSlice).toContain('data-tip="保存 (Ctrl+S)"');

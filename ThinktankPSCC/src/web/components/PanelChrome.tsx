@@ -219,19 +219,19 @@ export const IconList = () => (
 
 export const IconProject = () => (
   <span className="pscc-vtab-type-badge" aria-hidden="true">
-    PJ
+    Pj
   </span>
 );
 
 export const IconAiView = () => (
   <span className="pscc-vtab-type-badge" aria-hidden="true">
-    AI
+    Ai
   </span>
 );
 
 export const IconAiChat = () => (
   <span className="pscc-vtab-type-badge" aria-hidden="true">
-    CH
+    Ct
   </span>
 );
 
@@ -594,14 +594,14 @@ export const IconCloseX = ({ size = 12 }: IconProps) => (
 );
 
 const PANE_TYPE_SHORT_LABELS: Readonly<Record<string, string>> = {
-  memo: 'MM',
-  aioutput: 'AI',
-  project: 'PJ',
-  table: 'TB',
-  links: 'LK',
-  chat: 'CH',
-  page: 'PG',
-  tool: 'TL',
+  memo: 'M',
+  aioutput: 'Ai',
+  project: 'Pj',
+  table: 'Tb',
+  links: 'Lk',
+  chat: 'Ct',
+  page: 'Pg',
+  tool: 'Tl',
 };
 
 export function PaneContentTypeIcon({ contentType }: { contentType?: string; size?: number }) {

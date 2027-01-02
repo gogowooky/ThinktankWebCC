@@ -352,9 +352,9 @@ describe('Keybinding & Action Audit Parity Fixes', () => {
     expect(html).not.toContain('aria-label="Vaultフォルダを開く"');
     expect(html).toContain('data-tip="メモ（Shift+クリック: 他を反転）" data-tip-side="top-start"');
     expect(html).toContain('data-tip="ツール（Shift+クリック: 他を反転）" data-tip-side="top-end"');
-    expect(html).toContain('<span class="pscc-vtab-type-badge" aria-hidden="true">PJ</span>');
-    expect(html).toContain('<span class="pscc-vtab-type-badge" aria-hidden="true">AI</span>');
-    expect(html).toContain('<span class="pscc-vtab-type-badge" aria-hidden="true">CH</span>');
+    expect(html).toContain('<span class="pscc-vtab-type-badge" aria-hidden="true">Pj</span>');
+    expect(html).toContain('<span class="pscc-vtab-type-badge" aria-hidden="true">Ai</span>');
+    expect(html).toContain('<span class="pscc-vtab-type-badge" aria-hidden="true">Ct</span>');
 
     ctrl.dispose();
   });

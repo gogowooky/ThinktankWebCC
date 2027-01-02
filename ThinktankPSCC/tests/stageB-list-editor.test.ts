@@ -166,9 +166,9 @@ describe('Stage B: Think list, Project (AbstractView), Monaco editor actions, Ma
     const ctrl = new PsccController(host, defaultBindingsText);
     await ctrl.initialize();
 
-    // Initially both Thinktank and Seeds default to root "Thinktank" project (all 4 vault thinks)
+    // Initially no project selected: Thinktank shows all 4 vault thinks; Seeds is empty
     expect(ctrl.getSnapshot().panelLists.Thinktank.population).toHaveLength(4);
-    expect(ctrl.getSnapshot().panelLists.Seeds.population).toHaveLength(4);
+    expect(ctrl.getSnapshot().panelLists.Seeds.population).toHaveLength(0);
 
     // Load 子プロジェクトB into Seeds -> population switches strictly to its # 対象 member (アルファ設計メモ)
     await ctrl.loadProject('Seeds', '2026-12-23-081000');
@@ -185,15 +185,15 @@ describe('Stage B: Think list, Project (AbstractView), Monaco editor actions, Ma
       '2026-12-23-081000',
     ]);
 
-    // Open root project ("Thinktank", # 対象 = *) -> population includes all thinks (excluding root itself)
-    const rootDoc = await ctrl.openRootProject('Thinktank');
-    expect(rootDoc?.title).toBe('Thinktank');
-    expect(ctrl.getSnapshot().panelLists.Thinktank.population.length).toBe(ctrl.getSnapshot().thinks.length - 1);
+    // Clear project on Thinktank -> unselected ('none'), population includes all thinks
+    await ctrl.loadProject('Thinktank', null);
+    expect(ctrl.getSnapshot().panelLists.Thinktank.projectId).toBe('none');
+    expect(ctrl.getSnapshot().panelLists.Thinktank.population.length).toBe(ctrl.getSnapshot().thinks.length);
 
-    // Clear project on Seeds -> reverts to root "Thinktank" project (never unselected)
+    // Clear project on Seeds -> unselected ('none'), population is empty
     await ctrl.loadProject('Seeds', null);
-    expect(ctrl.getSnapshot().panelLists.Seeds.projectDoc?.title).toBe('Thinktank');
-    expect(ctrl.getSnapshot().panelLists.Seeds.population.length).toBe(ctrl.getSnapshot().thinks.length - 1);
+    expect(ctrl.getSnapshot().panelLists.Seeds.projectId).toBe('none');
+    expect(ctrl.getSnapshot().panelLists.Seeds.population).toEqual([]);
 
     // Create project from checked items
     ctrl.setCheckedIds(['2026-12-20-090000', '2026-12-22-120000']);

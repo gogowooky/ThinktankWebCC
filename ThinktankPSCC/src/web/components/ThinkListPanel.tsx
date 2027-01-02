@@ -19,14 +19,14 @@ const VIRTUAL_THRESHOLD = 80;
 const VIRTUAL_OVERSCAN = 8;
 
 const TYPE_META: Readonly<Record<string, { short: string; label: string }>> = {
-  memo: { short: 'MM', label: 'メモ' },
-  aioutput: { short: 'AI', label: 'AI出力' },
-  project: { short: 'PJ', label: 'Project' },
-  table: { short: 'TB', label: 'テーブル' },
-  links: { short: 'LK', label: 'リンク' },
-  chat: { short: 'CH', label: 'チャット' },
-  page: { short: 'PG', label: 'ページ' },
-  tool: { short: 'TL', label: 'ツール' },
+  memo: { short: 'M', label: 'メモ' },
+  aioutput: { short: 'Ai', label: 'AI出力' },
+  project: { short: 'Pj', label: 'Project' },
+  table: { short: 'Tb', label: 'テーブル' },
+  links: { short: 'Lk', label: 'リンク' },
+  chat: { short: 'Ct', label: 'チャット' },
+  page: { short: 'Pg', label: 'ページ' },
+  tool: { short: 'Tl', label: 'ツール' },
 };
 
 const FILTER_FIELD_LABELS: readonly { key: FilterFieldKey; label: string }[] = [
@@ -366,6 +366,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
                   value={listState.projectId === 'none' ? '' : listState.projectId}
                   onChange={(e) => void controller.loadProject(panel, e.target.value || null)}
                 >
+                  <option value="">(未選択)</option>
                   {allProjects.map((p) => (
                     <option key={p.thinkid} value={p.thinkid}>
                       {p.title}
@@ -375,7 +376,7 @@ export const ThinkListPanel = React.memo(function ThinkListPanel({
                 <button
                   type="button"
                   className="pscc-list-drawer-icon-btn"
-                  data-tip="Thinktank projectにリセット"
+                  data-tip="Projectの選択を解除"
                   aria-label="リセット"
                   onClick={() => void controller.loadProject(panel, null)}
                 >

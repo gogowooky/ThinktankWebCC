@@ -347,8 +347,6 @@ export function computeDateRange(
 
 // ── Project parsing & serialization (`# 対象`, `# 参照`, `*`) ────────────────
 
-export const PROJECT_ALL_TARGETS_MARK = '*';
-export const ROOT_PROJECT_TITLE = 'Thinktank';
 export const PROJECT_TITLE_RULE = '='.repeat(30);
 
 const THINK_REF_RE = /\[(?:([a-zA-Z0-9_-]+):)?(\d{4}-\d{2}-\d{2}-\d{6}(?:-\d+)?)(?:,[^\]]*)?\]/g;
@@ -357,7 +355,6 @@ export interface ParsedProjectContent {
   readonly ids: readonly string[];
   readonly targetIds: readonly string[];
   readonly referenceIds: readonly string[];
-  readonly targetsAll: boolean;
 }
 
 function findSectionRange(lines: readonly string[], headingName: string): { start: number; end: number } | null {
@@ -392,19 +389,10 @@ function extractThinkIdsFromLines(lines: readonly string[]): string[] {
   return out;
 }
 
-export function targetsAllThinks(body: string): boolean {
-  const lines = body.split(/\r?\n/);
-  const range = findSectionRange(lines, '対象');
-  if (!range) return false;
-  const firstNonEmpty = lines.slice(range.start, range.end).find((l) => l.trim() !== '');
-  return firstNonEmpty?.trim() === PROJECT_ALL_TARGETS_MARK;
-}
-
 export function parseProjectBody(body: string): ParsedProjectContent {
   const lines = body.split(/\r?\n/);
   const targetRange = findSectionRange(lines, '対象');
   const refRange = findSectionRange(lines, '参照');
-  const targetAll = targetsAllThinks(body);
 
   const targetIds = targetRange ? extractThinkIdsFromLines(lines.slice(targetRange.start, targetRange.end)) : [];
   const referenceIds = refRange ? extractThinkIdsFromLines(lines.slice(refRange.start, refRange.end)) : [];
@@ -421,7 +409,6 @@ export function parseProjectBody(body: string): ParsedProjectContent {
     ids,
     targetIds: targetRange ? targetIds : ids,
     referenceIds,
-    targetsAll: targetAll,
   };
 }
 
@@ -434,11 +421,9 @@ export function formatProjectTargetLine(item: { thinkid: string; category?: stri
 export function createProjectTemplateBody(options: {
   title: string;
   targets?: readonly { thinkid: string; category?: string; title?: string }[];
-  targetsAll?: boolean;
 }): string {
-  const targetLines = options.targetsAll
-    ? [PROJECT_ALL_TARGETS_MARK]
-    : options.targets && options.targets.length > 0
+  const targetLines =
+    options.targets && options.targets.length > 0
       ? options.targets.map(formatProjectTargetLine)
       : ['（読み取るThinkファイルを指定してください）'];
 

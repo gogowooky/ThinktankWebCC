@@ -143,7 +143,7 @@ describe('Thinktank Settings collapsible sections & ThinkListPanel drawer/icons'
     expect(listSrc).toContain('`${panel}>Think一覧 各種設定`');
     expect(listSrc).toContain('className="pscc-btn mini"');
     expect(listSrc).toContain('className="pscc-list-drawer-icon-btn"');
-    expect(listSrc).toContain('data-tip="Thinktank projectにリセット"');
+    expect(listSrc).toContain('data-tip="Projectの選択を解除"');
     expect(listSrc).toContain('aria-label="リセット"');
     // Drawer toggle button has tooltip "各種設定" and uses monitor-cog SVG
     expect(ribbonHtml).toContain('data-tip="各種設定"');
@@ -191,6 +191,7 @@ describe('Thinktank Settings collapsible sections & ThinkListPanel drawer/icons'
     expect(listSrc).toContain('data-drawer-anchor="panel-right"');
 
     // Project sub-panel ribbon omits "root" and renders SVG icons for create/clear/save
+    await ctrl.createProject('Thinktank', { title: 'テストPJ' });
     ctrl.executeExpression('set ThinktankPanel.Mode.Name Project');
     const projHtml = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
     const projRibbonMatch = projHtml.match(
@@ -202,20 +203,35 @@ describe('Thinktank Settings collapsible sections & ThinkListPanel drawer/icons'
     expect(projRibbon).not.toContain('＋新規');
     expect(projRibbon).not.toContain('>クリア<');
     expect(projRibbon).not.toContain('>保存');
-    for (const label of ['新規Projectを作成', 'Thinktank projectに戻す', 'プロジェクトを保存']) {
+    for (const label of ['新規作成', '選択解除', 'テキストエディタ', '設定値']) {
       const m = projRibbon.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>([\\s\\S]*?)<\\/button>`));
       expect(m).not.toBeNull();
       expect(m![1]).toContain('<svg');
     }
+    expect(projRibbon).toContain('data-tip="新規作成"');
+    expect(projRibbon).toContain('data-tip="選択解除"');
+    expect(projRibbon).toContain('data-tip="テキストエディタ（Shift+クリック: Metadata付き）"');
+    expect(projRibbon).toContain('data-tip="設定値"');
+    // Divider and Save button are omitted from Project ribbon; top title textbox is omitted from Project editor
+    expect(projRibbon).not.toContain('class="pscc-ribbon-sep"');
+    expect(projRibbon).not.toContain('aria-label="保存"');
+    expect(projHtml).not.toContain('pscc-project-title-input');
+    // Shift+Texteditor on Project enables metadata-included mode
+    expect(ctrl.toggleProjectMetadataMode('Thinktank')).toBe(true);
+    expect(ctrl.getSnapshot().projectEditors.Thinktank.showMetadata).toBe(true);
+    expect(ctrl.getSnapshot().projectEditors.Thinktank.rawMetadataText).toContain('schema_version: 1');
+    const projMetaHtml = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    expect(projMetaHtml).toContain('data-metadata-mode="true"');
+    ctrl.setProjectMetadataMode('Thinktank', false);
 
     // Ctrl+Shift+toggle executes step-open (FocusedPanel.Area.StepOpen) on the target panel
     const beforeWidth = ctrl.getSnapshot().panels.Thinktank.userWidth;
     ctrl.stepOpenPanelArea('Thinktank');
     expect(ctrl.getSnapshot().panels.Thinktank.userWidth).toBeGreaterThan(beforeWidth);
 
-    // Pane title uses text character badge (MM / PJ / AI / ...) matching Think一覧 type filter
+    // Pane title uses text character badge (M / Pj / Ai / ...) matching Think一覧 type filter
     expect(projHtml).toContain('data-pane-type-badge="memo"');
-    expect(projHtml).toMatch(/<span[^>]*data-pane-type-badge="memo"[^>]*>MM<\/span>/);
+    expect(projHtml).toMatch(/<span[^>]*data-pane-type-badge="memo"[^>]*>M<\/span>/);
 
     // Shift+type button inverts all other content types while keeping the clicked type unchanged
     ctrl.setAllListContentTypes('Thinktank', true);
@@ -228,7 +244,7 @@ describe('Thinktank Settings collapsible sections & ThinkListPanel drawer/icons'
     ctrl.dispose();
   });
 
-  it('defaults Thinktank panel to root Thinktank project (creating it when missing), and displays vtab titles correctly', async () => {
+  it('starts with no root project selected (Thinktank shows vault name & all thinks; Seeds/Harvest show empty), and restores unselected state on clear', async () => {
     const host = createMemoryPsccHost();
     const ctrl = new PsccController(host, defaultBindingsText);
     await ctrl.initialize();
@@ -244,14 +260,18 @@ describe('Thinktank Settings collapsible sections & ThinkListPanel drawer/icons'
       return labelMatch ? labelMatch[1] : null;
     };
 
-    // By default on openVault, both Thinktank and Seeds create & load the root "Thinktank" project
+    // By default on openVault, no root project is created or selected
     const snapDefault = ctrl.getSnapshot();
-    expect(snapDefault.panelLists.Thinktank.projectDoc?.title).toBe('Thinktank');
-    expect(snapDefault.panelLists.Seeds.projectDoc?.title).toBe('Thinktank');
+    expect(snapDefault.panelLists.Thinktank.projectId).toBe('none');
+    expect(snapDefault.panelLists.Thinktank.projectDoc).toBeNull();
+    expect(snapDefault.panelLists.Seeds.projectId).toBe('none');
+    expect(snapDefault.panelLists.Seeds.projectDoc).toBeNull();
+    expect(snapDefault.panelLists.Thinktank.population.length).toBe(snapDefault.thinks.length);
+    expect(snapDefault.panelLists.Seeds.population).toEqual([]);
     const htmlDefault = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
-    expect(vtabLabelOf(htmlDefault, 'thinktank')).toBe('Thinktank');
-    expect(vtabLabelOf(htmlDefault, 'seeds')).toBe('Thinktank');
-    expect(vtabLabelOf(htmlDefault, 'harvest')).toBe('Thinktank');
+    expect(vtabLabelOf(htmlDefault, 'thinktank')).toBe('MyVault');
+    expect(vtabLabelOf(htmlDefault, 'seeds')).toBeNull();
+    expect(vtabLabelOf(htmlDefault, 'harvest')).toBeNull();
 
     // Create and load distinct projects on Thinktank and Seeds
     const ttProjId = await ctrl.createProject('Thinktank');
@@ -269,48 +289,44 @@ describe('Thinktank Settings collapsible sections & ThinkListPanel drawer/icons'
     expect(vtabLabelOf(htmlSet, 'seeds')).toBe('Seeds用プロジェクト');
     expect(vtabLabelOf(htmlSet, 'harvest')).toBe('Seeds用プロジェクト');
 
-    // Clear projects: both Thinktank and Seeds revert to the root "Thinktank" project (never unselected)
+    // Clear projects: both Thinktank and Seeds return to unselected ('none')
     await ctrl.loadProject('Thinktank', null);
     await ctrl.loadProject('Seeds', null);
 
-    expect(ctrl.getSnapshot().panelLists.Thinktank.projectDoc?.title).toBe('Thinktank');
-    expect(ctrl.getSnapshot().panelLists.Seeds.projectDoc?.title).toBe('Thinktank');
+    expect(ctrl.getSnapshot().panelLists.Thinktank.projectId).toBe('none');
+    expect(ctrl.getSnapshot().panelLists.Thinktank.projectDoc).toBeNull();
+    expect(ctrl.getSnapshot().panelLists.Seeds.projectId).toBe('none');
+    expect(ctrl.getSnapshot().panelLists.Seeds.projectDoc).toBeNull();
     const htmlCleared = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
-    expect(vtabLabelOf(htmlCleared, 'thinktank')).toBe('Thinktank');
-    expect(vtabLabelOf(htmlCleared, 'seeds')).toBe('Thinktank');
-    expect(vtabLabelOf(htmlCleared, 'harvest')).toBe('Thinktank');
+    expect(vtabLabelOf(htmlCleared, 'thinktank')).toBe('MyVault');
+    expect(vtabLabelOf(htmlCleared, 'seeds')).toBeNull();
+    expect(vtabLabelOf(htmlCleared, 'harvest')).toBeNull();
 
     ctrl.dispose();
   });
 
-  it('targets all think files for the Thinktank root project regardless of # 対象 entries', async () => {
+  it('treats any project titled "Thinktank" as a normal project without special root all-target behavior', async () => {
     const host = createMemoryPsccHost();
     const ctrl = new PsccController(host, defaultBindingsText);
     await ctrl.initialize();
 
-    const rootDoc = ctrl.getSnapshot().panelLists.Thinktank.projectDoc;
-    expect(rootDoc?.title).toBe('Thinktank');
-    const nonRootIds = () =>
-      ctrl
-        .getSnapshot()
-        .thinks.filter((t) => t.thinkid !== rootDoc!.thinkid)
-        .map((t) => t.thinkid)
-        .sort();
+    const firstId = ctrl.getSnapshot().thinks[0].thinkid;
+    const proj = await ctrl.createProject('Thinktank', { title: 'Thinktank' });
+    expect(proj?.title).toBe('Thinktank');
 
-    // Case 1: # 対象 is empty
+    // Case 1: # 対象 is empty -> population is empty (no root special-case)
     ctrl.editProjectDoc('Thinktank', {
       body: 'Thinktank\n==============================\n# 対象\n',
     });
     await ctrl.saveProjectDoc('Thinktank');
-    expect(ctrl.getSnapshot().panelLists.Thinktank.population.map((t) => t.thinkid).sort()).toEqual(nonRootIds());
+    expect(ctrl.getSnapshot().panelLists.Thinktank.population).toEqual([]);
 
-    // Case 2: # 対象 lists only a single file
-    const firstId = nonRootIds()[0];
+    // Case 2: # 対象 lists only a single file -> population contains only that file
     ctrl.editProjectDoc('Thinktank', {
       body: `Thinktank\n==============================\n# 対象\n[memo:${firstId}]\n`,
     });
     await ctrl.saveProjectDoc('Thinktank');
-    expect(ctrl.getSnapshot().panelLists.Thinktank.population.map((t) => t.thinkid).sort()).toEqual(nonRootIds());
+    expect(ctrl.getSnapshot().panelLists.Thinktank.population.map((t) => t.thinkid)).toEqual([firstId]);
 
     ctrl.dispose();
   });
@@ -577,13 +593,14 @@ describe('Thinktank Settings collapsible sections & ThinkListPanel drawer/icons'
     const listWithPageHtml = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
     expect(listWithPageHtml).toContain('data-pane-type-badge="page"');
     expect(listWithPageHtml).toContain('aria-label="AI出力"');
-    expect(listWithPageHtml).toContain('>PG<');
-    expect(listWithPageHtml).toContain('>PJ<');
-    expect(listWithPageHtml).toContain('>TL<');
-    expect(listWithPageHtml).toContain('>MM<');
-    expect(listWithPageHtml).toContain('>TB<');
-    expect(listWithPageHtml).toContain('>LK<');
-    expect(listWithPageHtml).toContain('>CH<');
+    expect(listWithPageHtml).toContain('>Pg<');
+    expect(listWithPageHtml).toContain('>Pj<');
+    expect(listWithPageHtml).toContain('>Tl<');
+    expect(listWithPageHtml).toContain('>M<');
+    expect(listWithPageHtml).toContain('>Ai<');
+    expect(listWithPageHtml).toContain('>Tb<');
+    expect(listWithPageHtml).toContain('>Lk<');
+    expect(listWithPageHtml).toContain('>Ct<');
 
     // Metadata project_ids & parent_id round-trip
     const mdRaw = serializeMdRecord({
@@ -654,6 +671,26 @@ describe('Thinktank Settings collapsible sections & ThinkListPanel drawer/icons'
     ctrl.executeExpression('TextEditor.Cursor.MoveTo target=lineStart');
     expect(ctrl.getSnapshot().focusedPane?.caretPos).toBe(0);
     expect(ctrl.getSnapshot().focusedPane!.selectionVersion).toBeGreaterThan(baseSelVer);
+
+    // Shift+Texteditor button enables metadata-included mode (YAML frontmatter + body)
+    expect(ctrl.togglePaneMetadataMode(paneId)).toBe(true);
+    const metaPane = ctrl.getSnapshot().focusedPane!;
+    expect(metaPane.showMetadata).toBe(true);
+    expect(metaPane.rawMetadataText).toContain('---');
+    expect(metaPane.rawMetadataText).toContain('schema_version: 1');
+    expect(metaPane.rawMetadataText).toContain('project_ids:');
+    expect(metaPane.rawMetadataText).toContain('parent_id:');
+    const metaHtml = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
+    expect(metaHtml).toContain('data-metadata-mode="true"');
+    expect(metaHtml).toContain('[Meta]');
+
+    // Editing raw metadata updates doc metadata (e.g. keywords, parentId) and body
+    const updatedRaw = metaPane.rawMetadataText!.replace('parent_id: null', 'parent_id: 2027-01-01-000000');
+    ctrl.editPaneRawMetadata(paneId, updatedRaw);
+    expect(ctrl.getSnapshot().focusedPane?.doc?.parentId).toBe('2027-01-01-000000');
+    // Normal click (setPaneMetadataMode false) returns to body-only mode
+    ctrl.setPaneMetadataMode(paneId, false);
+    expect(ctrl.getSnapshot().focusedPane?.showMetadata).toBe(false);
 
     ctrl.dispose();
   });
