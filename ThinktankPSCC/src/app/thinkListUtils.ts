@@ -5,10 +5,8 @@ export type ThinkListPanelId = 'Thinktank' | 'Seeds';
 export type ListColumnField =
   | 'Bundle'
   | 'Name'
-  | 'CreatedAt'
   | 'ID'
   | 'UpdatedAt'
-  | 'UpdatedID'
   | 'ContentType'
   | 'Keywords'
   | 'RelatedIDs';
@@ -43,10 +41,8 @@ export const ALL_FILTER_FIELDS: readonly FilterFieldKey[] = [
 export const COLUMN_LABELS: Readonly<Record<ListColumnField, string>> = {
   Bundle: 'Project',
   Name: 'タイトル',
-  CreatedAt: '作成日',
-  ID: 'ID',
+  ID: 'ID(作成日)',
   UpdatedAt: '更新日',
-  UpdatedID: '更新日ID',
   ContentType: '種別',
   Keywords: 'キーワード',
   RelatedIDs: '関連ID',
@@ -55,10 +51,8 @@ export const COLUMN_LABELS: Readonly<Record<ListColumnField, string>> = {
 export const DEFAULT_LIST_COLUMNS: readonly ListColumnConfig[] = [
   { field: 'Bundle', label: 'Project', visible: false },
   { field: 'Name', label: 'タイトル', visible: true },
-  { field: 'CreatedAt', label: '作成日', visible: true },
-  { field: 'ID', label: 'ID', visible: false },
+  { field: 'ID', label: 'ID(作成日)', visible: true },
   { field: 'UpdatedAt', label: '更新日', visible: true },
-  { field: 'UpdatedID', label: '更新日ID', visible: false },
   { field: 'ContentType', label: '種別', visible: false },
   { field: 'Keywords', label: 'キーワード', visible: false },
   { field: 'RelatedIDs', label: '関連ID', visible: false },
@@ -71,8 +65,7 @@ export function parseContentTypesCsv(csv: string): Set<string> {
   const out = new Set<string>();
   for (const part of csv.split(',')) {
     const trimmed = part.trim().toLowerCase();
-    const normalized = trimmed === 'html' ? 'page' : trimmed === 'bundle' ? 'project' : trimmed;
-    if (normalized && valid.has(normalized)) out.add(normalized);
+    if (trimmed && valid.has(trimmed)) out.add(trimmed);
   }
   return out;
 }
@@ -228,6 +221,18 @@ export function toLocalDateTimeId(isoOrId: string): string {
   return isoOrId;
 }
 
+export function toLocalDateTimeMinute(isoOrId: string): string {
+  if (!isoOrId) return '';
+  const idMatch = /^(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})\d{2}/.exec(isoOrId);
+  if (idMatch) return `${idMatch[1]} ${idMatch[2]}:${idMatch[3]}`;
+  const parsed = new Date(isoOrId);
+  if (!Number.isNaN(parsed.getTime())) {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())} ${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+  }
+  return isoOrId;
+}
+
 export interface ThinkColumnDisplayItem {
   readonly thinkid: string;
   readonly title: string;
@@ -241,25 +246,16 @@ export interface ThinkColumnDisplayItem {
 export function formatThinkColumnValue(
   field: ListColumnField,
   item: ThinkColumnDisplayItem,
-  isPrimary: boolean,
+  _isPrimary: boolean,
   bundleNames?: Readonly<Record<string, string>>,
 ): string {
   switch (field) {
     case 'Name':
       return item.title;
-    case 'CreatedAt': {
-      const m = /^(\d{4}-\d{2}-\d{2})/.exec(item.thinkid);
-      const date = m ? m[1] : toLocalDateKey(item.createdAt);
-      return isPrimary ? date : `作:${date}`;
-    }
     case 'ID':
       return item.thinkid;
-    case 'UpdatedAt': {
-      const date = toLocalDateKey(item.updatedAt);
-      return isPrimary ? date : `更:${date}`;
-    }
-    case 'UpdatedID':
-      return toLocalDateTimeId(item.updatedAt || item.thinkid);
+    case 'UpdatedAt':
+      return toLocalDateTimeMinute(item.updatedAt || item.thinkid);
     case 'ContentType':
       return item.category;
     case 'Keywords':
@@ -281,7 +277,7 @@ export function sortThinkItems<T extends ThinkColumnDisplayItem>(
 ): T[] {
   if (sortField === 'None') return [...items];
   const dir = sortOrder === 'asc' ? 1 : -1;
-  if (sortField === 'UpdatedAt' || sortField === 'UpdatedID') {
+  if (sortField === 'UpdatedAt') {
     return [...items].sort((a, b) => {
       const va = a.updatedAt || a.thinkid;
       const vb = b.updatedAt || b.thinkid;
@@ -289,7 +285,7 @@ export function sortThinkItems<T extends ThinkColumnDisplayItem>(
       return compareAscii(b.thinkid, a.thinkid);
     });
   }
-  if (sortField === 'ID' || sortField === 'CreatedAt') {
+  if (sortField === 'ID') {
     return [...items].sort((a, b) => compareAscii(a.thinkid, b.thinkid) * dir);
   }
   return [...items].sort((a, b) => {
@@ -774,14 +770,14 @@ export function filterAndSortThinks<T extends FilterableThink>(
     const field = criteria.sortField;
     const bundleNames = criteria.bundleNames;
 
-    if (field === 'UpdatedAt' || field === 'UpdatedID') {
+    if (field === 'UpdatedAt') {
       list = [...list].sort((a, b) => {
         const va = a.updatedAt || a.thinkid;
         const vb = b.updatedAt || b.thinkid;
         if (va !== vb) return (va < vb ? -1 : 1) * dir;
         return compareAscii(b.thinkid, a.thinkid);
       });
-    } else if (field === 'ID' || field === 'CreatedAt') {
+    } else if (field === 'ID') {
       list = [...list].sort((a, b) => compareAscii(a.thinkid, b.thinkid) * dir);
     } else {
       list = [...list].sort((a, b) => {

@@ -219,7 +219,7 @@ export const IconList = () => (
 
 export const IconProject = () => (
   <span className="pscc-vtab-type-badge" aria-hidden="true">
-    P
+    PJ
   </span>
 );
 
@@ -231,7 +231,7 @@ export const IconAiView = () => (
 
 export const IconAiChat = () => (
   <span className="pscc-vtab-type-badge" aria-hidden="true">
-    C
+    CH
   </span>
 );
 
@@ -594,20 +594,18 @@ export const IconCloseX = ({ size = 12 }: IconProps) => (
 );
 
 const PANE_TYPE_SHORT_LABELS: Readonly<Record<string, string>> = {
-  memo: 'M',
-  aiview: 'AI',
-  project: 'P',
-  table: 'T',
-  links: 'L',
-  chat: 'C',
-  page: 'Pg',
-  html: 'Pg',
-  skill: 'S',
+  memo: 'MM',
+  aioutput: 'AI',
+  project: 'PJ',
+  table: 'TB',
+  links: 'LK',
+  chat: 'CH',
+  page: 'PG',
+  tool: 'TL',
 };
 
 export function PaneContentTypeIcon({ contentType }: { contentType?: string; size?: number }) {
-  const normalized =
-    contentType === 'bundle' ? 'project' : contentType === 'html' ? 'page' : (contentType ?? 'memo');
+  const normalized = contentType ?? 'memo';
   const label = PANE_TYPE_SHORT_LABELS[normalized] ?? (normalized.slice(0, 2).toUpperCase() || 'M');
   return (
     <span

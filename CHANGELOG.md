@@ -2,6 +2,14 @@
 
 <!-- git-update スキルが、変更と同じコミットでこの直下へ新しい順に追記する（版は package.json、コミット番号は git log で分かる）。 -->
 <!-- デプロイ完了後は、該当バージョンに公開日（JST）・対象コミット・公開先・結果を追記する。 -->
+### v2.7.83 feat(pscc): Monacoマルチカーソル・リンクTooltip・selectionVersion同期とカテゴリ/フォーマット解析改善
+
+- 日付: 2027-01-02
+
+- `MonacoEditorView` に `selectionVersion` ベースのカーソル同期、マルチカーソル設定、およびカーソル位置リンク先のメモ抜粋フローティングツールチップ表示を追加。
+- `paneModes.ts` / `htmlSanitizer.ts` / `mdFormat.ts` を更新し、カテゴリ表記の整理（`aioutput`・`tool` 等）と、`page`（タイトル行付き生HTML）・`table`（タイトル行除外）・`chat`（モデル名プレフィックス）の解析を改善。
+- `ThinkListItem` / `OpenThinkDoc` に `projectIds`・`parentId` を追加し、関連UI（`PanelChrome`・`ThinkListPanel` 等）およびテスト群を更新。
+
 ### v2.7.82 feat(pscc): ToolBarドローワー刷新・フローティングツールチップ・パネル配色プリセット・ビルド情報バー追加
 
 - 日付: 2027-01-02

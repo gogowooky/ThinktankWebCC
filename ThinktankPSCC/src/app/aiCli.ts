@@ -240,7 +240,8 @@ export function serializeAiChatMessagesToThinkBody(
         .trim()
         .replace(/^##\s+/gm, '### ');
       if (safeBody) {
-        lines.push(safeBody);
+        const prefix = msg.provider?.trim() ? `${msg.provider.trim()}: ` : '';
+        lines.push(`${prefix}${safeBody}`);
       }
       lines.push('');
     }

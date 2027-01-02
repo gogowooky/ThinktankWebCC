@@ -1157,12 +1157,10 @@ function classifyBracketTag(rawBracket: string, tagName: string, value: string):
     lower === 'thinkcontents' ||
     lower === 'memo' ||
     lower === 'project' ||
-    lower === 'skill' ||
+    lower === 'tool' ||
     lower === 'table' ||
     lower === 'page' ||
-    lower === 'html' ||
-    lower === 'aiview' ||
-    lower === 'aiwork' ||
+    lower === 'aioutput' ||
     isThinkIdVal
   ) {
     return 'think';

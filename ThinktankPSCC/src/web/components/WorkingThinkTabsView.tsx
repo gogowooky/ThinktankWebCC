@@ -15,14 +15,13 @@ import { IconCloseX, PaneContentTypeIcon } from './PanelChrome.tsx';
 
 const TYPE_CREATE_LABELS: Readonly<Record<string, string>> = {
   memo: 'メモ',
-  aiview: 'AIWork',
+  aioutput: 'AI出力',
   project: 'Project',
   table: 'テーブル',
   links: 'リンク',
   chat: 'チャット',
   page: 'ページ',
-  html: 'ページ',
-  skill: 'Skill',
+  tool: 'ツール',
 };
 
 export interface WorkingThinkTabsViewProps {

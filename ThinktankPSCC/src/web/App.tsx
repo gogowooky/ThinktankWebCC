@@ -8,6 +8,7 @@ import {
 } from '../app/paneDropZone.ts';
 import type { PaneGroupNode, PaneLayoutNode } from '../app/paneLayout.ts';
 import {
+  extractLinkMemoSnippet,
   extractLinkTargetFromBody,
   getPaneModeButtonMeta,
   parseChatBody,
@@ -117,7 +118,7 @@ const PaneCard = React.memo(function PaneCard({
   const isFocused = snap.focus.panel === 'Working' && snap.focus.subPanel === pane.id;
   const fontSize = Math.round((13 * snap.zoom) / 100);
   const isLinksHtmlView = pane.displayMode === 'Html' && pane.doc?.category === 'links';
-  const isEditorReadOnly = snap.isRemoteCopy || pane.doc?.category === 'aiview';
+  const isEditorReadOnly = snap.isRemoteCopy || pane.doc?.category === 'aioutput';
 
   // Detect mouse clicks inside sandboxed HTML iframe via window blur + document.activeElement
   useEffect(() => {
@@ -171,6 +172,11 @@ const PaneCard = React.memo(function PaneCard({
 
   const linkTarget = useMemo(
     () => (isLinksHtmlView && pane.doc ? extractLinkTargetFromBody(pane.doc.body) : null),
+    [isLinksHtmlView, pane.doc],
+  );
+
+  const linkMemoSnippet = useMemo(
+    () => (isLinksHtmlView && pane.doc ? extractLinkMemoSnippet(pane.doc.body, 50) : null),
     [isLinksHtmlView, pane.doc],
   );
 
@@ -372,7 +378,7 @@ const PaneCard = React.memo(function PaneCard({
               docKey={pane.doc.thinkid}
               controller={controller}
               value={pane.doc.body}
-              language={pane.doc.category === 'page' || pane.doc.category === 'html' ? 'html' : 'markdown'}
+              language={pane.doc.category === 'page' ? 'html' : 'markdown'}
               readOnly={isEditorReadOnly}
               fontSize={fontSize}
                 lineNumbersVisible={snap.lineNumbersVisible}
@@ -386,7 +392,14 @@ const PaneCard = React.memo(function PaneCard({
                 styleVersion={snap.styleVersion}
                 caretPos={pane.caretPos}
                 selectionEnd={pane.selectionEnd}
-                onChange={(nextBody) => controller.editPaneThink(pane.id, { body: nextBody })}
+                selectionVersion={pane.selectionVersion}
+                onChange={(nextBody, nextCaret, nextSelEnd) =>
+                  controller.editPaneThink(pane.id, {
+                    body: nextBody,
+                    caretPos: nextCaret,
+                    selectionEnd: nextSelEnd,
+                  })
+                }
                 onSelectionChange={(start, end) => controller.setPaneSelection(pane.id, start, end)}
                 onFocus={() => controller.focusPaneById(pane.id, { syncDomFocus: false })}
                 onThinkDrop={(thinkid, _altKey, insertOffset) => {
@@ -530,7 +543,7 @@ const PaneCard = React.memo(function PaneCard({
               {parsedChat.map((msg) => (
                 <div key={msg.id} className={`pscc-chat-msg ${msg.role}`}>
                   <div className="pscc-chat-msg-role">
-                    {msg.role === 'user' ? 'User' : 'Assistant'}
+                    {msg.role === 'user' ? 'User' : msg.model || 'Assistant'}
                   </div>
                   <div className="pscc-chat-msg-body">{msg.content}</div>
                 </div>
@@ -557,11 +570,18 @@ const PaneCard = React.memo(function PaneCard({
               <div className="pscc-link-target-label">リンク先</div>
               {linkTarget ? (
                 <>
-                  <code className="pscc-link-target-url">{linkTarget}</code>
+                  <code
+                    className="pscc-link-target-url"
+                    data-tip={linkMemoSnippet ?? undefined}
+                    tabIndex={0}
+                  >
+                    {linkTarget}
+                  </code>
                   <div className="pscc-link-target-actions">
                     <button
                       type="button"
                       className="pscc-btn primary"
+                      data-tip={linkMemoSnippet ?? undefined}
                       onClick={() => void controller.openExternalLink(linkTarget)}
                     >
                       外部ブラウザで開く
@@ -1040,7 +1060,8 @@ export function App({
       if (
         target?.closest('.pscc-cursor-menu') ||
         target?.closest('.pscc-popover') ||
-        target?.closest('.find-widget')
+        target?.closest('.find-widget') ||
+        (type === 'click' && e.altKey && target?.closest('.monaco-editor'))
       ) {
         return;
       }

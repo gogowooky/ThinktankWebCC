@@ -199,12 +199,11 @@ describe('2026-12-24 Night Fixes — [ExApp], Working>Think一覧 vertical tabs,
   it('Req 3: switches allowed display modes per Think ContentType identically to canonical app (excluding Card/Graph)', async () => {
     // Verify canonical mapping table directly
     expect(getAllowedPaneModesForCategory('memo')).toEqual(['Texteditor', 'Markdown']);
-    expect(getAllowedPaneModesForCategory('aiview')).toEqual(['Texteditor', 'Markdown']);
-    expect(getAllowedPaneModesForCategory('skill')).toEqual(['Texteditor', 'Markdown']);
-    expect(getAllowedPaneModesForCategory('html')).toEqual(['Texteditor', 'Html']);
+    expect(getAllowedPaneModesForCategory('aioutput')).toEqual(['Texteditor', 'Markdown']);
+    expect(getAllowedPaneModesForCategory('tool')).toEqual(['Texteditor', 'Markdown']);
+    expect(getAllowedPaneModesForCategory('page')).toEqual(['Texteditor', 'Html']);
     expect(getAllowedPaneModesForCategory('links')).toEqual(['Texteditor', 'Markdown', 'Html']);
     expect(getAllowedPaneModesForCategory('project')).toEqual(['Texteditor']);
-    expect(getAllowedPaneModesForCategory('bundle')).toEqual(['Texteditor']);
     expect(getAllowedPaneModesForCategory('table')).toEqual(['Texteditor', 'Datagrid']);
     expect(getAllowedPaneModesForCategory('chat')).toEqual(['Texteditor', 'Chat']);
 
@@ -218,8 +217,8 @@ describe('2026-12-24 Night Fixes — [ExApp], Working>Think一覧 vertical tabs,
         }),
         '2026-12-24-200002': makeThinkFile({
           id: '2026-12-24-200002',
-          title: 'Html Doc',
-          category: 'html',
+          title: 'Page Doc',
+          category: 'page',
           body: '<h1>Safe HTML</h1>',
         }),
         '2026-12-24-200003': makeThinkFile({
@@ -248,8 +247,8 @@ describe('2026-12-24 Night Fixes — [ExApp], Working>Think一覧 vertical tabs,
         }),
         '2026-12-24-200007': makeThinkFile({
           id: '2026-12-24-200007',
-          title: 'AIView Doc',
-          category: 'aiview',
+          title: 'AIOutput Doc',
+          category: 'aioutput',
           body: 'AI summary output',
         }),
       },

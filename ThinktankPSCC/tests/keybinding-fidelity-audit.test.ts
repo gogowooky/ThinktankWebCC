@@ -351,10 +351,10 @@ describe('Keybinding & Action Audit Parity Fixes', () => {
     const html = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
     expect(html).not.toContain('aria-label="Vaultフォルダを開く"');
     expect(html).toContain('data-tip="メモ（Shift+クリック: 他を反転）" data-tip-side="top-start"');
-    expect(html).toContain('data-tip="Skill（Shift+クリック: 他を反転）" data-tip-side="top-end"');
-    expect(html).toContain('<span class="pscc-vtab-type-badge" aria-hidden="true">P</span>');
+    expect(html).toContain('data-tip="ツール（Shift+クリック: 他を反転）" data-tip-side="top-end"');
+    expect(html).toContain('<span class="pscc-vtab-type-badge" aria-hidden="true">PJ</span>');
     expect(html).toContain('<span class="pscc-vtab-type-badge" aria-hidden="true">AI</span>');
-    expect(html).toContain('<span class="pscc-vtab-type-badge" aria-hidden="true">C</span>');
+    expect(html).toContain('<span class="pscc-vtab-type-badge" aria-hidden="true">CH</span>');
 
     ctrl.dispose();
   });

@@ -9,13 +9,13 @@ export const SAFE_ID_RE = /^[A-Za-z0-9_-]{1,200}$/;
 
 export const VALID_CATEGORIES = [
   'memo',
-  'aiview',
+  'aioutput',
   'project',
   'table',
   'links',
   'chat',
   'page',
-  'skill',
+  'tool',
 ] as const;
 
 export type ValidCategory = (typeof VALID_CATEGORIES)[number];
@@ -27,6 +27,8 @@ export interface ParsedMdRecord {
   readonly title: string;
   readonly keywords: string | null;
   readonly relatedIds: string | null;
+  readonly projectIds: string | null;
+  readonly parentId: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly isDeleted: boolean;
@@ -40,6 +42,8 @@ export interface SerializeMdInput {
   readonly title: string;
   readonly keywords?: string | null;
   readonly relatedIds?: string | null;
+  readonly projectIds?: string | null;
+  readonly parentId?: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly isDeleted?: boolean;
@@ -52,10 +56,7 @@ export function isSafeThinkId(id: unknown): id is string {
 
 export function normalizeCategory(value: string | undefined): string {
   const v = (value ?? '').trim();
-  if (!v || v === 'abstract') return 'memo';
-  if (v === 'bundle') return 'project';
-  if (v === 'html') return 'page';
-  return v;
+  return v || 'memo';
 }
 
 /** Generate a ThinkID in `yyyy-MM-dd-HHmmss` format. */
@@ -179,6 +180,8 @@ export function parseMdRecord(raw: string, fallbackId = ''): ParsedMdRecord {
   const title = rawTitle || (hasFrontmatter ? '' : inferTitleFromBody(body, thinkid));
   const keywords = toNullableString(fm.keywords);
   const relatedIds = toNullableString(fm.related_ids ?? fm.relatedIds);
+  const projectIds = toNullableString(fm.project_ids ?? fm.projectIds);
+  const parentId = toNullableString(fm.parent_id ?? fm.parentId);
   const updatedAt = toStringOrEmpty(fm.updated_at ?? fm.updatedAt);
   const createdAt = toStringOrEmpty(fm.created_at ?? fm.createdAt) || updatedAt;
   const isDeleted = Boolean(fm.is_deleted ?? fm.isDeleted ?? false);
@@ -191,6 +194,8 @@ export function parseMdRecord(raw: string, fallbackId = ''): ParsedMdRecord {
     title,
     keywords,
     relatedIds,
+    projectIds,
+    parentId,
     createdAt,
     updatedAt,
     isDeleted,
@@ -211,6 +216,8 @@ export function serializeMdRecord(input: SerializeMdInput): string {
     `title: ${formatYamlScalar(input.title ?? '')}`,
     `keywords: ${formatYamlScalar(input.keywords ? input.keywords : null)}`,
     `related_ids: ${formatYamlScalar(input.relatedIds ? input.relatedIds : null)}`,
+    `project_ids: ${formatYamlScalar(input.projectIds ? input.projectIds : null)}`,
+    `parent_id: ${formatYamlScalar(input.parentId ? input.parentId : null)}`,
     `created_at: ${formatYamlScalar(input.createdAt)}`,
     `updated_at: ${formatYamlScalar(input.updatedAt)}`,
     ...(input.isDeleted ? ['is_deleted: true'] : []),

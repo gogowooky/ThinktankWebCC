@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   buildHighlighterGroupRegex,
   lineColumnToOffset,
@@ -8,9 +8,11 @@ import {
   splitHighlighterWords,
   type HighlighterOptions,
 } from '../../app/editorTextOps.ts';
+import { extractLinkMemoSnippet } from '../../app/paneModes.ts';
 import type { MonacoEditorBridge, PsccController } from '../../app/psccController.ts';
 import { getEditorThemePalette, type EditorThemePalette } from '../../app/styleCss.ts';
 import { THINK_DRAG_MIME } from '../../app/thinkListUtils.ts';
+import { FloatingTooltipPortal, type FloatingTooltipState } from './FloatingTooltip.tsx';
 
 type MonacoNamespace = typeof import('monaco-editor');
 type StandaloneEditor = import('monaco-editor').editor.IStandaloneCodeEditor;
@@ -290,7 +292,8 @@ export interface MonacoEditorViewProps {
   readonly styleVersion?: number;
   readonly caretPos: number;
   readonly selectionEnd: number;
-  readonly onChange: (nextValue: string) => void;
+  readonly selectionVersion?: number;
+  readonly onChange: (nextValue: string, caretPos?: number, selectionEnd?: number) => void;
   readonly onSelectionChange?: (caretPos: number, selectionEnd: number) => void;
   readonly onFocus?: () => void;
   readonly onThinkDrop?: (thinkid: string, altKey: boolean, insertOffset: number) => void;
@@ -326,6 +329,7 @@ export const MonacoEditorView = React.memo(function MonacoEditorView({
   styleVersion = 0,
   caretPos,
   selectionEnd,
+  selectionVersion = 0,
   onChange,
   onSelectionChange,
   onFocus,
@@ -342,7 +346,9 @@ export const MonacoEditorView = React.memo(function MonacoEditorView({
   const foldedDecorationsRef = useRef<DecorationsCollection | null>(null);
   const decorationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suppressChangeRef = useRef(false);
+  const [caretLinkTip, setCaretLinkTip] = useState<FloatingTooltipState | null>(null);
   const lastReportedSelectionRef = useRef<{ caret: number; anchor: number }>({ caret: -1, anchor: -1 });
+  const lastAppliedSelectionVersionRef = useRef<number>(selectionVersion);
   const lastDocKeyRef = useRef<string | undefined>(docKey);
 
   const callbacksRef = useRef({ onChange, onSelectionChange, onFocus });
@@ -467,6 +473,11 @@ export const MonacoEditorView = React.memo(function MonacoEditorView({
         scrollBeyondLastLine: false,
         renderWhitespace: 'none',
         tabSize: 2,
+        multiCursorModifier: 'alt',
+        multiCursorMergeOverlapping: true,
+        multiCursorPaste: 'spread',
+        multiCursorLimit: 1000,
+        columnSelection: false,
       });
 
       editor.getModel()?.setEOL(monaco.editor.EndOfLineSequence.LF);
@@ -523,8 +534,82 @@ export const MonacoEditorView = React.memo(function MonacoEditorView({
           const model = editor.getModel();
           if (!model) return;
           const nextVal = model.getValue(monaco.editor.EndOfLinePreference.LF);
-          callbacksRef.current.onChange(nextVal);
+          const sel = editor.getSelection();
+          let caretOff: number | undefined;
+          let anchorOff: number | undefined;
+          if (sel) {
+            caretOff = model.getOffsetAt({
+              lineNumber: sel.positionLineNumber,
+              column: sel.positionColumn,
+            });
+            anchorOff = model.getOffsetAt({
+              lineNumber: sel.selectionStartLineNumber,
+              column: sel.selectionStartColumn,
+            });
+            lastReportedSelectionRef.current = { caret: caretOff, anchor: anchorOff };
+          }
+          callbacksRef.current.onChange(nextVal, caretOff, anchorOff);
           scheduleDecorations.current();
+        }),
+      );
+
+      // Link hover / caret tooltip: when cursor or caret is on a Link reference or `# Link` target, show first 50 chars under `# メモ`
+      const resolveLinkMemoAtPosition = async (
+        model: import('monaco-editor').editor.ITextModel,
+        position: { lineNumber: number; column: number },
+      ): Promise<string | null> => {
+        const lineText = model.getLineContent(position.lineNumber);
+        const col0 = position.column - 1;
+        // 1. Check if cursor/caret is on a `[title:thinkid]` or `[thinkid]` reference tag to a `links` Think
+        const tagRe = /\[([^\]]+)\]/g;
+        let m: RegExpExecArray | null;
+        while ((m = tagRe.exec(lineText)) !== null) {
+          const start = m.index;
+          const end = start + m[0].length;
+          if (col0 >= start && col0 <= end) {
+            const inner = m[1];
+            const idMatch = /(\d{4}-\d{2}-\d{2}-\d{6}(?:-[A-Za-z0-9_-]+)?)/.exec(inner);
+            if (idMatch) {
+              const tip = await controller.getLinkMemoTooltip(idMatch[1]);
+              if (tip) return tip;
+            }
+          }
+        }
+        // 2. Check if cursor/caret is on the link target line directly under `# Link` in the current document
+        const fullText = model.getValue(monaco.editor.EndOfLinePreference.LF);
+        const allLines = fullText.split('\n');
+        let inLink = false;
+        let linkTargetLine = -1;
+        for (let i = 0; i < allLines.length; i++) {
+          const trimmed = allLines[i].trim();
+          if (/^#\s+Link\b/i.test(trimmed)) {
+            inLink = true;
+            continue;
+          }
+          if (inLink) {
+            if (trimmed.startsWith('#')) break;
+            if (trimmed) {
+              linkTargetLine = i + 1;
+              break;
+            }
+          }
+        }
+        if (linkTargetLine === position.lineNumber) {
+          return extractLinkMemoSnippet(fullText, 50);
+        }
+        return null;
+      };
+
+      disposables.push(
+        monaco.languages.registerHoverProvider('markdown', {
+          async provideHover(model, position) {
+            if (model !== editor.getModel()) return null;
+            const memo = await resolveLinkMemoAtPosition(model, position);
+            if (!memo) return null;
+            return {
+              contents: [{ value: memo }],
+            };
+          },
         }),
       );
 
@@ -545,6 +630,40 @@ export const MonacoEditorView = React.memo(function MonacoEditorView({
           if (last.caret === caretOff && last.anchor === anchorOff) return;
           lastReportedSelectionRef.current = { caret: caretOff, anchor: anchorOff };
           callbacksRef.current.onSelectionChange?.(caretOff, anchorOff);
+          void resolveLinkMemoAtPosition(model, {
+            lineNumber: e.selection.positionLineNumber,
+            column: e.selection.positionColumn,
+          }).then((memo) => {
+            if (disposed || !containerRef.current) return;
+            if (memo) {
+              containerRef.current.setAttribute('data-link-memo-tip', memo);
+              const domNode = editor.getDomNode();
+              const vis = editor.getScrolledVisiblePosition({
+                lineNumber: e.selection.positionLineNumber,
+                column: e.selection.positionColumn,
+              });
+              if (domNode && vis) {
+                const rect = domNode.getBoundingClientRect();
+                const absTop = rect.top + vis.top;
+                const placeBelow = absTop < 44;
+                setCaretLinkTip({
+                  text: memo,
+                  left: rect.left + vis.left,
+                  top: placeBelow ? absTop + vis.height + 12 : absTop - 10,
+                  placement: placeBelow ? 'below' : 'above',
+                });
+              }
+            } else {
+              containerRef.current.removeAttribute('data-link-memo-tip');
+              setCaretLinkTip(null);
+            }
+          });
+        }),
+      );
+
+      disposables.push(
+        editor.onDidBlurEditorText(() => {
+          setCaretLinkTip(null);
         }),
       );
 
@@ -749,15 +868,21 @@ export const MonacoEditorView = React.memo(function MonacoEditorView({
 
         editor.setSelection(new monaco.Selection(anchorLC.line, anchorLC.column, caretLC.line, caretLC.column));
         editor.revealPositionInCenterIfOutsideViewport({ lineNumber: caretLC.line, column: caretLC.column });
+        lastAppliedSelectionVersionRef.current = selectionVersion;
       } finally {
         suppressChangeRef.current = false;
       }
       refreshDecorations.current();
     }
-  }, [bridgeId, controller, docKey, value, caretPos, selectionEnd]);
+    // Intentionally omit caretPos/selectionEnd/selectionVersion so typing in Monaco never re-runs model sync.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bridgeId, controller, docKey, value]);
 
-  // Sync caret / selection pushed from controller actions
+  // Sync caret / selection ONLY when explicitly pushed from controller actions (`selectionVersion` increments).
+  // Never overwrite Monaco's live cursor during normal typing or cursor key navigation.
   useEffect(() => {
+    if (selectionVersion === lastAppliedSelectionVersionRef.current) return;
+    lastAppliedSelectionVersionRef.current = selectionVersion;
     const editor = editorRef.current;
     const monaco = monacoRef.current;
     const model = editor?.getModel();
@@ -782,7 +907,7 @@ export const MonacoEditorView = React.memo(function MonacoEditorView({
         suppressChangeRef.current = false;
       }
     }
-  }, [value, caretPos, selectionEnd]);
+  }, [selectionVersion, caretPos, selectionEnd]);
 
   // Sync live Monaco editor options
   useEffect(() => {
@@ -923,6 +1048,8 @@ export const MonacoEditorView = React.memo(function MonacoEditorView({
       onDragEnter={handleDragOver}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
-    />
+    >
+      <FloatingTooltipPortal tip={caretLinkTip} />
+    </div>
   );
 });

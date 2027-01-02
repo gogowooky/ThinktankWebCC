@@ -5,8 +5,16 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { createMemoryPsccHost } from '../src/app/hostAdapter.ts';
+import { extractHtmlFromThinkBody } from '../src/app/htmlSanitizer.ts';
+import {
+  buildToolSkillMarkdown,
+  extractLinkMemoSnippet,
+  parseChatBody,
+  parseTableBody,
+} from '../src/app/paneModes.ts';
 import { PsccController } from '../src/app/psccController.ts';
 import { matchesKeyBindingSearch } from '../src/app/thinkListUtils.ts';
+import { parseMdRecord, serializeMdRecord } from '../src/vault/mdFormat.ts';
 import { App } from '../src/web/App.tsx';
 import { KeyBindingsDrawer, StatusesDrawer, StatusMonitorBar } from '../src/web/components/ToolBarDrawers.tsx';
 
@@ -205,9 +213,9 @@ describe('Thinktank Settings collapsible sections & ThinkListPanel drawer/icons'
     ctrl.stepOpenPanelArea('Thinktank');
     expect(ctrl.getSnapshot().panels.Thinktank.userWidth).toBeGreaterThan(beforeWidth);
 
-    // Pane title uses text character badge (M / P / AI / ...) matching Think一覧 type filter
+    // Pane title uses text character badge (MM / PJ / AI / ...) matching Think一覧 type filter
     expect(projHtml).toContain('data-pane-type-badge="memo"');
-    expect(projHtml).toMatch(/<span[^>]*data-pane-type-badge="memo"[^>]*>M<\/span>/);
+    expect(projHtml).toMatch(/<span[^>]*data-pane-type-badge="memo"[^>]*>MM<\/span>/);
 
     // Shift+type button inverts all other content types while keeping the clicked type unchanged
     ctrl.setAllListContentTypes('Thinktank', true);
@@ -315,76 +323,43 @@ describe('Thinktank Settings collapsible sections & ThinkListPanel drawer/icons'
 
     // Columns list has separate CreatedAt ("作成日"), ID ("ID"), UpdatedAt ("更新日"), UpdatedID ("更新日ID")
     const cols = ctrl.getSnapshot().panelLists.Thinktank.columns;
-    expect(cols.find((c) => c.field === 'CreatedAt')?.label).toBe('作成日');
-    expect(cols.find((c) => c.field === 'ID')?.label).toBe('ID');
+    expect(cols.find((c) => c.field === 'ID')?.label).toBe('ID(作成日)');
     expect(cols.find((c) => c.field === 'UpdatedAt')?.label).toBe('更新日');
-    expect(cols.find((c) => c.field === 'UpdatedID')?.label).toBe('更新日ID');
+    expect(cols.some((c) => (c.field as string) === 'CreatedAt')).toBe(false);
+    expect(cols.some((c) => (c.field as string) === 'UpdatedID')).toBe(false);
 
-    // Put CreatedAt first, ID second, Name third
+    // Put ID(作成日) first, Name second, UpdatedAt third
     ctrl.setListColumns('Thinktank', [
-      { field: 'CreatedAt', label: '作成日', visible: true },
-      { field: 'ID', label: 'ID', visible: true },
+      { field: 'ID', label: 'ID(作成日)', visible: true },
       { field: 'Name', label: 'タイトル', visible: true },
-      { field: 'UpdatedAt', label: '更新日', visible: false },
-      { field: 'UpdatedID', label: '更新日ID', visible: false },
+      { field: 'UpdatedAt', label: '更新日', visible: true },
       { field: 'ContentType', label: '種別', visible: false },
       { field: 'Keywords', label: 'キーワード', visible: false },
       { field: 'RelatedIDs', label: '関連ID', visible: false },
       { field: 'Bundle', label: 'Project', visible: false },
     ]);
 
-    // Sorting by CreatedAt matches ID, and sorting by UpdatedID matches UpdatedAt
-    ctrl.setListSort('Thinktank', 'CreatedAt', 'asc');
-    const sortedByCreated = ctrl.getSnapshot().panelLists.Thinktank.filteredThinks.map((t) => t.thinkid);
     ctrl.setListSort('Thinktank', 'ID', 'asc');
-    const sortedById = ctrl.getSnapshot().panelLists.Thinktank.filteredThinks.map((t) => t.thinkid);
-    expect(sortedByCreated).toEqual(sortedById);
-
-    ctrl.setListSort('Thinktank', 'UpdatedID', 'desc');
-    const sortedByUpdatedId = ctrl.getSnapshot().panelLists.Thinktank.filteredThinks.map((t) => t.thinkid);
-    ctrl.setListSort('Thinktank', 'UpdatedAt', 'desc');
-    const sortedByUpdatedAt = ctrl.getSnapshot().panelLists.Thinktank.filteredThinks.map((t) => t.thinkid);
-    expect(sortedByUpdatedId).toEqual(sortedByUpdatedAt);
-
-    // Row 1 (.pscc-list-title) shows yyyy-MM-dd WITHOUT prefix; Row 2 shows full ID and title
     const html = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
     const firstItem = ctrl.getSnapshot().panelLists.Thinktank.filteredThinks[0];
-    const datePart = firstItem.thinkid.slice(0, 10);
-    expect(html).toContain(`<div class="pscc-list-title">${datePart}</div>`);
-    expect(html).toContain(`<div class="pscc-list-meta">${firstItem.thinkid} · ${firstItem.title}</div>`);
+    expect(html).toContain(`<div class="pscc-list-title">${firstItem.thinkid}</div>`);
+    // Row 2 shows title and UpdatedAt formatted as yyyy-MM-dd hh:mm WITHOUT "更:" prefix
+    expect(html).toMatch(/<div class="pscc-list-meta">[^<]*\d{4}-\d{2}-\d{2} \d{2}:\d{2}<\/div>/);
+    expect(html).not.toContain('更:');
+    expect(html).not.toContain('作:');
 
-    // When Name is row 1 and CreatedAt / UpdatedAt / UpdatedID are row 2:
-    // CreatedAt gets "作:" prefix, UpdatedAt gets "更:" prefix, UpdatedID formats as yyyy-MM-dd-hhmmss
-    ctrl.setListColumns('Thinktank', [
-      { field: 'Name', label: 'タイトル', visible: true },
-      { field: 'CreatedAt', label: '作成日', visible: true },
-      { field: 'UpdatedAt', label: '更新日', visible: true },
-      { field: 'UpdatedID', label: '更新日ID', visible: true },
-      { field: 'ID', label: 'ID', visible: false },
-      { field: 'ContentType', label: '種別', visible: false },
-      { field: 'Keywords', label: 'キーワード', visible: false },
-      { field: 'RelatedIDs', label: '関連ID', visible: false },
-      { field: 'Bundle', label: 'Project', visible: false },
-    ]);
-    const htmlRow2 = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
-    expect(htmlRow2).toContain(`作:${datePart}`);
-    expect(htmlRow2).toMatch(/更:\d{4}-\d{2}-\d{2}/);
-    expect(htmlRow2).toMatch(/\d{4}-\d{2}-\d{2}-\d{6}/);
-
-    // When UpdatedAt is row 1: no "更:" prefix
+    // When UpdatedAt is row 1: formats as yyyy-MM-dd hh:mm without prefix
     ctrl.setListColumns('Thinktank', [
       { field: 'UpdatedAt', label: '更新日', visible: true },
       { field: 'Name', label: 'タイトル', visible: true },
-      { field: 'CreatedAt', label: '作成日', visible: false },
-      { field: 'UpdatedID', label: '更新日ID', visible: false },
-      { field: 'ID', label: 'ID', visible: false },
+      { field: 'ID', label: 'ID(作成日)', visible: false },
       { field: 'ContentType', label: '種別', visible: false },
       { field: 'Keywords', label: 'キーワード', visible: false },
       { field: 'RelatedIDs', label: '関連ID', visible: false },
       { field: 'Bundle', label: 'Project', visible: false },
     ]);
     const htmlUpdatedRow1 = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
-    expect(htmlUpdatedRow1).toMatch(/<div class="pscc-list-title">\d{4}-\d{2}-\d{2}<\/div>/);
+    expect(htmlUpdatedRow1).toMatch(/<div class="pscc-list-title">\d{4}-\d{2}-\d{2} \d{2}:\d{2}<\/div>/);
     expect(htmlUpdatedRow1).not.toContain('<div class="pscc-list-title">更:');
 
     ctrl.dispose();
@@ -584,14 +559,101 @@ describe('Thinktank Settings collapsible sections & ThinkListPanel drawer/icons'
     expect(hlModeBtn![0]).toContain('data-tb-tip=');
     expect(hlModeBtn![0]).not.toContain(' title=');
 
-    // Think file category 'html' is renamed to 'page' ('ページ', short 'Pg') with backward-compatible normalization
-    expect(ctrl.getSnapshot().panelLists.Thinktank.contentTypes).toContain('page');
-    expect(ctrl.getSnapshot().panelLists.Thinktank.contentTypes).not.toContain('html');
-    const createdPage = await ctrl.createNewThink('新規ページ', { category: 'html' });
+    // Canonical 8 categories: memo, aioutput(AI出力), project, table, links, chat, page, tool (no legacy alias normalization)
+    expect(ctrl.getSnapshot().panelLists.Thinktank.contentTypes).toEqual([
+      'memo',
+      'aioutput',
+      'project',
+      'table',
+      'links',
+      'chat',
+      'page',
+      'tool',
+    ]);
+    const createdTool = await ctrl.createNewThink('新規ツール', { category: 'tool' });
+    expect(createdTool?.category).toBe('tool');
+    const createdPage = await ctrl.createNewThink('新規ページ', { category: 'page' });
     expect(createdPage?.category).toBe('page');
     const listWithPageHtml = renderToStaticMarkup(React.createElement(App, { controller: ctrl }));
     expect(listWithPageHtml).toContain('data-pane-type-badge="page"');
-    expect(listWithPageHtml).toContain('>Pg<');
+    expect(listWithPageHtml).toContain('aria-label="AI出力"');
+    expect(listWithPageHtml).toContain('>PG<');
+    expect(listWithPageHtml).toContain('>PJ<');
+    expect(listWithPageHtml).toContain('>TL<');
+    expect(listWithPageHtml).toContain('>MM<');
+    expect(listWithPageHtml).toContain('>TB<');
+    expect(listWithPageHtml).toContain('>LK<');
+    expect(listWithPageHtml).toContain('>CH<');
+
+    // Metadata project_ids & parent_id round-trip
+    const mdRaw = serializeMdRecord({
+      thinkid: '2027-01-02-155900',
+      category: 'memo',
+      title: 'メタテスト',
+      projectIds: '2027-01-01-000000,2027-01-01-000001',
+      parentId: '2027-01-01-000000',
+      createdAt: '2027-01-02T06:59:00.000Z',
+      updatedAt: '2027-01-02T06:59:00.000Z',
+      body: 'メタテスト\n本文',
+    });
+    expect(mdRaw).toContain('project_ids:');
+    expect(mdRaw).toContain('parent_id: 2027-01-01-000000');
+    const parsedMd = parseMdRecord(mdRaw);
+    expect(parsedMd.projectIds).toBe('2027-01-01-000000,2027-01-01-000001');
+    expect(parsedMd.parentId).toBe('2027-01-01-000000');
+
+    // Table format: title line ignored, > header parsed, #/; /| lines ignored
+    const tableParsed = parseTableBody('売上表\n# コメント\n; 無視\n| 無視\n> 項目, 金額\nリンゴ, 100\n');
+    expect(tableParsed.columns).toEqual(['項目', '金額']);
+    expect(tableParsed.rows).toEqual([['リンゴ', '100']]);
+
+    // Links # メモ 50-char snippet
+    const longMemo = 'あ'.repeat(60);
+    expect(extractLinkMemoSnippet(`リンク題名\n# Link\nhttps://example.com\n# メモ\n${longMemo}`, 50)).toBe('あ'.repeat(50));
+
+    // Page format: title line + raw HTML tag on line 2+
+    const pageHtml = extractHtmlFromThinkBody('ページ題名\n<section><h1>Hello</h1></section>');
+    expect(pageHtml.foundHtml).toBe(true);
+    expect(pageHtml.html).toContain('<h1>Hello</h1>');
+
+    // Chat format: assistant model name prefix
+    const chatMsgs = parseChatBody('チャット題名\n## 質問です\nClaude: 回答本文です');
+    expect(chatMsgs).toHaveLength(2);
+    expect(chatMsgs[1].role).toBe('assistant');
+    expect(chatMsgs[1].model).toBe('Claude');
+    expect(chatMsgs[1].content).toBe('回答本文です');
+
+    // Tool format: builds YAML frontmatter from # Name, title, and # 手順
+    const toolSkill = buildToolSkillMarkdown('ファイル整理ツール\n# Name\nfile-organizer\n# 手順\n1. スキャンする\n2. 整理する');
+    expect(toolSkill).toContain('name: file-organizer');
+    expect(toolSkill).toContain('description: ファイル整理ツール');
+    expect(toolSkill).toContain('1. スキャンする');
+
+    // MonacoEditorView explicitly enables multi-cursor options
+    const monacoSrc = readFileSync(resolve(psccRoot, 'src/web/components/MonacoEditorView.tsx'), 'utf8');
+    expect(monacoSrc).toContain("multiCursorModifier: 'alt'");
+    expect(monacoSrc).toContain("multiCursorPaste: 'spread'");
+
+    // Sequential typing 1..0 preserves caret progression and never bumps selectionVersion to rewind Monaco cursor
+    const paneId = ctrl.getSnapshot().focusedPaneId;
+    ctrl.focusPaneById(paneId);
+    ctrl.executeExpression('set WorkingPanel.FocusedPane.Mode Texteditor');
+    ctrl.editPaneThink(paneId, { body: '', caretPos: 0, selectionEnd: 0 });
+    const baseSelVer = ctrl.getSnapshot().focusedPane!.selectionVersion;
+    let buf = '';
+    for (const ch of '1234567890') {
+      buf += ch;
+      ctrl.editPaneThink(paneId, { body: buf, caretPos: buf.length, selectionEnd: buf.length });
+      ctrl.setPaneSelection(paneId, buf.length, buf.length);
+    }
+    expect(ctrl.getSnapshot().focusedPane?.doc?.body).toBe('1234567890');
+    expect(ctrl.getSnapshot().focusedPane?.caretPos).toBe(10);
+    expect(ctrl.getSnapshot().focusedPane?.selectionVersion).toBe(baseSelVer);
+
+    // Explicit controller cursor action DOES bump selectionVersion so Monaco updates its cursor
+    ctrl.executeExpression('TextEditor.Cursor.MoveTo target=lineStart');
+    expect(ctrl.getSnapshot().focusedPane?.caretPos).toBe(0);
+    expect(ctrl.getSnapshot().focusedPane!.selectionVersion).toBeGreaterThan(baseSelVer);
 
     ctrl.dispose();
   });

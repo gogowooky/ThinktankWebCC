@@ -18,7 +18,7 @@ const defaultBindingsText = fs.readFileSync(
 
 function buildLargeFiles(count: number, projectCount: number): Record<string, string> {
   const files: Record<string, string> = {};
-  const cats = ['memo', 'memo', 'memo', 'table', 'links', 'chat', 'html', 'aiview', 'skill'];
+  const cats = ['memo', 'memo', 'memo', 'table', 'links', 'chat', 'page', 'aioutput', 'tool'];
   for (let i = 0; i < count; i++) {
     const day = String(1 + (i % 28)).padStart(2, '0');
     const seq = String(100000 + i).slice(-6);

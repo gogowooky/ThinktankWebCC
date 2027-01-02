@@ -19,15 +19,14 @@ const VIRTUAL_THRESHOLD = 80;
 const VIRTUAL_OVERSCAN = 8;
 
 const TYPE_META: Readonly<Record<string, { short: string; label: string }>> = {
-  memo: { short: 'M', label: 'メモ' },
-  aiview: { short: 'AI', label: 'AIWork' },
-  project: { short: 'P', label: 'Project' },
-  table: { short: 'T', label: 'テーブル' },
-  links: { short: 'L', label: 'リンク' },
-  chat: { short: 'C', label: 'チャット' },
-  page: { short: 'Pg', label: 'ページ' },
-  html: { short: 'Pg', label: 'ページ' },
-  skill: { short: 'S', label: 'Skill' },
+  memo: { short: 'MM', label: 'メモ' },
+  aioutput: { short: 'AI', label: 'AI出力' },
+  project: { short: 'PJ', label: 'Project' },
+  table: { short: 'TB', label: 'テーブル' },
+  links: { short: 'LK', label: 'リンク' },
+  chat: { short: 'CH', label: 'チャット' },
+  page: { short: 'PG', label: 'ページ' },
+  tool: { short: 'TL', label: 'ツール' },
 };
 
 const FILTER_FIELD_LABELS: readonly { key: FilterFieldKey; label: string }[] = [

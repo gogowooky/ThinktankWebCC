@@ -39,9 +39,18 @@ export function extractHtmlFromThinkBody(body: string): ExtractedThinkHtml {
     return { html: blocks.join('\n<hr />\n'), foundHtml: true };
   }
 
+  const rawHtmlRe = /^(?:<!doctype\s+html|<html\b|<div\b|<section\b|<article\b|<table\b|<style\b|<svg\b|<p\b|<h[1-6]\b)/i;
   const trimmed = body.trim();
-  if (/^(?:<!doctype\s+html|<html\b|<div\b|<section\b|<article\b|<table\b|<style\b|<svg\b|<p\b|<h[1-6]\b)/i.test(trimmed)) {
+  if (rawHtmlRe.test(trimmed)) {
     return { html: trimmed, foundHtml: true };
+  }
+  // Support `page` Think format where line 1 is the title and line 2+ starts with raw HTML markup
+  const firstNl = trimmed.indexOf('\n');
+  if (firstNl !== -1) {
+    const afterTitle = trimmed.slice(firstNl + 1).trim();
+    if (rawHtmlRe.test(afterTitle)) {
+      return { html: afterTitle, foundHtml: true };
+    }
   }
 
   return {

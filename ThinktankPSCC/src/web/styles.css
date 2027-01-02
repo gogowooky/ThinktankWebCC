@@ -1353,10 +1353,9 @@ body[data-focus-column="WorkingSetting"] .pscc-vtab--working .pscc-vtab-toggle,
 }
 
 .pscc-cat-badge.cat-project { color: #873960; background: rgba(135, 57, 96, 0.12); }
-.pscc-cat-badge.cat-aiview  { color: #1d618f; background: rgba(29, 97, 143, 0.12); }
+.pscc-cat-badge.cat-aioutput { color: #1d618f; background: rgba(29, 97, 143, 0.12); }
 .pscc-cat-badge.cat-table   { color: #2e7d32; background: rgba(46, 125, 50, 0.12); }
-.pscc-cat-badge.cat-page,
-.pscc-cat-badge.cat-html    { color: #b45309; background: rgba(180, 83, 9, 0.12); }
+.pscc-cat-badge.cat-page    { color: #b45309; background: rgba(180, 83, 9, 0.12); }
 
 .pscc-ref-tag {
   flex-shrink: 0;

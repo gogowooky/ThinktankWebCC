@@ -140,7 +140,14 @@ export function AbstractProjectView({
               styleVersion={snap.styleVersion}
               caretPos={snap.projectEditors[panel].caretPos}
               selectionEnd={snap.projectEditors[panel].selectionEnd}
-              onChange={(nextBody) => controller.editProjectDoc(panel, { body: nextBody })}
+              selectionVersion={snap.projectEditors[panel].selectionVersion}
+              onChange={(nextBody, nextCaret, nextSelEnd) =>
+                controller.editProjectDoc(panel, {
+                  body: nextBody,
+                  caretPos: nextCaret,
+                  selectionEnd: nextSelEnd,
+                })
+              }
               onSelectionChange={(start, end) => controller.setPaneSelection(`Project:${panel}`, start, end)}
               onFocus={onFocusArea}
               onThinkDrop={(thinkid) => void controller.dropThinkOnProjectPanel(panel, thinkid)}

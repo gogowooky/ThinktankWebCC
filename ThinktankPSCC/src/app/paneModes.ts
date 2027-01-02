@@ -24,13 +24,11 @@ const EMPTY_PANE_MODES: readonly PaneDisplayMode[] = ['Texteditor', 'Markdown', 
  */
 const CATEGORY_ALLOWED_MODES: Readonly<Record<string, readonly PaneDisplayMode[]>> = {
   memo: ['Texteditor', 'Markdown'],
-  aiview: ['Texteditor', 'Markdown'],
-  skill: ['Texteditor', 'Markdown'],
+  aioutput: ['Texteditor', 'Markdown'],
+  tool: ['Texteditor', 'Markdown'],
   page: ['Texteditor', 'Html'],
-  html: ['Texteditor', 'Html'],
   links: ['Texteditor', 'Markdown', 'Html'],
   project: ['Texteditor'],
-  bundle: ['Texteditor'],
   table: ['Texteditor', 'Datagrid'],
   chat: ['Texteditor', 'Chat'],
 };
@@ -100,8 +98,8 @@ export function getPaneModeButtonMeta(
   const cat = (category ?? '').trim().toLowerCase();
   switch (mode) {
     case 'Texteditor': {
-      const title = cat === 'page' || cat === 'html' ? 'ページソース編集' : 'テキストエディタ';
-      const tip = cat === 'aiview' ? `${title}（読み取り専用）` : title;
+      const title = cat === 'page' ? 'ページソース編集' : 'テキストエディタ';
+      const tip = cat === 'aioutput' ? `${title}（読み取り専用）` : title;
       return { actionId: 'mode-texteditor', title, tip };
     }
     case 'Markdown':
@@ -135,17 +133,28 @@ export function parseTableBody(body: string, colHeader?: string): ParsedTableVie
     columns = parseCsvLine(colHeader.trim()).map((c) => c.trim());
   }
 
+  let skippedTitleLine = false;
   for (const rawLine of lines) {
     const trimmed = rawLine.trim();
     if (!trimmed) continue;
     if (trimmed.startsWith('>')) {
+      skippedTitleLine = true;
       if (columns.length === 0) {
         columns = parseCsvLine(trimmed.slice(1).trim()).map((c) => c.trim());
       }
       continue;
     }
     if (trimmed.startsWith('#') || trimmed.startsWith(';') || trimmed.startsWith('|')) {
+      skippedTitleLine = true;
       continue;
+    }
+    // First non-empty line without CSV delimiter when a `>` header follows later is the title line
+    if (!skippedTitleLine) {
+      skippedTitleLine = true;
+      const hasHeaderLater = lines.some((l) => l.trim().startsWith('>'));
+      if (hasHeaderLater) {
+        continue;
+      }
     }
     rows.push(parseCsvLine(rawLine).map((c) => c.trim()));
   }
@@ -161,12 +170,15 @@ export function parseTableBody(body: string, colHeader?: string): ParsedTableVie
 export interface ParsedChatMessage {
   readonly id: string;
   readonly role: 'user' | 'assistant';
+  readonly model?: string;
   readonly content: string;
 }
 
+const ASSISTANT_MODEL_PREFIX_RE = /^(?:\[([A-Za-z0-9._\-\s/]{1,40})\]\s*|([A-Za-z][A-Za-z0-9._\-/ ]{0,32}):\s+)/;
+
 /**
- * Parse a `chat` Think body (`## <user prompt>` followed by assistant reply lines)
- * matching canonical `src/utils/thinkFormat.ts` (`parseChat`).
+ * Parse a `chat` Think body (`## <user prompt>` followed by assistant reply lines,
+ * optionally prefixed with AI model name) matching canonical `src/utils/thinkFormat.ts`.
  */
 export function parseChatBody(body: string): ParsedChatMessage[] {
   const messages: ParsedChatMessage[] = [];
@@ -187,13 +199,93 @@ export function parseChatBody(body: string): ParsedChatMessage[] {
       }
       const aiText = aiLines.join('\n').trim();
       if (aiText) {
-        messages.push({ id: `a-${i}`, role: 'assistant', content: aiText });
+        const modelMatch = ASSISTANT_MODEL_PREFIX_RE.exec(aiText);
+        if (modelMatch) {
+          const model = (modelMatch[1] ?? modelMatch[2] ?? '').trim();
+          const rest = aiText.slice(modelMatch[0].length).trim();
+          messages.push({
+            id: `a-${i}`,
+            role: 'assistant',
+            model: model || undefined,
+            content: rest || aiText,
+          });
+        } else {
+          messages.push({ id: `a-${i}`, role: 'assistant', content: aiText });
+        }
       }
     } else {
       i++;
     }
   }
   return messages;
+}
+
+/**
+ * Extract the first `maxLen` characters directly under `# メモ` (or `# Memo`) section of a `links` Think.
+ */
+export function extractLinkMemoSnippet(body: string, maxLen = 50): string | null {
+  const lines = body.split(/\r?\n/);
+  let inMemoSection = false;
+  const collected: string[] = [];
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (/^#\s+(?:メモ|Memo)(?:\s|$)/i.test(trimmed)) {
+      inMemoSection = true;
+      continue;
+    }
+    if (inMemoSection) {
+      if (trimmed.startsWith('#')) break;
+      if (trimmed) collected.push(trimmed);
+    }
+  }
+  const joined = collected.join(' ').trim();
+  if (!joined) return null;
+  return joined.slice(0, maxLen);
+}
+
+/**
+ * Build AI-ready YAML frontmatter Markdown from a `tool` Think body:
+ * - `name:` from `# Name` section
+ * - `description:` from first line (title)
+ * - body from `# 手順` section
+ */
+export function buildToolSkillMarkdown(body: string, fallbackTitle = ''): string {
+  const lines = body.split(/\r?\n/);
+  const firstNonEmpty = lines.find((l) => l.trim().length > 0)?.trim().replace(/^#+\s*/, '') ?? '';
+  const description = firstNonEmpty || fallbackTitle.trim();
+
+  let name = '';
+  let inName = false;
+  let inSteps = false;
+  const stepLines: string[] = [];
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (/^#\s+Name(?:\s|$)/i.test(trimmed)) {
+      inName = true;
+      inSteps = false;
+      continue;
+    }
+    if (/^#\s+手順(?:\s|$)/.test(trimmed)) {
+      inName = false;
+      inSteps = true;
+      continue;
+    }
+    if (/^#\s+/.test(trimmed)) {
+      inName = false;
+      inSteps = false;
+      continue;
+    }
+    if (inName && !name && trimmed) {
+      name = trimmed;
+    } else if (inSteps) {
+      stepLines.push(rawLine);
+    }
+  }
+
+  const stepsBody = stepLines.join('\n').trim();
+  const safeYaml = (v: string) => (v && !/[:#\r\n]/.test(v) ? v : JSON.stringify(v));
+  return ['---', `name: ${safeYaml(name)}`, `description: ${safeYaml(description)}`, '---', stepsBody].join('\n');
 }
 
 /**

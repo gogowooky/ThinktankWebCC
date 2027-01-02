@@ -135,6 +135,7 @@ import {
 } from './paneLayout.ts';
 import {
   defaultDisplayModeForPaneKind,
+  extractLinkMemoSnippet,
   getAllowedPaneModesForCategory,
   normalizePaneDisplayMode,
   paneKindFromDisplayMode,
@@ -208,6 +209,8 @@ export interface ThinkListItem {
   readonly category: string;
   readonly keywords: string;
   readonly relatedIds: string;
+  readonly projectIds?: string;
+  readonly parentId?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly mtimeMs: number;
@@ -220,6 +223,8 @@ export interface OpenThinkDoc {
   readonly category: string;
   readonly keywords: string;
   readonly relatedIds: string;
+  readonly projectIds?: string;
+  readonly parentId?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly body: string;
@@ -286,6 +291,7 @@ export interface PsccPaneInfo {
   readonly fileHistoryPos: number;
   readonly caretPos: number;
   readonly selectionEnd: number;
+  readonly selectionVersion: number;
   readonly foldedLines: readonly number[];
   readonly findWidgetMode: 'none' | 'find' | 'replace';
   readonly isFocused: boolean;
@@ -358,6 +364,7 @@ interface InternalPane {
   fileHistoryPos: number;
   caretPos: number;
   selectionEnd: number;
+  selectionVersion: number;
   foldedLines: Set<number>;
   findWidgetMode: 'none' | 'find' | 'replace';
   undoState: EditorUndoState;
@@ -513,7 +520,9 @@ export interface PsccSnapshot {
   readonly toastNotice: OperationNotice | null;
   readonly cliStatuses: Readonly<Record<AiCliId, AiCliRuntimeStatus>>;
   readonly aiChats: Readonly<Record<CollapsiblePanelId, AiChatSessionState>>;
-  readonly projectEditors: Readonly<Record<ThinkListPanelId, { readonly caretPos: number; readonly selectionEnd: number }>>;
+  readonly projectEditors: Readonly<
+    Record<ThinkListPanelId, { readonly caretPos: number; readonly selectionEnd: number; readonly selectionVersion: number }>
+  >;
   readonly cursorMenu: CursorMenuState | null;
   readonly statusSnapshot: Readonly<Record<string, StatusValue>>;
 }
@@ -614,10 +623,10 @@ export class PsccController {
   };
   private projectEditorState: Record<
     ThinkListPanelId,
-    { caretPos: number; selectionEnd: number; foldedLines: Set<number>; undoState: EditorUndoState }
+    { caretPos: number; selectionEnd: number; selectionVersion: number; foldedLines: Set<number>; undoState: EditorUndoState }
   > = {
-    Thinktank: { caretPos: 0, selectionEnd: 0, foldedLines: new Set(), undoState: createEmptyUndoState() },
-    Seeds: { caretPos: 0, selectionEnd: 0, foldedLines: new Set(), undoState: createEmptyUndoState() },
+    Thinktank: { caretPos: 0, selectionEnd: 0, selectionVersion: 0, foldedLines: new Set(), undoState: createEmptyUndoState() },
+    Seeds: { caretPos: 0, selectionEnd: 0, selectionVersion: 0, foldedLines: new Set(), undoState: createEmptyUndoState() },
   };
   private bodySearchHitsByPanel: Record<ThinkListPanelId, Set<string> | null> = {
     Thinktank: null,
@@ -1213,6 +1222,7 @@ export class PsccController {
       fileHistoryPos: 0,
       caretPos: 0,
       selectionEnd: 0,
+      selectionVersion: 0,
       foldedLines: new Set(),
       findWidgetMode: 'none',
       undoState: createEmptyUndoState(),
@@ -2017,7 +2027,7 @@ export class PsccController {
       }
 
       const initialDisplayMode: PaneDisplayMode =
-        meta?.category === 'page' || meta?.category === 'html'
+        meta?.category === 'page'
           ? 'Html'
           : meta?.category === 'table'
             ? 'Datagrid'
@@ -2801,6 +2811,12 @@ export class PsccController {
         set selectionEnd(v: number) {
           self.projectEditorState[panel].selectionEnd = v;
         },
+        get selectionVersion() {
+          return self.projectEditorState[panel].selectionVersion;
+        },
+        set selectionVersion(v: number) {
+          self.projectEditorState[panel].selectionVersion = v;
+        },
         get foldedLines() {
           return self.projectEditorState[panel].foldedLines;
         },
@@ -2843,6 +2859,7 @@ export class PsccController {
     if (!pane.doc) return;
     pane.caretPos = clampPos(pane.doc.body, caretPos);
     pane.selectionEnd = clampPos(pane.doc.body, selectionEnd);
+    pane.selectionVersion += 1;
     const focus = this.focusMemory.getCurrentFocus();
     const isActiveEditor =
       pane.id === this.focusedPaneId ||
@@ -3144,6 +3161,7 @@ export class PsccController {
         pane.doc = null;
         pane.caretPos = 0;
         pane.selectionEnd = 0;
+        pane.selectionVersion += 1;
         pane.undoState = createEmptyUndoState();
         this.syncAllPaneStatuses({ persistToStore: true });
       }
@@ -4065,6 +4083,8 @@ export class PsccController {
       category: parsed.category,
       keywords: parsed.keywords ?? '',
       relatedIds: parsed.relatedIds ?? '',
+      projectIds: parsed.projectIds ?? '',
+      parentId: parsed.parentId ?? '',
       createdAt: parsed.createdAt || fallbackIso,
       updatedAt: parsed.updatedAt || fallbackIso,
       body: parsed.body.replace(/\r\n/g, '\n'),
@@ -4082,6 +4102,8 @@ export class PsccController {
       category: doc.category,
       keywords: doc.keywords,
       relatedIds: doc.relatedIds,
+      projectIds: doc.projectIds ?? '',
+      parentId: doc.parentId ?? '',
       createdAt: doc.createdAt,
       updatedAt: doc.updatedAt,
       mtimeMs: doc.mtimeMs,
@@ -4135,6 +4157,8 @@ export class PsccController {
         category: parsed.category,
         keywords: parsed.keywords ?? '',
         relatedIds: parsed.relatedIds ?? '',
+        projectIds: parsed.projectIds ?? '',
+        parentId: parsed.parentId ?? '',
         createdAt: parsed.createdAt || fallbackIso,
         updatedAt: parsed.updatedAt || fallbackIso,
         mtimeMs: h.mtimeMs,
@@ -4660,6 +4684,7 @@ export class PsccController {
     this.projectEditorState[panel] = {
       caretPos: 0,
       selectionEnd: 0,
+      selectionVersion: 0,
       foldedLines: new Set(),
       undoState: createEmptyUndoState(),
     };
@@ -4765,6 +4790,7 @@ export class PsccController {
     this.projectEditorState[panel] = {
       caretPos: 0,
       selectionEnd: 0,
+      selectionVersion: 0,
       foldedLines: new Set(),
       undoState: createEmptyUndoState(),
     };
@@ -4773,7 +4799,10 @@ export class PsccController {
     return createdDoc;
   }
 
-  editProjectDoc(panel: ThinkListPanelId, patch: { title?: string; body?: string }): void {
+  editProjectDoc(
+    panel: ThinkListPanelId,
+    patch: { title?: string; body?: string; caretPos?: number; selectionEnd?: number },
+  ): void {
     const doc = this.projectDocs[panel];
     if (!doc || this.vault?.isReadOnly) return;
     const edState = this.projectEditorState[panel];
@@ -4787,6 +4816,10 @@ export class PsccController {
       dirty: true,
     };
     this.projectDocs[panel] = nextDoc;
+    if (patch.caretPos !== undefined) {
+      edState.caretPos = clampPos(nextDoc.body, patch.caretPos);
+      edState.selectionEnd = clampPos(nextDoc.body, patch.selectionEnd ?? patch.caretPos);
+    }
     this.projectCache.set(nextDoc.thinkid, parseProjectBody(nextDoc.body));
     this.projectCacheVersion += 1;
     this.emit();
@@ -4817,6 +4850,8 @@ export class PsccController {
       title,
       keywords: doc.keywords || null,
       relatedIds: doc.relatedIds || null,
+      projectIds: doc.projectIds || null,
+      parentId: doc.parentId || null,
       createdAt: doc.createdAt || nowIso,
       updatedAt: nowIso,
       body: doc.body,
@@ -4931,6 +4966,8 @@ export class PsccController {
         title: parsed.title,
         keywords: parsed.keywords,
         relatedIds: parsed.relatedIds,
+        projectIds: parsed.projectIds,
+        parentId: parsed.parentId,
         createdAt: parsed.createdAt || new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         isDeleted: true,
@@ -5931,6 +5968,7 @@ export class PsccController {
       pane.doc = loaded;
       pane.caretPos = 0;
       pane.selectionEnd = 0;
+      pane.selectionVersion += 1;
       pane.foldedLines = new Set();
       pane.undoState = createEmptyUndoState();
       this.paneMenuOpenForId = null;
@@ -6153,7 +6191,17 @@ export class PsccController {
     const body =
       category === 'project'
         ? createProjectTemplateBody({ title: initialTitle })
-        : `# ${initialTitle}\n\n`;
+        : category === 'tool'
+          ? `${initialTitle}\n\n# Name\n${initialTitle}\n\n# 手順\n`
+          : category === 'links'
+            ? `${initialTitle}\n\n# Link\n\n# メモ\n`
+            : category === 'table'
+              ? `${initialTitle}\n> 列1, 列2\n`
+              : category === 'page'
+                ? `${initialTitle}\n\n\`\`\`html\n<section>\n  <h1>${initialTitle}</h1>\n</section>\n\`\`\`\n`
+                : category === 'chat'
+                  ? `${initialTitle}\n\n## \n`
+                  : `${initialTitle}\n\n`;
     const md = serializeMdRecord({
       thinkid,
       category,
@@ -6189,7 +6237,7 @@ export class PsccController {
   /** Edit a specific editor pane's Think document. */
   editPaneThink(
     paneId: string,
-    patch: { title?: string; body?: string; keywords?: string; category?: string },
+    patch: { title?: string; body?: string; keywords?: string; category?: string; caretPos?: number; selectionEnd?: number },
   ): void {
     const pane = this.panes.get(paneId);
     if (!pane || pane.kind !== 'editor' || !pane.doc || this.vault?.isReadOnly) return;
@@ -6209,6 +6257,13 @@ export class PsccController {
       ...(patch.category !== undefined ? { category: patch.category } : {}),
       dirty: true,
     };
+    if (patch.caretPos !== undefined) {
+      pane.caretPos = clampPos(pane.doc.body, patch.caretPos);
+      pane.selectionEnd = clampPos(pane.doc.body, patch.selectionEnd ?? patch.caretPos);
+      if (pane.id === this.focusedPaneId) {
+        this.store.setInternal('TextEditor.CurrentEditor.CursorPos', pane.caretPos);
+      }
+    }
     this.schedulePaneAutoSave(paneId);
     this.emit();
   }
@@ -6248,6 +6303,15 @@ export class PsccController {
     this.editPaneThink(pane.id, patch);
   }
 
+  /** Resolve the `# メモ` 50-char tooltip snippet for a `links` Think by ID (cached). */
+  async getLinkMemoTooltip(thinkid: string): Promise<string | null> {
+    const meta = this.thinks.find((t) => t.thinkid === thinkid);
+    if (!meta || meta.category !== 'links') return null;
+    const parsed = await this.readParsedThink(thinkid);
+    if (!parsed) return null;
+    return extractLinkMemoSnippet(parsed.body, 50);
+  }
+
   /** Save a specific editor pane's Think to local `.md` (creating pre-overwrite backup in `trash/`). */
   async savePane(paneId: string, opts: { autoSave?: boolean } = {}): Promise<boolean> {
     this.cancelPaneAutoSave(paneId);
@@ -6271,6 +6335,8 @@ export class PsccController {
       title: savingTitle,
       keywords: savingKeywords || null,
       relatedIds: pane.doc.relatedIds || null,
+      projectIds: pane.doc.projectIds || null,
+      parentId: pane.doc.parentId || null,
       createdAt: pane.doc.createdAt || nowIso,
       updatedAt: nowIso,
       body: savingBody,
@@ -6520,6 +6586,7 @@ export class PsccController {
         fileHistoryPos: p.fileHistoryPos,
         caretPos: p.caretPos,
         selectionEnd: p.selectionEnd,
+        selectionVersion: p.selectionVersion,
         foldedLines: [...p.foldedLines].sort((a, b) => a - b),
         findWidgetMode: p.findWidgetMode,
         isFocused: p.id === this.focusedPaneId,
@@ -6744,10 +6811,12 @@ export class PsccController {
         Thinktank: {
           caretPos: this.projectEditorState.Thinktank.caretPos,
           selectionEnd: this.projectEditorState.Thinktank.selectionEnd,
+          selectionVersion: this.projectEditorState.Thinktank.selectionVersion,
         },
         Seeds: {
           caretPos: this.projectEditorState.Seeds.caretPos,
           selectionEnd: this.projectEditorState.Seeds.selectionEnd,
+          selectionVersion: this.projectEditorState.Seeds.selectionVersion,
         },
       },
       cursorMenu: this.cursorMenu,
